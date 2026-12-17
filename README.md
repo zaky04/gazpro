@@ -9,6 +9,9 @@ serveur. Chaque membre de l'équipe se connecte avec **son propre code PIN** et
 dispose des droits correspondant à son rôle. Toutes les données restent sur
 l'appareil.
 
+> **Reprise du projet** : voir `CLAUDE.md` (état, architecture, déploiement,
+> décisions et règles à préserver).
+
 ---
 
 ## Sommaire

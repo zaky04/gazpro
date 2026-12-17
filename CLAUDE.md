@@ -1,0 +1,361 @@
+# GazPro — mémoire du projet (reprise / handoff)
+
+> Fichier de reprise destiné à Claude Code ou à tout assistant qui poursuit le projet.
+> À lire avec `README.md` (guide utilisateur) et `ROADMAP.md` (feuille de route détaillée).
+> Dernière mise à jour : **17 décembre 2026**.
+
+---
+
+## 1. En bref
+
+**GazPro** est une application de gestion pour un dépôt de bouteilles de gaz butane
+(Côte d'Ivoire) : stock pleines/vides, consignes, livraisons à domicile et tournées
+par quartier, ventes comptant/crédit, clients et recouvrement, achats fournisseurs,
+comptabilité, inventaire, multi-dépôts, objectifs et commissions.
+
+- **Hors ligne d'abord** : aucune donnée envoyée sur internet, IndexedDB locale.
+- **Mobile + PC**, installable comme PWA, interface en français.
+- **Multi-utilisateurs** avec rôles et PIN, journal avec auteur de chaque action.
+- **Vocabulaire et paramètres 100 % personnalisables** : aucun libellé métier codé en dur.
+
+### Liens
+
+- Dépôt GitHub (public) : <https://github.com/zaky04/gazpro>
+- Application en ligne : **<https://zaky04.github.io/gazpro/>**
+- Déploiement : GitHub Pages via GitHub Actions, à chaque push sur `main`.
+
+### État général
+
+- **P0** (socle professionnel) : livré.
+- **P1.1 à P1.6** : livrés (livraisons/tournées, relances/consignes, objectifs/commissions,
+  prix par client, inventaire tournant, multi-dépôts/transferts).
+- **Audit sécurité / intégrité / personnalisation** : livré (16 déc. 2026).
+- **Refonte design « carnet de dépôt »** : livrée et vérifiée (17 déc. 2026).
+- **Mises à jour PWA** : bandeau + bouton de vérification, testées sur build de production.
+- **Déploiement GitHub Pages** : actif et testé (installation, hors ligne, manifeste).
+- **Reste** : P2 (voir `ROADMAP.md`) et finitions éventuelles.
+
+---
+
+## 2. Stack et commandes
+
+- React 19 + TypeScript, Vite 8, Tailwind CSS 4, Dexie 4 (IndexedDB), React Router 7 (HashRouter).
+- PWA : `vite-plugin-pwa` (Workbox), `registerType: 'prompt'`.
+- Icônes : `lucide-react`. Polices : `@fontsource-variable/instrument-sans` et
+  `@fontsource-variable/newsreader` (embarquées, donc hors ligne).
+- Pas de framework de test : la validation se fait par `tsc`, build, smoke test navigateur.
+
+### Commandes (Windows / PowerShell)
+
+```powershell
+npm.cmd install          # dépendances
+npm.cmd run dev          # serveur local http://127.0.0.1:5173
+npx.cmd tsc --noEmit     # vérification TypeScript
+npm.cmd run build        # typecheck + build production + service worker
+npm.cmd run preview      # prévisualiser dist/ (http://localhost:4173)
+```
+
+> Sous PowerShell, utiliser `npm.cmd` / `npx.cmd` (politique d'exécution Windows).
+
+---
+
+## 3. Git, GitHub et déploiement
+
+- Branche principale : `main`. Remote : `origin` → `https://github.com/zaky04/gazpro.git`.
+- **Identité Git locale du dépôt** : `Zack <34682768+zaky04@users.noreply.github.com>`
+  (e-mail noreply, car GitHub refuse de publier l'e-mail Outlook privé).
+- **Règle explicite de l'utilisateur : ne jamais ajouter de co-auteur** (`Co-authored-by`)
+  aux commits.
+- `node_modules/`, `dist/`, `.vite/`, logs et fichiers locaux sont ignorés (`.gitignore`).
+
+### Publication d'une mise à jour
+
+```powershell
+npm.cmd run build        # facultatif en local : la CI rebuild
+git add -A
+git commit -m "…"
+git push origin main     # déclenche le workflow GitHub Pages
+```
+
+Le workflow `.github/workflows/deploy.yml` :
+
+1. checkout, Node 22, `npm ci`, `npm run build` ;
+2. `actions/configure-pages` + upload de `dist/` ;
+3. `actions/deploy-pages` → publication sur <https://zaky04.github.io/gazpro/>.
+
+Durée observée : environ 45 s. En cas d'échec, vérifier que Pages est bien activé en
+mode **GitHub Actions** (`build_type: workflow`) dans les réglages du dépôt.
+
+> Le dépôt était privé au départ ; GitHub Pages sur dépôt privé exige un plan payant.
+> Décision de l'utilisateur : **dépôt public**. Ne pas le repasser en privé sans
+> prévenir, sinon le déploiement casse.
+
+### Mises à jour sur les appareils installés
+
+- Vérification automatique au démarrage et au retour sur l'écran (événement
+  `visibilitychange`), via `registration.update()`.
+- Bandeau **« Nouvelle version prête »** (`UpdateBanner`) avec **Recharger / Plus tard**.
+- Bouton **Vérifier les mises à jour** dans **Paramètres → Application**.
+- Aucun rechargement silencieux : une vente en cours ne doit jamais être perdue.
+- Après rechargement : données IndexedDB et session conservées (testé).
+
+---
+
+## 4. Architecture
+
+```
+index.html                     HTML racine (thème #16262a, description, icônes)
+vite.config.ts                 Vite + Tailwind + PWA (manifeste, Workbox, prompt)
+src/
+  main.tsx                     bootstrap, seed, stockage persistant, setupPwa()
+  App.tsx                      routes lazy + protections par permission
+  index.css                    design tokens, polices, grain papier, impression
+  vite-env.d.ts
+  db/
+    db.ts                      schéma Dexie v9 + toute la logique métier transactionnelle
+    types.ts                   types (produits, ventes, livraisons, réglages, libellés…)
+    seed.ts                    valeurs par défaut + dépôt principal
+    demo.ts                    jeu de démonstration
+  lib/
+    auth.ts                    PIN PBKDF2-SHA256, verrouillage, sessions, migration
+    auth-context.tsx           provider de session, login/logout/setup, `can()`
+    permissions.ts             matrice des droits + libellés de rôles
+    backup.ts                  export/import JSON v9, validation stricte
+    pwa.ts                     état des mises à jour, vérification, application
+    install.ts                 invite d'installation PWA
+    hooks.ts                   useSettings, useStock, useCashBalance, useOnline…
+    format.ts                  money, dates, nombres (NBSP), pourcentages
+    exports.ts                 CSV/Excel avec anti-injection
+    report.ts                  documents A4 (facture, relevé, feuille de route…)
+    reminders.ts               messages de relance (crédit, consignes)
+    constants.ts, dates.ts, cx.ts
+  components/
+    ui.tsx                     design system (Button, Card, CardHeader, Stat, Badge,
+                               PageHeader, Modal, Segmented, EmptyState, Field…)
+    Layout.tsx                 sidebar desktop encre, header/bottom-nav mobile, UpdateBanner
+    AuthGate.tsx               login split-screen + première mise en service + RoleBadge
+    Logo.tsx                   LogoMark + LogoFull (bouteille + flamme)
+    UpdateBanner.tsx           bandeau de mise à jour PWA
+    Toast.tsx                  notifications
+    …Modal.tsx                 clients, prix, reçus, relevés, feuilles, paiements, PIN
+  pages/
+    Dashboard, Sale, Deliveries, Customers, Stock, Warehouses, Inventory,
+    Purchases, Accounting, Team, Settings
+public/
+  favicon.svg, pwa-192/512, maskable-512, apple-touch-icon
+.github/workflows/deploy.yml   CI build + GitHub Pages
+README.md                      guide utilisateur / installation / données
+ROADMAP.md                     feuille de route, règles, historique des vérifications
+CLAUDE.md                      ce fichier
+```
+
+### Routage (HashRouter)
+
+`/#/` tableau de bord, `/#/vente`, `/#/livraisons`, `/#/clients`, `/#/stock`,
+`/#/depots`, `/#/inventaire`, `/#/achats`, `/#/comptabilite`, `/#/equipe`,
+`/#/parametres`. Les pages sont chargées en lazy et précachées par le service worker.
+
+Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossier
+(comme `/gazpro/`) sans règle de réécriture serveur.
+
+---
+
+## 5. Données et sauvegarde
+
+- Base IndexedDB **`gazpro-db`**, schéma Dexie **v9**.
+- Les données sont **locales à l'appareil et au navigateur** : aucune synchronisation
+  automatique entre téléphone et PC.
+- `navigator.storage.persist()` est demandé au démarrage pour limiter l'éviction.
+- **Sauvegarde JSON v9** : `Paramètres → Sauvegarde & données` (administrateur seulement).
+  - `Exporter la sauvegarde` → `gazpro-sauvegarde-AAAA-MM-JJ.json`.
+  - `Importer une sauvegarde` → validation stricte (application, version, sections)
+    puis **remplacement** de toutes les données.
+- Stores principaux : `users`, `settings`, `suppliers`, `products`, `purchases`,
+  `purchaseItems`, `sales`, `saleItems`, `expenses`, `emptyReturns`, `adjustments`,
+  `inventories`, `warehouses`, `transfers`, `stockMovements`, `cashMovements`,
+  `customers`, `customerPrices`, `creditMovements`, `creditReminders`,
+  `commissionPayments`, `supplierPayments`, `dayClosures`, `deliveries`,
+  `deliverySettlements`.
+- **Limite de sécurité connue** : IndexedDB n'est pas chiffrée au repos. Le PIN protège
+  l'interface, pas les fichiers du navigateur. Sauvegardes régulières recommandées.
+- Sur iPhone, retirer l'icône de l'écran d'accueil peut supprimer les données : garder
+  une sauvegarde à jour.
+
+---
+
+## 6. Fonctionnalités clés (comportements à préserver)
+
+### Ventes et prix
+
+- Canal comptoir ou livraison ; échange (reprise de vide) ou avec consigne ;
+  paiement espèces ou crédit.
+- Ordre du prix d'une ligne : **prix négocié → tarif de gros (niveau client ou quantité)
+  → tarif détail** (`priceFor`). Un prix saisi par l'interface reste prioritaire.
+- Le tarif retenu est figé sur la ligne (`priceTier`) : ne jamais recalculer un
+  historique avec un tarif modifié plus tard.
+- Numérotation `VTE-AAAA-NNNN`, `ACH-AAAA-NNNN`, `LIV-AAAA-NNNN`, `INV-AAAA-NNNN`,
+  `TRF-AAAA-NNNN`.
+
+### Livraisons et tournées
+
+- Une commande de livraison **réserve** le stock : ni vente, ni mouvement, ni dette.
+- Seule la validation livreur (`validateDelivery`) crée la vente (`saveSale` avec
+  `excludeDeliveryId`), les mouvements et l'encaissement/crédit ; opération idempotente
+  et refusée si la journée est clôturée.
+- Regroupement par quartier, livreur affecté, appels/WhatsApp, feuille de route A4,
+  statuts livrée / absente / annulée.
+- Encaissement à la livraison : caisse livreur (`deliverySettlements`) ; entrée en caisse
+  dépôt uniquement à la remise. Acompte à la commande : mouvement `delivery_prepayment`.
+- Rôle livreur : accès uniquement à ses livraisons du jour.
+
+### Crédit, consignes, recouvrement
+
+- Plafond et délai par client, blocage/alerte à la vente, balance âgée.
+- Relances tracées (WhatsApp/SMS/appel/visite), promesses de paiement, historique et auteur.
+- Consignes anciennes (> 60 jours), rattachement des ventes avec consigne au client.
+- Règlement de crédit partiel ou total depuis l'échéancier.
+
+### Objectifs et commissions
+
+- Objectif mensuel et taux de commission par utilisateur.
+- Ventes attribuées au **nom** du compte (`sale.createdBy`) → noms uniques (insensible à la casse).
+- Commission = CA × taux ; versement = store `commissionPayments` + mouvement `expense`
+  (`ref: commission:<id>`) dans la même transaction, plafonné au reste dû, interdit si
+  journée clôturée.
+
+### Stock, inventaire, dépôts
+
+- Chaque mouvement de stock porte un `warehouseId` ; dépôt actif dans
+  `settings.activeWarehouseId`.
+- Transfert = deux mouvements symétriques (`transfer_out` / `transfer_in`) ; total global
+  inchangé. Annulation possible le jour même (suppression des mouvements).
+- Dépôt principal indélébile ; dépôt avec historique de stock non supprimable.
+- Inventaire = **photo** : théorique figé à l'ouverture, recalculé à la clôture ;
+  clôture = un ajustement motivé + un mouvement `adjustment` par produit en écart ;
+  un inventaire clôturé n'est plus modifiable, un brouillon est supprimable.
+
+### Caisse, comptabilité, journal
+
+- Toute écriture financière met à jour la caisse **et** le journal dans la même transaction.
+- Une vente ou un achat à crédit est « hors caisse » et n'entre pas dans le total du jour.
+- Clôture de caisse par journée : comptage, écart, verrouillage (`assertDayOpen`).
+- Exports CSV/Excel : ventes, stock, encours clients, dépenses, marges.
+
+---
+
+## 7. Règles d'implémentation non négociables
+
+1. **Aucune valeur métier codée en dur** : noms, prix, catégories, motifs, indicatifs,
+   vocabulaire → réglages/données. Les libellés passent par `settings.labels`
+   (`StoreLabels`, 49 termes) ; les codes internes restent stables.
+2. Toute écriture datée vérifie `assertDayOpen` **avant** d'ouvrir la transaction.
+3. Toute écriture financière met à jour caisse + journal dans la même transaction.
+4. Tout nouveau store doit être ajouté à l'export, l'import, la purge et la validation
+   de sauvegarde (versionner le schéma si nécessaire).
+5. Les montants sont arrondis en FCFA entiers à l'affichage ; les calculs restent numériques.
+6. Ne jamais casser la compatibilité des codes internes ni l'historique.
+7. Les migrations Dexie doivent préserver les données existantes (voir v9 : création du
+   dépôt principal et rattachement de tout l'historique).
+8. Tester `npx.cmd tsc --noEmit` et `npm.cmd run build` avant chaque push.
+9. Ne jamais ajouter de co-auteur aux commits.
+10. L'interface et la documentation sont en **français**.
+
+---
+
+## 8. Pièges techniques connus
+
+- **Dexie** : une transaction avec plus de 5 tables doit recevoir un **tableau** de tables.
+- **`assertDayOpen`** doit être appelé **avant** la transaction (sinon
+  `NotFoundError: object store was not found`).
+- `db.inventories` n'a pas d'index `warehouseId` : filtrer en mémoire.
+- Les `liveQuery` ne réagissent pas aux écritures IndexedDB brutes : recharger la page.
+- **Cache de transformation Vite** : après certains ajouts d'exports (ex. `CardHeader`,
+  `Stat`), le serveur de dev peut servir un module obsolète (`ReferenceError: CardHeader
+  is not defined`). Redémarrer Vite (`Ctrl+C` puis `npm.cmd run dev`) règle le problème ;
+  ce n'est pas une erreur de code.
+- **PWA** : pour vérifier une mise à jour, utiliser `registration.update()` ; ne pas
+  appeler `updateSW(false)` pour « vérifier » (cela active le service worker en attente).
+- `formatNumber` remplace l'espace fine insécable (U+202F) par une espace insécable
+  (U+00A0) pour un rendu net des montants en Newsreader.
+- PowerShell peut mal afficher les accents dans la console ; les fichiers sont en UTF-8.
+  Utiliser l'outil d'édition plutôt que des redirections shell pour les textes accentués.
+- **Service worker** : l'installation et le mode hors ligne exigent HTTPS (ou localhost).
+  Une IP LAN en HTTP ne suffit pas.
+- Le bouton « Vérifier les mises à jour » est volontairement indisponible en mode
+  développement (`devOptions.enabled: false`) : tester sur `npm run preview` ou sur le
+  site GitHub Pages.
+
+---
+
+## 9. Design system « carnet de dépôt »
+
+Objectif : éviter le look « SaaS généré par IA », donner une identité éditoriale et
+chaleureuse de carnet de comptoir.
+
+- **Palette** (`src/index.css`) :
+  - papier `#f1eee7`, surface ivoire `#fdfbf6`, encre `#1e252d` ;
+  - gris chauds redéfinis (`slate-900 #24211c`, `slate-500 #82786a`…) ;
+  - `brand-*` bleu pétrole (`brand-950 #16262a`, `brand-800 #2a4349`, `brand-700 #305158`) ;
+  - `clay-*` ocre brûlé (`clay-500 #b9762e`, `clay-700 #81481f`) ;
+  - rouge réservé au destructif.
+- **Typographie** : titres, titres de cartes, modales, chiffres clés et `.figure` en
+  **Newsreader** (serif) ; texte courant en **Instrument Sans** ; badges/micro-libellés
+  en petites capitales espacées.
+- **Détails** : grain de papier via `body::before` (SVG turbulence), rayons 4–6 px,
+  ombres quasi nulles, overlays `bg-ink/55`, sidebar pleine encre, login en deux volets
+  avec l'accroche « Chaque bouteille. Chaque crédit. Chaque tournée. ».
+- **Composants porteurs** : `PageHeader`, `CardHeader`, `Stat` (filet supérieur coloré),
+  `Badge`, `EmptyState`, `Modal`, `Segmented`, `Button`.
+- KPI convertis en `Stat` sur Stock, Livraisons, Clients, Inventaire, Dépôts ; KPI du
+  tableau de bord avec filets colorés et graphique 7 jours (jour courant en ocre).
+- Captures desktop 1440×900 et mobile vérifiées ; 0 erreur console.
+
+---
+
+## 10. Vérifications déjà effectuées
+
+- `npx.cmd tsc --noEmit` : OK.
+- `npm.cmd run build` : OK, **50 entrées précachées** (~857 KiB).
+- Smoke test des 11 routes : toutes s'affichent, **0 erreur console**.
+- Design : captures desktop (connexion, tableau de bord, vente, stock, livraisons,
+  clients, comptabilité, achats, inventaire, dépôts, équipe, paramètres) et mobile.
+- Mises à jour PWA : test complet sur build de production (v1 → v2) : détection,
+  bandeau, rechargement, version active, session et données conservées.
+- Site GitHub Pages : page 200, manifeste PWA valide (**0 erreur d'installabilité**),
+  service worker actif sur `/gazpro/`, **rechargement hors ligne OK**, 0 erreur console.
+- Base de développement locale (navigateur de test uniquement, pas dans le dépôt) :
+  v9, 129 ventes, un dépôt « Dépôt principal », inventaire `INV-2026-0001` clôturé.
+  **Le PIN admin de ce navigateur de test n'est pas connu : ne pas se déconnecter de
+  ce compte.** Tester les PIN sur un compte secondaire.
+- Ne pas confondre ces données de test locales avec des données du dépôt Git : la base
+  n'est jamais versionnée.
+
+---
+
+## 11. Prochaines étapes possibles
+
+P2 (voir `ROADMAP.md`) :
+
+- Synchronisation optionnelle multi-appareils (le local reste la référence).
+- Intégrations mobile money (Orange Money, MTN MoMo, Wave) et rapprochement.
+- Application livreur dédiée (hors ligne, synchronisation différée).
+- Tableaux de bord avancés : rotation, marge par produit, saisonnalité.
+- Gestion des bouteilles par numéro de série (traçabilité).
+
+Finitions utiles : rappel de sauvegarde (dernière export), écran d’accueil
+« première mise en service » encore plus guidé, vérification d’accessibilité clavier,
+tests automatisés (Vitest/Playwright) si l’on veut sécuriser les règles métier.
+
+---
+
+## 12. Conventions de travail pour la suite
+
+- Lire `README.md`, `ROADMAP.md` et ce fichier avant de coder.
+- Français pour l'interface, les libellés, les messages et les commits.
+- **Pas de co-auteur dans les commits** (demande explicite de l'utilisateur).
+- Committer et pousser sur `main` déclenche le déploiement : vérifier le build avant.
+- Ne pas committer `node_modules/`, `dist/`, ni de données locales/sauvegardes JSON.
+- Ne jamais exposer de PIN, de données clients ou de secrets dans le dépôt.
+- Toute modification de schéma doit être une migration réversible/preservante et mise à
+  jour dans la sauvegarde.
+- Mettre à jour `README.md` / `ROADMAP.md` quand un comportement ou une version change.
