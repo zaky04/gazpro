@@ -28,6 +28,9 @@ const WarehousesPage = lazy(() =>
 const PurchasesPage = lazy(() =>
   import('./pages/Purchases').then((m) => ({ default: m.PurchasesPage })),
 );
+const AnalyticsPage = lazy(() =>
+  import('./pages/Analytics').then((m) => ({ default: m.AnalyticsPage })),
+);
 const AccountingPage = lazy(() =>
   import('./pages/Accounting').then((m) => ({ default: m.AccountingPage })),
 );
@@ -122,6 +125,14 @@ export function App() {
                   element={
                     <RequirePermission permission="customer.view">
                       <CustomersPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="analyses"
+                  element={
+                    <RequirePermission permission="finance.view">
+                      <AnalyticsPage />
                     </RequirePermission>
                   }
                 />

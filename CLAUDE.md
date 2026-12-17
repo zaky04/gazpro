@@ -33,7 +33,7 @@ comptabilité, inventaire, multi-dépôts, objectifs et commissions.
 - **Refonte design « carnet de dépôt »** : livrée et vérifiée (17 déc. 2026).
 - **Mises à jour PWA** : bandeau + bouton de vérification, testées sur build de production.
 - **Déploiement GitHub Pages** : actif et testé (installation, hors ligne, manifeste).
-- **Reste** : P2 (voir `ROADMAP.md`) et finitions éventuelles.
+- **P2** : tableaux de bord avancés livrés (page Analyses, `/#/analyses`). Traçabilité par numéro de série abandonnée. Reste : synchronisation, mobile money, application livreur (voir `ROADMAP.md`).
 
 ---
 
@@ -128,6 +128,7 @@ src/
     exports.ts                 CSV/Excel avec anti-injection
     report.ts                  documents A4 (facture, relevé, feuille de route…)
     reminders.ts               messages de relance (crédit, consignes)
+    analytics.ts               marge/rotation par produit, saisonnalité (calculs purs)
     constants.ts, dates.ts, cx.ts
   components/
     ui.tsx                     design system (Button, Card, CardHeader, Stat, Badge,
@@ -140,7 +141,7 @@ src/
     …Modal.tsx                 clients, prix, reçus, relevés, feuilles, paiements, PIN
   pages/
     Dashboard, Sale, Deliveries, Customers, Stock, Warehouses, Inventory,
-    Purchases, Accounting, Team, Settings
+    Purchases, Analytics, Accounting, Team, Settings
 public/
   favicon.svg, pwa-192/512, maskable-512, apple-touch-icon
 .github/workflows/deploy.yml   CI build + GitHub Pages
@@ -152,7 +153,7 @@ CLAUDE.md                      ce fichier
 ### Routage (HashRouter)
 
 `/#/` tableau de bord, `/#/vente`, `/#/livraisons`, `/#/clients`, `/#/stock`,
-`/#/depots`, `/#/inventaire`, `/#/achats`, `/#/comptabilite`, `/#/equipe`,
+`/#/depots`, `/#/inventaire`, `/#/achats`, `/#/analyses`, `/#/comptabilite`, `/#/equipe`,
 `/#/parametres`. Les pages sont chargées en lazy et précachées par le service worker.
 
 Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossier

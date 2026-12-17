@@ -135,8 +135,8 @@ Reste à faire sur P1 :
 - Synchronisation optionnelle multi-appareils (le local reste la référence).
 - Intégrations mobile money (Orange Money, MTN MoMo, Wave) et rapprochement.
 - Application livreur dédiée (hors ligne, synchronisation différée).
-- Tableaux de bord avancés : rotation, marge par produit, saisonnalité.
-- Gestion des bouteilles par numéro de série (traçabilité).
+- ~~Tableaux de bord avancés~~ : **livré** (page Analyses : marge par produit, rotation et jours de couverture, saisonnalité mensuelle, jours forts).
+- ~~Gestion des bouteilles par numéro de série~~ : **abandonné** (les bouteilles du dépôt n'ont pas de numéro de série).
 
 ## Améliorations transverses
 

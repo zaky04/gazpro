@@ -2,6 +2,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   ClipboardList,
+  BarChart3,
   LayoutDashboard,
   LogOut,
   MapPinned,
@@ -86,6 +87,13 @@ function buildNav(labels: StoreLabels): {
       short: labels.purchase,
       icon: Truck,
       permission: 'purchase.manage',
+    },
+    {
+      to: '/analyses',
+      label: 'Analyses',
+      short: 'Analyses',
+      icon: BarChart3,
+      permission: 'finance.view',
     },
     {
       to: '/comptabilite',
