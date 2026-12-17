@@ -1,0 +1,179 @@
+import {
+  db,
+  getSettings,
+  loadCustomerAgingMap,
+  loadCustomersWithBalance,
+  loadStock,
+} from '../db/db';
+import { computeReport } from './report';
+import { getPeriodRange, isInRange, type PeriodKey } from './dates';
+import { formatDate } from './format';
+
+/** Neutralise une valeur qui serait interprétée comme une formule par Excel. */
+function csvCell(value: string | number | undefined | null): string {
+  if (typeof value === 'number') return String(value);
+  let text = value === undefined || value === null ? '' : String(value);
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  if (/[";\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  return text;
+}
+
+export function downloadCsv(filename: string, rows: (string | number | undefined | null)[][]): void {
+  const content = rows.map((row) => row.map(csvCell).join(';')).join('\r\n');
+  const blob = new Blob([`\uFEFF${content}`], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function periodSuffix(period: PeriodKey): string {
+  return period === 'all' ? 'tout' : period;
+}
+
+function periodFile(period: PeriodKey): string {
+  const range = getPeriodRange(period);
+  const start = range.start.toISOString().slice(0, 10);
+  const end = range.end.toISOString().slice(0, 10);
+  return `${start}_${end}`;
+}
+
+export async function exportSalesCsv(period: PeriodKey): Promise<void> {
+  const [settings, sales, saleItems, products, customers] = await Promise.all([
+    getSettings(),
+    db.sales.toArray(),
+    db.saleItems.toArray(),
+    db.products.toArray(),
+    db.customers.toArray(),
+  ]);
+  const range = getPeriodRange(period);
+  const rowsIn = sales
+    .filter((sale) => isInRange(sale.date, range))
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  const productNames = new Map(products.map((product) => [product.id!, product.name]));
+  const customerPhones = new Map(customers.map((customer) => [customer.id!, customer.phone ?? '']));
+
+  const rows: (string | number)[][] = [
+    [
+      'Numéro',
+      'Date',
+      'Client',
+      'Téléphone',
+      'Mode',
+      'Paiement',
+      'Produits',
+      'Consignes',
+      'Total',
+      'Coût',
+      'Marge',
+      'Enregistré par',
+    ],
+  ];
+  for (const sale of rowsIn) {
+    const items = saleItems.filter((item) => item.saleId === sale.id);
+    const detail = items
+      .map((item) => `${productNames.get(item.productId) ?? 'Produit'} x${item.qty}`)
+      .join(' | ');
+    rows.push([
+      sale.number ?? `#${sale.id}`,
+      formatDate(sale.date),
+      sale.customer ?? '—',
+      sale.customerId ? customerPhones.get(sale.customerId) ?? '' : '',
+      sale.mode === 'exchange' ? settings.labels.exchange : settings.labels.withBottle,
+      sale.paymentMode === 'credit' ? settings.labels.credit : settings.labels.cash,
+      detail,
+      sale.depositTotal,
+      sale.total,
+      sale.costTotal,
+      sale.gasTotal - sale.costTotal,
+      sale.createdBy ?? '',
+    ]);
+  }
+  downloadCsv(`gazpro-ventes-${periodFile(period)}.csv`, rows);
+}
+
+export async function exportStockCsv(): Promise<void> {
+  const rowsIn = await loadStock();
+  const rows: (string | number)[][] = [
+    ['Produit', 'Fournisseur', 'Pleines', 'Vides', 'Seuil', 'À recommander', 'Prix achat', 'Prix vente', 'Consigne', 'Valeur stock'],
+  ];
+  for (const row of rowsIn) {
+    const recommend = row.full <= row.lowStock ? Math.max(0, row.lowStock * 2 - row.full) : 0;
+    rows.push([
+      row.name,
+      row.supplierName,
+      row.full,
+      row.empty,
+      row.lowStock,
+      recommend,
+      row.purchasePrice,
+      row.salePrice,
+      row.depositPrice,
+      row.full * row.purchasePrice + row.empty * row.depositPrice,
+    ]);
+  }
+  downloadCsv(`gazpro-stock-${new Date().toISOString().slice(0, 10)}.csv`, rows);
+}
+
+export async function exportReceivablesCsv(): Promise<void> {
+  const [customers, aging] = await Promise.all([
+    loadCustomersWithBalance(),
+    loadCustomerAgingMap(),
+  ]);
+  const rows: (string | number)[][] = [
+    ['Client', 'Téléphone', 'Encours', 'Plafond', '0-30 j', '31-60 j', '61-90 j', '+90 j', 'Dernier mouvement'],
+  ];
+  for (const customer of customers) {
+    const a = aging.get(customer.id!) ?? { current: 0, d31: 0, d61: 0, d90: 0, total: 0 };
+    rows.push([
+      customer.name,
+      customer.phone ?? '',
+      Math.max(0, customer.balance),
+      customer.creditLimit ?? '',
+      a.current,
+      a.d31,
+      a.d61,
+      a.d90,
+      customer.lastActivity ? formatDate(customer.lastActivity) : '',
+    ]);
+  }
+  downloadCsv(`gazpro-encours-clients-${new Date().toISOString().slice(0, 10)}.csv`, rows);
+}
+
+export async function exportExpensesCsv(period: PeriodKey): Promise<void> {
+  const expenses = (await db.expenses.toArray())
+    .filter((expense) => isInRange(expense.date, getPeriodRange(period)))
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  const rows: (string | number)[][] = [['Date', 'Catégorie', 'Montant', 'Note', 'Enregistré par']];
+  for (const expense of expenses) {
+    rows.push([
+      formatDate(expense.date),
+      expense.category,
+      expense.amount,
+      expense.note ?? '',
+      expense.createdBy ?? '',
+    ]);
+  }
+  downloadCsv(`gazpro-depenses-${periodSuffix(period)}-${periodFile(period)}.csv`, rows);
+}
+
+export async function exportMarginsCsv(period: PeriodKey): Promise<void> {
+  const report = await computeReport(period);
+  const rows: (string | number)[][] = [
+    ['Produit', 'Fournisseur', 'Quantité', 'Chiffre d’affaires', 'Coût', 'Marge', 'Taux de marge'],
+    ...report.productRows.map((row) => [
+      row.name,
+      row.supplierName,
+      row.qty,
+      row.revenue,
+      row.cost,
+      row.margin,
+      row.revenue > 0 ? `${((row.margin / row.revenue) * 100).toFixed(1)} %` : '',
+    ]),
+  ];
+  downloadCsv(`gazpro-marges-${periodSuffix(period)}-${periodFile(period)}.csv`, rows);
+}

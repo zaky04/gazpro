@@ -1,0 +1,204 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/instrument-sans';
+@import '@fontsource-variable/newsreader';
+
+@theme {
+  --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+    Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-serif: 'Newsreader Variable', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+
+  /* Papier chaud et encre : une matière de carnet, pas un écran générique. */
+  --color-paper: #f1eee7;
+  --color-surface: #fdfbf6;
+  --color-ink: #1e252d;
+
+  /* Neutres chauds : remplacent les gris bleutés par défaut. */
+  --color-slate-50: #f7f5f0;
+  --color-slate-100: #efece4;
+  --color-slate-200: #e1dcd1;
+  --color-slate-300: #cbc3b5;
+  --color-slate-400: #a79d8d;
+  --color-slate-500: #82786a;
+  --color-slate-600: #665e53;
+  --color-slate-700: #4f4940;
+  --color-slate-800: #38332d;
+  --color-slate-900: #24211c;
+  --color-slate-950: #15130f;
+
+  /* Bleu pétrole : sérieux, un peu patiné, loin du bleu SaaS. */
+  --color-brand-50: #f2f6f6;
+  --color-brand-100: #e3ecec;
+  --color-brand-200: #c7d9da;
+  --color-brand-300: #9fbfc1;
+  --color-brand-400: #6f9b9e;
+  --color-brand-500: #4d7c81;
+  --color-brand-600: #3a646b;
+  --color-brand-700: #305158;
+  --color-brand-800: #2a4349;
+  --color-brand-900: #263a3f;
+  --color-brand-950: #16262a;
+
+  /* Ocre brûlé : consignes, alertes, accents éditoriaux. */
+  --color-clay-50: #fbf5ea;
+  --color-clay-100: #f5e7cf;
+  --color-clay-200: #eacda1;
+  --color-clay-300: #dcae6d;
+  --color-clay-400: #cd8f43;
+  --color-clay-500: #b9762e;
+  --color-clay-600: #9e5e24;
+  --color-clay-700: #81481f;
+  --color-clay-800: #693b1d;
+  --color-clay-900: #57311a;
+  --color-clay-950: #31190b;
+}
+
+@layer base {
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--color-paper);
+    color: var(--color-slate-900);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Grain de papier discret : donne de la matière sans distraire. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.28;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.16'/%3E%3C/svg%3E");
+  }
+
+  #root {
+    position: relative;
+    z-index: 1;
+  }
+
+  h1 {
+    font-family: var(--font-serif);
+    font-weight: 500;
+    letter-spacing: -0.018em;
+  }
+
+  h2,
+  h3 {
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  input[type='number']::-webkit-outer-spin-button,
+  input[type='number']::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type='number'] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+
+  ::selection {
+    background-color: var(--color-clay-200);
+    color: var(--color-slate-950);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fade-in 0.14s ease-out both;
+}
+
+.animate-slide-up {
+  animation: slide-up 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Chiffres éditoriaux : les grands montants respirent comme sur un registre. */
+.figure {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.015em;
+}
+
+.thin-scrollbar::-webkit-scrollbar {
+  height: 8px;
+  width: 8px;
+}
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  background: #cbc3b5;
+  border-radius: 9999px;
+}
+.thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media print {
+  @page {
+    size: auto;
+    margin: 8mm;
+  }
+  body::before {
+    display: none !important;
+  }
+  body * {
+    visibility: hidden;
+  }
+  #receipt-print,
+  #receipt-print * {
+    visibility: visible;
+  }
+  #receipt-print {
+    position: absolute !important;
+    inset: 0 auto auto 0;
+    width: 100%;
+    min-height: 100%;
+    background: #ffffff !important;
+    padding: 0 !important;
+  }
+  #receipt-print.a4 {
+    width: 210mm !important;
+    max-width: 210mm !important;
+  }
+  #receipt-print .receipt-card {
+    box-shadow: none !important;
+    border: none !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

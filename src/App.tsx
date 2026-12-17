@@ -1,0 +1,160 @@
+import { lazy, type ReactNode } from 'react';
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Layout } from './components/Layout';
+import { ToastProvider } from './components/Toast';
+import { AuthGate } from './components/AuthGate';
+import { AuthProvider, useAuth } from './lib/auth-context';
+import type { Permission } from './lib/permissions';
+
+/**
+ * Les pages sont chargées à la demande : le premier écran reste léger et
+ * chaque module (vente, comptabilité…) est téléchargé à la première visite.
+ * Le service worker précache ensuite tous les chunks pour l'usage hors ligne.
+ */
+const DashboardPage = lazy(() =>
+  import('./pages/Dashboard').then((m) => ({ default: m.DashboardPage })),
+);
+const SalePage = lazy(() => import('./pages/Sale').then((m) => ({ default: m.SalePage })));
+const DeliveriesPage = lazy(() =>
+  import('./pages/Deliveries').then((m) => ({ default: m.DeliveriesPage })),
+);
+const StockPage = lazy(() => import('./pages/Stock').then((m) => ({ default: m.StockPage })));
+const InventoryPage = lazy(() =>
+  import('./pages/Inventory').then((m) => ({ default: m.InventoryPage })),
+);
+const WarehousesPage = lazy(() =>
+  import('./pages/Warehouses').then((m) => ({ default: m.WarehousesPage })),
+);
+const PurchasesPage = lazy(() =>
+  import('./pages/Purchases').then((m) => ({ default: m.PurchasesPage })),
+);
+const AccountingPage = lazy(() =>
+  import('./pages/Accounting').then((m) => ({ default: m.AccountingPage })),
+);
+const CustomersPage = lazy(() =>
+  import('./pages/Customers').then((m) => ({ default: m.CustomersPage })),
+);
+const TeamPage = lazy(() => import('./pages/Team').then((m) => ({ default: m.TeamPage })));
+const SettingsPage = lazy(() =>
+  import('./pages/Settings').then((m) => ({ default: m.SettingsPage })),
+);
+
+function RequirePermission({
+  permission,
+  children,
+}: {
+  permission: Permission;
+  children: ReactNode;
+}) {
+  const { can } = useAuth();
+  if (!can(permission)) return <Navigate to="/" replace />;
+  return <>{children}</>;
+}
+
+/** Le livreur n’a pas accès au tableau de bord : il ouvre directement sa tournée. */
+function HomePage() {
+  const { can } = useAuth();
+  if (!can('dashboard.view')) {
+    return <Navigate to={can('delivery.view') ? '/livraisons' : '/'} replace />;
+  }
+  return <DashboardPage />;
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <HashRouter>
+        <ToastProvider>
+          <AuthGate>
+            <Routes>
+              <Route element={<Layout />}>
+                <Route index element={<HomePage />} />
+                <Route
+                  path="vente"
+                  element={
+                    <RequirePermission permission="sale.create">
+                      <SalePage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="livraisons"
+                  element={
+                    <RequirePermission permission="delivery.view">
+                      <DeliveriesPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="stock"
+                  element={
+                    <RequirePermission permission="stock.view">
+                      <StockPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="inventaire"
+                  element={
+                    <RequirePermission permission="stock.adjust">
+                      <InventoryPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="depots"
+                  element={
+                    <RequirePermission permission="stock.view">
+                      <WarehousesPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="achats"
+                  element={
+                    <RequirePermission permission="purchase.manage">
+                      <PurchasesPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="clients"
+                  element={
+                    <RequirePermission permission="customer.view">
+                      <CustomersPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="comptabilite"
+                  element={
+                    <RequirePermission permission="accounting.view">
+                      <AccountingPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="equipe"
+                  element={
+                    <RequirePermission permission="users.manage">
+                      <TeamPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="parametres"
+                  element={
+                    <RequirePermission permission="settings.view">
+                      <SettingsPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Route>
+            </Routes>
+          </AuthGate>
+        </ToastProvider>
+      </HashRouter>
+    </AuthProvider>
+  );
+}

@@ -1,0 +1,291 @@
+# GazPro — Gestion de dépôt de gaz
+
+Application de gestion pour un dépôt de bouteilles de gaz butane (Côte d'Ivoire) :
+stock de bouteilles **pleines et vides**, **échanges avec consigne**, **livraisons
+fournisseurs**, **ventes à crédit**, **marges** et **comptabilité**.
+
+Pensée pour le terrain : **fonctionne hors ligne**, sur **téléphone et PC**, sans
+serveur. Chaque membre de l'équipe se connecte avec **son propre code PIN** et
+dispose des droits correspondant à son rôle. Toutes les données restent sur
+l'appareil.
+
+---
+
+## Sommaire
+
+- [Fonctionnalités](#fonctionnalités)
+- [Comptes, rôles et droits](#comptes-rôles-et-droits)
+- [Démarrage rapide](#démarrage-rapide)
+- [Installer l'application (PWA)](#installer-lapplication-pwa)
+- [Utilisation au quotidien](#utilisation-au-quotidien)
+- [Données et sauvegarde](#données-et-sauvegarde)
+- [Stack technique](#stack-technique)
+- [Structure du projet](#structure-du-projet)
+- [Scripts](#scripts)
+
+---
+
+## Fonctionnalités
+
+### Stock
+
+- Suivi séparé des **bouteilles pleines** et **vides**, par fournisseur
+  (PETROCI, PETRO IVOIRE…) et par modèle (6 kg, 12,5 kg, 25 kg…).
+- Stock calculé à partir d'un **journal de mouvements** : chaque vente,
+  livraison, reprise ou ajustement laisse une trace consultable.
+- **Seuil d'alerte** par produit et alertes sur le tableau de bord.
+- **Ajustements d'inventaire** motivés (casse, perte, erreur de comptage…).
+- **Reprise de bouteilles vides** chez un client, avec remboursement de consigne.
+
+### Ventes
+
+- Deux modes de vente :
+  - **Échange** : le client rapporte une bouteille vide, il repart avec une pleine
+    (pas de consigne à payer).
+  - **Avec consigne** : le client garde la bouteille, la consigne est encaissée.
+- Panier multi-produits, quantités, remise, client facultatif.
+- Paiement **comptant** ou **à crédit** : dans ce dernier cas, le client est
+  obligatoire et sa dette augmente du montant de la vente.
+- **Reçu imprimable** après chaque vente, avec la mention du crédit et du reste dû.
+- Annulation d'une vente avec **remise en stock** et suppression du mouvement de
+  caisse associé (une vente à crédit annule aussi la dette correspondante).
+
+### Clients & crédit
+
+- Fiches clients avec téléphone, notes et historique complet des opérations.
+- Suivi des **créances** : total dû, nombre de débiteurs, fiche détaillée par
+  client avec les ventes à crédit et les règlements.
+- **Encaissement partiel ou total** d'une dette : le règlement est crédité en
+  caisse et la créance diminue automatiquement.
+- Une **reprise de bouteilles vides** pour un client endetté est d'abord imputée
+  sur sa dette ; seul le solde éventuel est remboursé en espèces.
+- Suppression d'un règlement possible avec correction de la caisse et de la dette.
+
+### Approvisionnement
+
+- Livraison par fournisseur : bouteilles pleines reçues, bouteilles vides
+  rendues, prix d'achat unitaire.
+- Le **prix d'achat du produit est mis à jour** automatiquement.
+- Suppression d'une livraison avec **annulation du stock et de la caisse**.
+
+### Comptabilité
+
+- Chiffre d'affaires, coût des marchandises, **marge brute**, dépenses,
+  **résultat net** et trésorerie.
+- Filtres de période : aujourd'hui, 7 jours, 30 jours, mois en cours, tout.
+- **Journal des opérations** (ventes, livraisons, dépenses, consignes,
+  règlements de crédit, mouvements de caisse manuels) : chaque ligne indique
+  **qui a réalisé l'opération** — et **export CSV**.
+- Suivi des **dépenses par poste**, des **créances clients** et des **consignes
+  en circulation**.
+- Graphiques : ventes des 7 derniers jours, évolution des ventes, performance
+  par produit.
+
+### Paramètres
+
+- Informations du dépôt (nom, gérant, téléphone, adresse) affichées sur les reçus.
+- Gestion des **fournisseurs** et des **produits** (prix d'achat, prix de vente,
+  consigne, seuil d'alerte, activation/désactivation).
+- **Utilisateurs et droits** : création des comptes, choix du rôle, activation ou
+  désactivation, réinitialisation du PIN (selon les droits).
+- **Mon compte** : chaque utilisateur peut changer son propre code PIN.
+- **Sauvegarde JSON** (export / import) et **jeu de données de démonstration**.
+- Installation de l'application (PWA) depuis le navigateur.
+
+---
+
+## Comptes, rôles et droits
+
+Au **premier lancement**, l'application demande de créer le compte
+administrateur (nom + code PIN de 4 à 8 chiffres). Ce compte sert ensuite à
+ouvrir l'application et à créer les autres utilisateurs.
+
+| Rôle | Accès |
+| --- | --- |
+| **Administrateur** | Accès complet : opérations, comptabilité, paramètres, utilisateurs, sauvegardes, remise à zéro et démonstration. |
+| **Propriétaire** | Tout le dépôt (opérations, comptabilité, paramètres, personnel) sauf la remise à zéro et le chargement de la démonstration. Ne peut pas modifier un compte administrateur. |
+| **Gérant** | Ventes, stock, reprises, achats, clients et crédit, comptabilité, catalogue et paramètres du dépôt. Pas d'accès aux comptes utilisateurs, aux sauvegardes ni à la remise à zéro. |
+| **Vendeur** | Tableau de bord, ventes, stock, reprises, clients et règlements de crédit. Pas d'accès aux achats, à la comptabilité ni aux paramètres. |
+| **Livreur** | Uniquement ses livraisons du jour : itinéraire, appels, encaissement et confirmation de remise. Pas d'accès au stock, aux achats, à la comptabilité ni aux fiches clients. |
+
+- Chaque personne possède **son propre PIN** : les opérations enregistrent le nom
+  de l'utilisateur qui les a réalisées.
+- Les PIN sont **hachés localement** en **PBKDF2-SHA256** (sel aléatoire,
+  210 000 itérations) : ils ne sont jamais stockés en clair ni envoyés sur
+  internet. Cinq codes erronés verrouillent la connexion 60 secondes.
+- La session expire automatiquement après **12 heures** ou à la **déconnexion**
+  (menu du compte, en haut à droite sur PC, dans le menu latéral sur mobile).
+- Un administrateur actif est toujours conservé : impossible de supprimer ou de
+  désactiver le dernier compte administrateur.
+
+---
+
+## Démarrage rapide
+
+Prérequis : [Node.js](https://nodejs.org) 20 ou plus récent.
+
+```bash
+npm install
+npm run dev
+```
+
+L'application s'ouvre sur <http://localhost:5173>.
+
+Pour produire et tester la version optimisée :
+
+```bash
+npm run build
+npm run preview
+```
+
+> Sous Windows/PowerShell, si `npm` est bloqué par la politique d'exécution,
+> utilisez `npm.cmd` (`npm.cmd install`, `npm.cmd run dev`…).
+
+---
+
+## Installer l'application (PWA)
+
+L'application se comporte comme une application native une fois installée et
+fonctionne ensuite **sans connexion internet**.
+
+### Android (Chrome)
+
+1. Ouvrir l'application dans Chrome.
+2. Menu **⋮** → **Installer l'application** (ou **Ajouter à l'écran d'accueil**).
+3. Confirmer.
+
+### iPhone / iPad (Safari)
+
+1. Ouvrir l'application dans Safari.
+2. Bouton **Partager** → **Sur l'écran d'accueil**.
+3. Confirmer.
+
+### PC (Chrome / Edge)
+
+1. Ouvrir l'application.
+2. Icône **Installer** dans la barre d'adresse, ou menu → **Installer GazPro**.
+3. L'application s'ouvre dans sa propre fenêtre.
+
+### Mises à jour
+
+L'application vérifie automatiquement les mises à jour au démarrage et à chaque
+retour sur l'écran (si l'appareil est en ligne). Quand une nouvelle version a
+été téléchargée en arrière-plan, un bandeau **« Nouvelle version prête »**
+propose de **Recharger** — rien n'est jamais rechargé automatiquement pendant
+une opération. La vérification peut aussi être lancée à la main depuis
+**Paramètres → Application → Vérifier les mises à jour**. Les données locales
+(IndexedDB) sont conservées lors de la mise à jour.
+
+Pour héberger la version de production, servez le dossier `dist/` depuis
+n'importe quel hébergement statique (GitHub Pages, Netlify, serveur local…).
+Le routeur utilise des URL en `#` : aucune configuration de réécriture n'est
+nécessaire.
+
+---
+
+## Utilisation au quotidien
+
+1. **Premier lancement** : créer le compte administrateur, puis **Paramètres →
+   Utilisateurs & droits** pour ajouter le propriétaire, le gérant et les
+   vendeurs avec leurs codes PIN.
+2. **Paramètres → Informations du dépôt** : renseigner le nom du dépôt.
+3. **Paramètres → Produits & prix** : ajuster les prix d'achat, de vente et de
+   consigne de chaque modèle (les valeurs fournies sont des exemples).
+4. **Approvisionnement** : enregistrer la livraison du fournisseur (pleines
+   reçues, vides rendues).
+5. **Nouvelle vente** : choisir le mode (**échange** ou **avec consigne**), le
+   paiement (**espèces** ou **crédit**), ajouter les produits au panier,
+   encaisser, imprimer le reçu si besoin.
+6. **Clients & crédit** : créer les fiches clients, suivre les dettes et
+   enregistrer les règlements (partiels ou totaux).
+7. **Comptabilité** : suivre la marge, les dépenses, les créances et la caisse ;
+   saisir les dépenses et les mouvements de caisse.
+8. **Paramètres → Sauvegarde** : exporter régulièrement le fichier JSON.
+
+> Les prix livrés au premier lancement sont des **valeurs d'exemple** : pensez à
+> les remplacer par vos tarifs réels avant d'utiliser l'application en production.
+
+---
+
+## Données et sauvegarde
+
+- Toutes les données sont stockées **localement** dans le navigateur
+  (**IndexedDB**, base `gazpro-db`). Aucune donnée n'est envoyée sur internet.
+- La sauvegarde JSON **version 9** inclut toutes les données : clients,
+  mouvements de crédit, utilisateurs (noms, rôles et PIN hachés), livraisons,
+  tournées, remises de caisse, relances, commissions, prix négociés,
+  inventaires, dépôts et transferts. L'import est validé avant écriture et
+  remplace toutes les données existantes.
+- Les données sont liées à **l'appareil et au navigateur** : elles ne sont pas
+  synchronisées entre le téléphone et le PC.
+- **Limite de sécurité** : la base IndexedDB n'est pas chiffrée au repos. Le PIN
+  protège l'accès à l'interface, pas les fichiers du navigateur. Utilisez un
+  compte système protégé et exportez régulièrement une sauvegarde.
+- **Effacer les données du navigateur supprime la base.** Exportez une
+  sauvegarde JSON depuis **Paramètres → Exporter la sauvegarde**.
+- Sur iPhone, les données d'une application ajoutée à l'écran d'accueil peuvent
+  être supprimées si l'icône est retirée : gardez une sauvegarde à jour.
+
+---
+
+## Stack technique
+
+| Outil | Rôle |
+| --- | --- |
+| React 19 + TypeScript | Interface |
+| Vite 8 | Build et serveur de développement |
+| Tailwind CSS 4 | Styles |
+| Dexie 4 (IndexedDB) | Base de données locale |
+| React Router 7 (`HashRouter`) | Navigation |
+| vite-plugin-pwa (Workbox) | Application installable et hors ligne |
+| lucide-react | Icônes |
+
+---
+
+## Structure du projet
+
+```text
+src/
+  db/
+    types.ts      Types des entités (produits, ventes, mouvements…)
+    db.ts         Base Dexie + opérations métier (stock, caisse, ventes…)
+    seed.ts       Données initiales (fournisseurs, produits)
+    demo.ts       Jeu de données de démonstration
+  lib/
+    format.ts     Formats FCFA, dates, pourcentages
+    dates.ts      Utilitaires de dates et périodes
+    report.ts     Calculs comptables et créances
+    hooks.ts      Hooks (stock, caisse, paramètres, rapport, clients…)
+    backup.ts     Export / import JSON, remise à zéro
+    install.ts    Invite d'installation PWA
+    auth.ts       Hachage des PIN et session locale
+    auth-context.tsx  Contexte d'authentification (AuthProvider/useAuth)
+    permissions.ts    Rôles et matrice des droits
+  components/     Interface partagée (boutons, cartes, modales, reçu, auth…)
+  pages/          Tableau de bord, Vente, Stock, Achats, Clients, Comptabilité, Paramètres
+  App.tsx         Routes
+  main.tsx        Point d'entrée et initialisation de la base
+public/           Icônes et favicon
+scripts/          Génération des icônes PWA
+```
+
+---
+
+## Scripts
+
+| Commande | Description |
+| --- | --- |
+| `npm run dev` | Serveur de développement |
+| `npm run build` | Vérification TypeScript + build de production dans `dist/` |
+| `npm run preview` | Prévisualisation du build de production |
+| `powershell -ExecutionPolicy Bypass -File scripts/make-icons.ps1` | Régénère les icônes PWA |
+
+---
+
+## Remarques
+
+- Application **mono-appareil** : la synchronisation multi-appareils n'est pas
+  incluse. Les comptes et les données sont propres à chaque appareil.
+- Le stock et la caisse sont **recalculés** à partir des mouvements : supprimer
+  une opération inverse proprement ses effets.
+- Version `0.2.0`.

@@ -1,0 +1,3255 @@
+import Dexie, { type EntityTable } from 'dexie';
+import type {
+  CashMovement,
+  CashMovementType,
+  CommissionPayment,
+  CreditMovement,
+  CreditReminder,
+  Customer,
+  CustomerAging,
+  CustomerHoldings,
+  CustomerPrice,
+  CustomerRow,
+  DayClosure,
+  Delivery,
+  DeliveryItem,
+  DeliveryPaymentTiming,
+  DeliverySettlement,
+  DeliverySlot,
+  DeliveryStatus,
+  DepositAlertRow,
+  DriverCash,
+  EmptyReturn,
+  Expense,
+  Inventory,
+  InventoryLine,
+  PaymentMode,
+  PriceTier,
+  Product,
+  Purchase,
+  PurchaseItem,
+  PurchaseLineInput,
+  PurchasePaymentMode,
+  RecoveryRow,
+  ReminderChannel,
+  Sale,
+  SaleItem,
+  SaleLineInput,
+  SaleMode,
+  SellerPerformance,
+  Setting,
+  StockAdjustment,
+  StockMovement,
+  StockMovementType,
+  StockRow,
+  StoreLabels,
+  StoreSettings,
+  Supplier,
+  SupplierBalance,
+  SupplierPayment,
+  Transfer,
+  TransferLine,
+  User,
+  UserRole,
+  Warehouse,
+} from './types';
+import { dayKey } from '../lib/dates';
+import {
+  DEFAULT_ADJUSTMENT_REASONS,
+  DEFAULT_EXPENSE_CATEGORIES,
+  DEFAULT_PHONE_PREFIX,
+} from '../lib/constants';
+
+export const db = new Dexie('gazpro-db') as Dexie & {
+  suppliers: EntityTable<Supplier, 'id'>;
+  products: EntityTable<Product, 'id'>;
+  purchases: EntityTable<Purchase, 'id'>;
+  purchaseItems: EntityTable<PurchaseItem, 'id'>;
+  sales: EntityTable<Sale, 'id'>;
+  saleItems: EntityTable<SaleItem, 'id'>;
+  expenses: EntityTable<Expense, 'id'>;
+  emptyReturns: EntityTable<EmptyReturn, 'id'>;
+  adjustments: EntityTable<StockAdjustment, 'id'>;
+  inventories: EntityTable<Inventory, 'id'>;
+  warehouses: EntityTable<Warehouse, 'id'>;
+  transfers: EntityTable<Transfer, 'id'>;
+  stockMovements: EntityTable<StockMovement, 'id'>;
+  cashMovements: EntityTable<CashMovement, 'id'>;
+  customers: EntityTable<Customer, 'id'>;
+  customerPrices: EntityTable<CustomerPrice, 'id'>;
+  creditMovements: EntityTable<CreditMovement, 'id'>;
+  creditReminders: EntityTable<CreditReminder, 'id'>;
+  commissionPayments: EntityTable<CommissionPayment, 'id'>;
+  supplierPayments: EntityTable<SupplierPayment, 'id'>;
+  dayClosures: EntityTable<DayClosure, 'id'>;
+  deliveries: EntityTable<Delivery, 'id'>;
+  deliverySettlements: EntityTable<DeliverySettlement, 'id'>;
+  users: EntityTable<User, 'id'>;
+  settings: EntityTable<Setting, 'key'>;
+};
+
+db.version(1).stores({
+  suppliers: '++id, name',
+  products: '++id, supplierId, name, active',
+  purchases: '++id, date, supplierId',
+  purchaseItems: '++id, purchaseId, productId',
+  sales: '++id, date, mode',
+  saleItems: '++id, saleId, productId',
+  expenses: '++id, date, category',
+  emptyReturns: '++id, date, productId',
+  adjustments: '++id, date, productId',
+  stockMovements: '++id, date, productId, type, ref',
+  cashMovements: '++id, date, type, ref',
+  settings: 'key',
+});
+
+db.version(2).stores({
+  suppliers: '++id, name',
+  products: '++id, supplierId, name, active',
+  purchases: '++id, date, supplierId',
+  purchaseItems: '++id, purchaseId, productId',
+  sales: '++id, date, mode, paymentMode, customerId',
+  saleItems: '++id, saleId, productId',
+  expenses: '++id, date, category',
+  emptyReturns: '++id, date, productId, customerId',
+  adjustments: '++id, date, productId',
+  stockMovements: '++id, date, productId, type, ref',
+  cashMovements: '++id, date, type, ref',
+  customers: '++id, name, active',
+  creditMovements: '++id, date, customerId, type, saleId, ref',
+  users: '++id, name, role, active',
+  settings: 'key',
+});
+
+db.version(3).stores({
+  suppliers: '++id, name',
+  products: '++id, supplierId, name, active',
+  purchases: '++id, date, supplierId, paymentMode',
+  purchaseItems: '++id, purchaseId, productId',
+  sales: '++id, date, mode, paymentMode, customerId, number',
+  saleItems: '++id, saleId, productId',
+  expenses: '++id, date, category',
+  emptyReturns: '++id, date, productId, customerId',
+  adjustments: '++id, date, productId',
+  stockMovements: '++id, date, productId, type, ref',
+  cashMovements: '++id, date, type, ref',
+  customers: '++id, name, active',
+  creditMovements: '++id, date, customerId, type, saleId, ref',
+  supplierPayments: '++id, date, supplierId',
+  dayClosures: '++id, &day',
+  users: '++id, name, role, active',
+  settings: 'key',
+});
+
+db.version(4).stores({
+  suppliers: '++id, name',
+  products: '++id, supplierId, name, active',
+  purchases: '++id, date, supplierId, paymentMode',
+  purchaseItems: '++id, purchaseId, productId',
+  sales: '++id, date, mode, paymentMode, customerId, number, deliveryId',
+  saleItems: '++id, saleId, productId',
+  expenses: '++id, date, category',
+  emptyReturns: '++id, date, productId, customerId',
+  adjustments: '++id, date, productId',
+  stockMovements: '++id, date, productId, type, ref',
+  cashMovements: '++id, date, type, ref',
+  customers: '++id, name, active',
+  creditMovements: '++id, date, customerId, type, saleId, ref',
+  supplierPayments: '++id, date, supplierId',
+  dayClosures: '++id, &day',
+  deliveries: '++id, date, status, customerId, driverId, number, saleId',
+  deliverySettlements: '++id, date, driverId',
+  users: '++id, name, role, active',
+  settings: 'key',
+});
+
+db.version(5).stores({
+  suppliers: '++id, name',
+  products: '++id, supplierId, name, active',
+  purchases: '++id, date, supplierId, paymentMode',
+  purchaseItems: '++id, purchaseId, productId',
+  sales: '++id, date, mode, paymentMode, customerId, number, deliveryId',
+  saleItems: '++id, saleId, productId',
+  expenses: '++id, date, category',
+  emptyReturns: '++id, date, productId, customerId',
+  adjustments: '++id, date, productId',
+  stockMovements: '++id, date, productId, type, ref',
+  cashMovements: '++id, date, type, ref',
+  customers: '++id, name, active',
+  creditMovements: '++id, date, customerId, type, saleId, ref',
+  creditReminders: '++id, date, customerId, channel',
+  supplierPayments: '++id, date, supplierId',
+  dayClosures: '++id, &day',
+  deliveries: '++id, date, status, customerId, driverId, number, saleId',
+  deliverySettlements: '++id, date, driverId',
+  users: '++id, name, role, active',
+  settings: 'key',
+});
+
+db.version(6).stores({
+  suppliers: '++id, name',
+  products: '++id, supplierId, name, active',
+  purchases: '++id, date, supplierId, paymentMode',
+  purchaseItems: '++id, purchaseId, productId',
+  sales: '++id, date, mode, paymentMode, customerId, number, deliveryId',
+  saleItems: '++id, saleId, productId',
+  expenses: '++id, date, category',
+  emptyReturns: '++id, date, productId, customerId',
+  adjustments: '++id, date, productId',
+  stockMovements: '++id, date, productId, type, ref',
+  cashMovements: '++id, date, type, ref',
+  customers: '++id, name, active',
+  creditMovements: '++id, date, customerId, type, saleId, ref',
+  creditReminders: '++id, date, customerId, channel',
+  commissionPayments: '++id, date, userId, period',
+  supplierPayments: '++id, date, supplierId',
+  dayClosures: '++id, &day',
+  deliveries: '++id, date, status, customerId, driverId, number, saleId',
+  deliverySettlements: '++id, date, driverId',
+  users: '++id, name, role, active',
+  settings: 'key',
+});
+
+db.version(7).stores({
+  suppliers: '++id, name',
+  products: '++id, supplierId, name, active',
+  purchases: '++id, date, supplierId, paymentMode',
+  purchaseItems: '++id, purchaseId, productId',
+  sales: '++id, date, mode, paymentMode, customerId, number, deliveryId',
+  saleItems: '++id, saleId, productId',
+  expenses: '++id, date, category',
+  emptyReturns: '++id, date, productId, customerId',
+  adjustments: '++id, date, productId',
+  stockMovements: '++id, date, productId, type, ref',
+  cashMovements: '++id, date, type, ref',
+  customers: '++id, name, active',
+  customerPrices: '++id, customerId, productId, &[customerId+productId]',
+  creditMovements: '++id, date, customerId, type, saleId, ref',
+  creditReminders: '++id, date, customerId, channel',
+  commissionPayments: '++id, date, userId, period',
+  supplierPayments: '++id, date, supplierId',
+  dayClosures: '++id, &day',
+  deliveries: '++id, date, status, customerId, driverId, number, saleId',
+  deliverySettlements: '++id, date, driverId',
+  users: '++id, name, role, active',
+  settings: 'key',
+});
+
+db.version(8).stores({
+  suppliers: '++id, name',
+  products: '++id, supplierId, name, active',
+  purchases: '++id, date, supplierId, paymentMode',
+  purchaseItems: '++id, purchaseId, productId',
+  sales: '++id, date, mode, paymentMode, customerId, number, deliveryId',
+  saleItems: '++id, saleId, productId',
+  expenses: '++id, date, category',
+  emptyReturns: '++id, date, productId, customerId',
+  adjustments: '++id, date, productId',
+  inventories: '++id, date, status, number',
+  stockMovements: '++id, date, productId, type, ref',
+  cashMovements: '++id, date, type, ref',
+  customers: '++id, name, active',
+  customerPrices: '++id, customerId, productId, &[customerId+productId]',
+  creditMovements: '++id, date, customerId, type, saleId, ref',
+  creditReminders: '++id, date, customerId, channel',
+  commissionPayments: '++id, date, userId, period',
+  supplierPayments: '++id, date, supplierId',
+  dayClosures: '++id, &day',
+  deliveries: '++id, date, status, customerId, driverId, number, saleId',
+  deliverySettlements: '++id, date, driverId',
+  users: '++id, name, role, active',
+  settings: 'key',
+});
+
+db.version(9)
+  .stores({
+    suppliers: '++id, name',
+    products: '++id, supplierId, name, active',
+    purchases: '++id, date, supplierId, paymentMode',
+    purchaseItems: '++id, purchaseId, productId',
+    sales: '++id, date, mode, paymentMode, customerId, number, deliveryId',
+    saleItems: '++id, saleId, productId',
+    expenses: '++id, date, category',
+    emptyReturns: '++id, date, productId, customerId',
+    adjustments: '++id, date, productId',
+    inventories: '++id, date, status, number',
+    warehouses: '++id, name, active',
+    transfers: '++id, date, fromWarehouseId, toWarehouseId, number',
+    stockMovements: '++id, date, productId, type, ref, warehouseId',
+    cashMovements: '++id, date, type, ref',
+    customers: '++id, name, active',
+    customerPrices: '++id, customerId, productId, &[customerId+productId]',
+    creditMovements: '++id, date, customerId, type, saleId, ref',
+    creditReminders: '++id, date, customerId, channel',
+    commissionPayments: '++id, date, userId, period',
+    supplierPayments: '++id, date, supplierId',
+    dayClosures: '++id, &day',
+    deliveries: '++id, date, status, customerId, driverId, number, saleId',
+    deliverySettlements: '++id, date, driverId',
+    users: '++id, name, role, active',
+    settings: 'key',
+  })
+  .upgrade(async (tx) => {
+    // Tout l'historique appartient au dépôt principal créé à la migration.
+    const createdAt = new Date().toISOString();
+    let principalName = DEFAULT_LABELS.warehouseDefault;
+    try {
+      const labelsRow = await tx.table('settings').get('labels');
+      if (labelsRow?.value) {
+        const parsed = JSON.parse(labelsRow.value as string) as Partial<StoreLabels>;
+        if (parsed.warehouseDefault?.trim()) principalName = parsed.warehouseDefault.trim();
+      }
+    } catch {
+      // Libellés illisibles : on garde le nom par défaut.
+    }
+    const existing = await tx.table('warehouses').orderBy('id').first();
+    const principalId: number = existing
+      ? (existing.id as number)
+      : ((await tx.table('warehouses').add({
+          name: principalName,
+          isDefault: true,
+          active: true,
+          note: 'Créé automatiquement lors du passage au multi-dépôts.',
+          createdAt,
+        })) as number);
+    await tx
+      .table('stockMovements')
+      .toCollection()
+      .modify((movement: StockMovement) => {
+        if (movement.warehouseId == null) movement.warehouseId = principalId;
+      });
+    await tx
+      .table('adjustments')
+      .toCollection()
+      .modify((adjustment: StockAdjustment) => {
+        if (adjustment.warehouseId == null) adjustment.warehouseId = principalId;
+      });
+    await tx
+      .table('inventories')
+      .toCollection()
+      .modify((inventory: Inventory) => {
+        if (inventory.warehouseId == null) inventory.warehouseId = principalId;
+      });
+    await tx
+      .table('deliveries')
+      .toCollection()
+      .modify((delivery: Delivery) => {
+        if (delivery.warehouseId == null) delivery.warehouseId = principalId;
+      });
+    const active = await tx.table('settings').get('activeWarehouseId');
+    if (!active) {
+      await tx.table('settings').put({
+        key: 'activeWarehouseId',
+        value: String(principalId),
+      });
+    }
+  });
+
+/* -------------------------------------------------------------------------- */
+/*                               Paramètres                                   */
+/* -------------------------------------------------------------------------- */
+
+export const DEFAULT_LABELS: StoreLabels = {
+  sale: 'Vente',
+  sales: 'Ventes',
+  exchange: 'Échange',
+  withBottle: 'Avec consigne',
+  purchase: 'Approvisionnement',
+  purchases: 'Approvisionnements',
+  delivery: 'Livraison',
+  deliveries: 'Livraisons',
+  emptyReturn: 'Reprise de vide',
+  emptyReturns: 'Reprises de vide',
+  expense: 'Dépense',
+  expenses: 'Dépenses',
+  creditPayment: 'Règlement de crédit',
+  creditPayments: 'Règlements de crédit',
+  cashIn: 'Entrée de caisse',
+  cashOut: 'Sortie de caisse',
+  adjustment: 'Ajustement de stock',
+  cash: 'Espèces',
+  credit: 'Crédit',
+  deposit: 'Consigne',
+  purchasePrice: 'Prix d’achat',
+  costPrice: 'Coût d’achat',
+  reminder: 'Relance',
+  reminders: 'Relances',
+  commission: 'Commission',
+  commissions: 'Commissions',
+  salesTarget: 'Objectif de ventes',
+  warehouse: 'Dépôt',
+  warehouses: 'Dépôts',
+  warehouseDefault: 'Dépôt principal',
+  inventory: 'Inventaire',
+  inventories: 'Inventaires',
+  transfer: 'Transfert',
+  transfers: 'Transferts',
+  product: 'Produit',
+  products: 'Produits',
+  supplier: 'Fournisseur',
+  suppliers: 'Fournisseurs',
+  customer: 'Client',
+  customers: 'Clients',
+  walkInCustomer: 'Client de passage',
+  bottle: 'Bouteille',
+  bottles: 'Bouteilles',
+  fullBottle: 'Bouteille pleine',
+  fullBottles: 'Bouteilles pleines',
+  emptyBottle: 'Bouteille vide',
+  emptyBottles: 'Bouteilles vides',
+  deliveryFee: 'Frais de livraison',
+  unassigned: 'Non affecté',
+};
+
+export const DEFAULT_SETTINGS: StoreSettings = {
+  storeName: 'Mon dépôt de gaz',
+  ownerName: '',
+  phone: '',
+  address: '',
+  phonePrefix: DEFAULT_PHONE_PREFIX,
+  labels: DEFAULT_LABELS,
+  expenseCategories: DEFAULT_EXPENSE_CATEGORIES,
+  adjustmentReasons: DEFAULT_ADJUSTMENT_REASONS,
+};
+
+function readStringList(value: string | undefined, fallback: string[]): string[] {
+  if (!value) return fallback;
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (!Array.isArray(parsed)) return fallback;
+    const cleaned = parsed
+      .filter((item): item is string => typeof item === 'string')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    return cleaned.length > 0 ? cleaned : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export async function getSettings(): Promise<StoreSettings> {
+  const rows = await db.settings.toArray();
+  const map = new Map(rows.map((r) => [r.key, r.value]));
+  let labels: StoreLabels = DEFAULT_LABELS;
+  if (map.get('labels')) {
+    try {
+      labels = { ...DEFAULT_LABELS, ...(JSON.parse(map.get('labels')!) as Partial<StoreLabels>) };
+    } catch {
+      labels = DEFAULT_LABELS;
+    }
+  }
+  return {
+    storeName: map.get('storeName') || DEFAULT_SETTINGS.storeName,
+    ownerName: map.get('ownerName') || '',
+    phone: map.get('phone') || '',
+    address: map.get('address') || '',
+    phonePrefix: (map.get('phonePrefix') || DEFAULT_PHONE_PREFIX).replace(/[^\d]/g, '') || DEFAULT_PHONE_PREFIX,
+    labels,
+    expenseCategories: readStringList(map.get('expenseCategories'), DEFAULT_EXPENSE_CATEGORIES),
+    adjustmentReasons: readStringList(map.get('adjustmentReasons'), DEFAULT_ADJUSTMENT_REASONS),
+  };
+}
+
+export async function saveSettings(values: Partial<StoreSettings>): Promise<void> {
+  const entries = Object.entries(values).filter(([, v]) => v !== undefined);
+  await db.settings.bulkPut(
+    entries.map(([key, value]) => ({
+      key,
+      value: typeof value === 'object' ? JSON.stringify(value) : String(value),
+    })),
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                     Numérotation & verrouillage des jours                  */
+/* -------------------------------------------------------------------------- */
+
+const DOC_PREFIX = {
+  sale: 'VTE',
+  purchase: 'ACH',
+  delivery: 'LIV',
+  inventory: 'INV',
+  transfer: 'TRF',
+} as const;
+
+/**
+ * Génère le prochain numéro de document lisible (ex. VTE-2026-0001).
+ * Doit être appelé dans une transaction incluant la table `settings`.
+ */
+async function nextDocNumber(
+  kind: 'sale' | 'purchase' | 'delivery' | 'inventory' | 'transfer',
+  dateIso: string,
+): Promise<string> {
+  const year = new Date(dateIso).getFullYear();
+  const key = `seq:${kind}:${year}`;
+  const row = await db.settings.get(key);
+  const next = (Number.parseInt(row?.value ?? '0', 10) || 0) + 1;
+  await db.settings.put({ key, value: String(next) });
+  return `${DOC_PREFIX[kind]}-${year}-${String(next).padStart(4, '0')}`;
+}
+
+export async function isDayClosed(date: string | Date): Promise<boolean> {
+  const day = dayKey(date);
+  return (await db.dayClosures.where('day').equals(day).count()) > 0;
+}
+
+/** Refuse toute écriture sur une journée déjà clôturée. */
+async function assertDayOpen(date: string | Date): Promise<void> {
+  const day = dayKey(date);
+  const closure = await db.dayClosures.where('day').equals(day).first();
+  if (closure) {
+    const label = new Date(`${day}T12:00:00`).toLocaleDateString('fr-FR', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+    throw new Error(
+      `La journée du ${label} est clôturée. Rouvrez-la dans la comptabilité avant toute modification.`,
+    );
+  }
+}
+
+export async function getDayClosure(day: string): Promise<DayClosure | undefined> {
+  return db.dayClosures.where('day').equals(day).first();
+}
+
+export async function loadDayClosures(): Promise<DayClosure[]> {
+  const rows = await db.dayClosures.toArray();
+  return rows.sort((a, b) => b.day.localeCompare(a.day));
+}
+
+export async function closeDay(input: {
+  day: string;
+  countedCash: number;
+  note?: string;
+  createdBy?: string;
+}): Promise<number> {
+  const existing = await db.dayClosures.where('day').equals(input.day).first();
+  if (existing) throw new Error('Cette journée est déjà clôturée.');
+  if (!Number.isFinite(input.countedCash) || input.countedCash < 0) {
+    throw new Error('Le montant compté ne peut pas être négatif.');
+  }
+
+  const movements = await db.cashMovements.toArray();
+  const bank = movements.filter((movement) => dayKey(movement.date) <= input.day);
+  const expectedCash = bank.reduce((sum, movement) => sum + movement.amount, 0);
+  const today = movements.filter((movement) => dayKey(movement.date) === input.day);
+  const sumType = (type: CashMovementType) =>
+    today.filter((movement) => movement.type === type).reduce((sum, m) => sum + Math.abs(m.amount), 0);
+
+  const id = (await db.dayClosures.add({
+    day: input.day,
+    closedAt: new Date().toISOString(),
+    closedBy: input.createdBy,
+    expectedCash,
+    countedCash: input.countedCash,
+    difference: input.countedCash - expectedCash,
+    salesTotal: sumType('sale'),
+    expensesTotal: sumType('expense'),
+    paymentsTotal: sumType('credit_payment'),
+    purchasesCashTotal: sumType('purchase'),
+    cashInTotal: sumType('cash_in'),
+    cashOutTotal: sumType('cash_out'),
+    depositRefundTotal: sumType('empty_return'),
+    deliveryPrepaymentsTotal: today
+      .filter((movement) => movement.type === 'delivery_prepayment')
+      .reduce((sum, movement) => sum + movement.amount, 0),
+    note: input.note?.trim() || undefined,
+  }))!;
+  return id;
+}
+
+export async function deleteDayClosure(id: number): Promise<void> {
+  await db.dayClosures.delete(id);
+}
+
+/* -------------------------------------------------------------------------- */
+/*                             Comptes fournisseurs                           */
+/* -------------------------------------------------------------------------- */
+
+export async function loadSupplierBalances(): Promise<SupplierBalance[]> {
+  const [suppliers, purchases, payments] = await Promise.all([
+    db.suppliers.toArray(),
+    db.purchases.toArray(),
+    db.supplierPayments.toArray(),
+  ]);
+  const credit = new Map<number, number>();
+  const paid = new Map<number, number>();
+  for (const purchase of purchases) {
+    if (purchase.paymentMode !== 'credit') continue;
+    credit.set(purchase.supplierId, (credit.get(purchase.supplierId) ?? 0) + purchase.total);
+  }
+  for (const payment of payments) {
+    paid.set(payment.supplierId, (paid.get(payment.supplierId) ?? 0) + payment.amount);
+  }
+  return suppliers
+    .map((supplier) => {
+      const creditPurchases = credit.get(supplier.id!) ?? 0;
+      const paidTotal = paid.get(supplier.id!) ?? 0;
+      return {
+        supplierId: supplier.id!,
+        supplierName: supplier.name,
+        creditPurchases,
+        paid: paidTotal,
+        balance: creditPurchases - paidTotal,
+      };
+    })
+    .sort((a, b) => b.balance - a.balance || a.supplierName.localeCompare(b.supplierName));
+}
+
+export async function recordSupplierPayment(input: {
+  supplierId: number;
+  amount: number;
+  note?: string;
+  date?: string;
+  createdBy?: string;
+}): Promise<number> {
+  if (input.amount <= 0) throw new Error('Indiquez un montant supérieur à zéro.');
+  const supplier = await db.suppliers.get(input.supplierId);
+  if (!supplier) throw new Error('Choisissez un fournisseur.');
+  const date = input.date ?? new Date().toISOString();
+  await assertDayOpen(date);
+  const createdAt = new Date().toISOString();
+  const amount = Math.round(input.amount);
+  return db.transaction(
+    'rw',
+    db.supplierPayments,
+    db.cashMovements,
+    db.products,
+    async () => {
+      const id = (await db.supplierPayments.add({
+        date,
+        supplierId: input.supplierId,
+        amount,
+        note: input.note?.trim() || undefined,
+        createdBy: input.createdBy,
+        createdAt,
+      }))!;
+      await db.cashMovements.add({
+        date,
+        type: 'supplier_payment',
+        amount: -amount,
+        label: `Règlement fournisseur — ${supplier.name}`,
+        ref: `supplierpay:${id}`,
+        createdBy: input.createdBy,
+        createdAt,
+      });
+      return id;
+    },
+  );
+}
+
+export async function deleteSupplierPayment(id: number): Promise<void> {
+  const payment = await db.supplierPayments.get(id);
+  if (!payment) return;
+  await assertDayOpen(payment.date);
+  await db.transaction('rw', db.supplierPayments, db.cashMovements, async () => {
+    await db.cashMovements.where('ref').equals(`supplierpay:${id}`).delete();
+    await db.supplierPayments.delete(id);
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                  Dépôts                                    */
+/* -------------------------------------------------------------------------- */
+
+export const ACTIVE_WAREHOUSE_KEY = 'activeWarehouseId';
+
+/** Garantit l'existence d'un dépôt principal et renvoie son identifiant. */
+export async function ensureDefaultWarehouse(): Promise<number> {
+  const first = await db.warehouses.orderBy('id').first();
+  if (first) return first.id!;
+  const createdAt = new Date().toISOString();
+  const settings = await getSettings();
+  const id = (await db.warehouses.add({
+    name: settings.labels.warehouseDefault || DEFAULT_LABELS.warehouseDefault,
+    isDefault: true,
+    active: true,
+    createdAt,
+  }))!;
+  await db.settings.put({ key: ACTIVE_WAREHOUSE_KEY, value: String(id) });
+  return id;
+}
+
+export async function loadWarehouses(): Promise<Warehouse[]> {
+  const rows = await db.warehouses.toArray();
+  return rows.sort(
+    (a, b) => Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault)) || a.name.localeCompare(b.name),
+  );
+}
+
+/**
+ * Dépôt courant : celui choisi dans le sélecteur, sinon le principal. Les
+ * opérations de stock, ventes, achats et inventaires s'y rattachent.
+ */
+export async function resolveActiveWarehouseId(): Promise<number> {
+  const row = await db.settings.get(ACTIVE_WAREHOUSE_KEY);
+  const wanted = row ? Number.parseInt(row.value, 10) : Number.NaN;
+  if (Number.isFinite(wanted)) {
+    const warehouse = await db.warehouses.get(wanted);
+    if (warehouse) return wanted;
+  }
+  return ensureDefaultWarehouse();
+}
+
+export async function setActiveWarehouse(id: number): Promise<void> {
+  const warehouse = await db.warehouses.get(id);
+  if (!warehouse) throw new Error('Dépôt introuvable.');
+  if (!warehouse.active) throw new Error('Ce dépôt est désactivé.');
+  await db.settings.put({ key: ACTIVE_WAREHOUSE_KEY, value: String(id) });
+}
+
+export interface SaveWarehouseInput {
+  id?: number;
+  name: string;
+  address?: string;
+  phone?: string;
+  active?: boolean;
+  note?: string;
+}
+
+export async function saveWarehouse(input: SaveWarehouseInput): Promise<number> {
+  const name = input.name.trim();
+  if (!name) throw new Error('Indiquez le nom du dépôt.');
+  const duplicate = (await db.warehouses.toArray()).find(
+    (warehouse) =>
+      warehouse.name.trim().toLowerCase() === name.toLowerCase() && warehouse.id !== input.id,
+  );
+  if (duplicate) throw new Error('Un dépôt porte déjà ce nom.');
+  if (input.id) {
+    const current = await db.warehouses.get(input.id);
+    if (!current) throw new Error('Dépôt introuvable.');
+    if (current.isDefault && input.active === false) {
+      throw new Error('Le dépôt principal ne peut pas être désactivé.');
+    }
+    await db.warehouses.update(input.id, {
+      name,
+      address: input.address?.trim() || undefined,
+      phone: input.phone?.trim() || undefined,
+      note: input.note?.trim() || undefined,
+      active: current.isDefault ? true : (input.active ?? current.active),
+    });
+    return input.id;
+  }
+  return (await db.warehouses.add({
+    name,
+    address: input.address?.trim() || undefined,
+    phone: input.phone?.trim() || undefined,
+    note: input.note?.trim() || undefined,
+    active: input.active ?? true,
+    createdAt: new Date().toISOString(),
+  }))!;
+}
+
+/** Refuse la suppression d'un dépôt qui porte encore du stock ou un historique. */
+export async function deleteWarehouse(id: number): Promise<void> {
+  const warehouse = await db.warehouses.get(id);
+  if (!warehouse) return;
+  if (warehouse.isDefault) throw new Error('Le dépôt principal ne peut pas être supprimé.');
+  const movements = await db.stockMovements.where('warehouseId').equals(id).count();
+  if (movements > 0) {
+    throw new Error(
+      'Ce dépôt a un historique de stock : désactivez-le plutôt que de le supprimer.',
+    );
+  }
+  await db.transaction('rw', [db.warehouses, db.transfers, db.inventories, db.settings], async () => {
+    await db.transfers.where('fromWarehouseId').equals(id).delete();
+    await db.transfers.where('toWarehouseId').equals(id).delete();
+    // `warehouseId` n'est pas indexé sur les inventaires : filtrage en mémoire.
+    await db.inventories.filter((row) => row.warehouseId === id).delete();
+    await db.warehouses.delete(id);
+    const active = await db.settings.get(ACTIVE_WAREHOUSE_KEY);
+    if (active?.value === String(id)) {
+      await db.settings.delete(ACTIVE_WAREHOUSE_KEY);
+    }
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                  Stock                                     */
+/* -------------------------------------------------------------------------- */
+
+export async function loadStock(warehouseId?: number): Promise<StockRow[]> {
+  const targetId = warehouseId ?? (await resolveActiveWarehouseId());
+  const [products, suppliers, movements, pending] = await Promise.all([
+    db.products.toArray(),
+    db.suppliers.toArray(),
+    db.stockMovements.where('warehouseId').equals(targetId).toArray(),
+    db.deliveries.where('status').equals('pending').toArray(),
+  ]);
+  const totals = new Map<number, { full: number; empty: number }>();
+  for (const m of movements) {
+    const current = totals.get(m.productId) ?? { full: 0, empty: 0 };
+    current.full += m.fullDelta;
+    current.empty += m.emptyDelta;
+    totals.set(m.productId, current);
+  }
+  const reserved = new Map<number, number>();
+  for (const delivery of pending) {
+    if ((delivery.warehouseId ?? targetId) !== targetId) continue;
+    for (const item of delivery.items) {
+      reserved.set(item.productId, (reserved.get(item.productId) ?? 0) + item.qty);
+    }
+  }
+  const supplierNames = new Map(suppliers.map((s) => [s.id!, s.name]));
+  return products
+    .map((p) => ({
+      ...p,
+      supplierName: supplierNames.get(p.supplierId) ?? '—',
+      full: totals.get(p.id!)?.full ?? 0,
+      empty: totals.get(p.id!)?.empty ?? 0,
+      reserved: reserved.get(p.id!) ?? 0,
+    }))
+    .sort((a, b) => a.supplierName.localeCompare(b.supplierName) || a.name.localeCompare(b.name));
+}
+
+export async function getProductStock(
+  productId: number,
+  warehouseId?: number,
+): Promise<{ full: number; empty: number }> {
+  const targetId = warehouseId ?? (await resolveActiveWarehouseId());
+  const movements = await db.stockMovements
+    .where('warehouseId')
+    .equals(targetId)
+    .filter((m) => m.productId === productId)
+    .toArray();
+  return movements.reduce(
+    (acc, m) => ({ full: acc.full + m.fullDelta, empty: acc.empty + m.emptyDelta }),
+    { full: 0, empty: 0 },
+  );
+}
+
+export async function loadCashBalance(): Promise<number> {
+  const movements = await db.cashMovements.toArray();
+  return movements.reduce((sum, m) => sum + m.amount, 0);
+}
+
+/* -------------------------------------------------------------------------- */
+/*                            Tarifs par client                               */
+/* -------------------------------------------------------------------------- */
+
+/** Origine du prix appliqué : prix négocié, tarif de gros ou tarif détail. */
+
+/**
+ * Prix unitaire applicable à un produit selon le client, la quantité et un
+ * éventuel prix négocié. Ordre : prix négocié → tarif de gros → tarif détail.
+ */
+export function priceFor(
+  product: Pick<Product, 'salePrice' | 'wholesalePrice' | 'wholesaleMinQty'>,
+  options: { priceLevel?: 'retail' | 'wholesale'; customPrice?: number; qty?: number } = {},
+): { unitPrice: number; tier: PriceTier } {
+  const custom = options.customPrice;
+  if (custom !== undefined && Number.isFinite(custom) && custom > 0) {
+    return { unitPrice: Math.round(custom), tier: 'custom' };
+  }
+  const wholesale = product.wholesalePrice ?? 0;
+  if (wholesale > 0) {
+    const minQty = product.wholesaleMinQty ?? 0;
+    const byLevel = options.priceLevel === 'wholesale';
+    const byQty = minQty > 0 && (options.qty ?? 0) >= minQty;
+    if (byLevel || byQty) return { unitPrice: wholesale, tier: 'wholesale' };
+  }
+  return { unitPrice: product.salePrice, tier: 'retail' };
+}
+
+/** Prix négociés d'un client, indexés par produit. */
+export async function loadCustomerPriceMap(customerId?: number): Promise<Map<number, number>> {
+  if (!customerId) return new Map();
+  const rows = await db.customerPrices.where('customerId').equals(customerId).toArray();
+  return new Map(rows.map((row) => [row.productId, row.price]));
+}
+
+export async function loadCustomerPrices(customerId: number): Promise<CustomerPrice[]> {
+  return db.customerPrices.where('customerId').equals(customerId).toArray();
+}
+
+/** Enregistre (ou efface, si price <= 0) le prix négocié d'un client pour un produit. */
+export async function setCustomerPrice(input: {
+  customerId: number;
+  productId: number;
+  price: number;
+  updatedBy?: string;
+}): Promise<void> {
+  const price = Math.max(0, Math.round(input.price));
+  const existing = await db.customerPrices
+    .where('[customerId+productId]')
+    .equals([input.customerId, input.productId])
+    .first();
+  if (price <= 0) {
+    if (existing) await db.customerPrices.delete(existing.id!);
+    return;
+  }
+  const updatedAt = new Date().toISOString();
+  if (existing) {
+    await db.customerPrices.update(existing.id!, {
+      price,
+      updatedBy: input.updatedBy,
+      updatedAt,
+    });
+  } else {
+    await db.customerPrices.add({
+      customerId: input.customerId,
+      productId: input.productId,
+      price,
+      updatedBy: input.updatedBy,
+      updatedAt,
+    });
+  }
+}
+
+export async function deleteCustomerPrice(id: number): Promise<void> {
+  await db.customerPrices.delete(id);
+}
+
+/* -------------------------------------------------------------------------- */
+/*                              Clients & crédit                              */
+/* -------------------------------------------------------------------------- */
+
+export async function loadCustomerBalances(): Promise<Map<number, number>> {
+  const movements = await db.creditMovements.toArray();
+  const balances = new Map<number, number>();
+  for (const movement of movements) {
+    balances.set(movement.customerId, (balances.get(movement.customerId) ?? 0) + movement.amount);
+  }
+  return balances;
+}
+
+export async function getCustomerBalance(customerId: number): Promise<number> {
+  const movements = await db.creditMovements.where('customerId').equals(customerId).toArray();
+  return movements.reduce((sum, movement) => sum + movement.amount, 0);
+}
+
+export async function loadCustomersWithBalance(): Promise<CustomerRow[]> {
+  const [customers, movements] = await Promise.all([
+    db.customers.toArray(),
+    db.creditMovements.toArray(),
+  ]);
+  const balances = new Map<number, number>();
+  const lastActivity = new Map<number, string>();
+  for (const movement of movements) {
+    balances.set(movement.customerId, (balances.get(movement.customerId) ?? 0) + movement.amount);
+    const previous = lastActivity.get(movement.customerId);
+    if (!previous || new Date(movement.date).getTime() > new Date(previous).getTime()) {
+      lastActivity.set(movement.customerId, movement.date);
+    }
+  }
+  return customers
+    .map((customer) => ({
+      ...customer,
+      balance: balances.get(customer.id!) ?? 0,
+      lastActivity: lastActivity.get(customer.id!),
+    }))
+    .sort((a, b) => {
+      if (b.balance !== a.balance) return b.balance - a.balance;
+      return a.name.localeCompare(b.name);
+    });
+}
+
+export async function loadCustomerCreditMovements(customerId: number): Promise<CreditMovement[]> {
+  const movements = await db.creditMovements.where('customerId').equals(customerId).toArray();
+  return movements.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+}
+
+/**
+ * Répartit la dette d'un client par ancienneté.
+ * Les règlements sont imputés d'abord sur les dettes les plus anciennes (FIFO).
+ */
+export function computeAging(movements: CreditMovement[], now = new Date()): CustomerAging {
+  const debts: { time: number; remaining: number }[] = [];
+  const sorted = [...movements].sort(
+    (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
+  );
+  for (const movement of sorted) {
+    if (movement.amount > 0) {
+      debts.push({ time: new Date(movement.date).getTime(), remaining: movement.amount });
+      continue;
+    }
+    let credit = -movement.amount;
+    for (const debt of debts) {
+      if (credit <= 0) break;
+      if (debt.remaining <= 0) continue;
+      const take = Math.min(debt.remaining, credit);
+      debt.remaining -= take;
+      credit -= take;
+    }
+  }
+  const buckets: CustomerAging = { current: 0, d31: 0, d61: 0, d90: 0, total: 0 };
+  for (const debt of debts) {
+    if (debt.remaining <= 0.5) continue;
+    const days = Math.floor((now.getTime() - debt.time) / 86_400_000);
+    const amount = Math.round(debt.remaining);
+    if (days <= 30) buckets.current += amount;
+    else if (days <= 60) buckets.d31 += amount;
+    else if (days <= 90) buckets.d61 += amount;
+    else buckets.d90 += amount;
+    buckets.total += amount;
+  }
+  return buckets;
+}
+
+export async function getCustomerAging(customerId: number): Promise<CustomerAging> {
+  const movements = await db.creditMovements.where('customerId').equals(customerId).toArray();
+  return computeAging(movements);
+}
+
+export async function loadCustomerAgingMap(): Promise<Map<number, CustomerAging>> {
+  const movements = await db.creditMovements.toArray();
+  const grouped = new Map<number, CreditMovement[]>();
+  for (const movement of movements) {
+    const list = grouped.get(movement.customerId) ?? [];
+    list.push(movement);
+    grouped.set(movement.customerId, list);
+  }
+  const now = new Date();
+  const result = new Map<number, CustomerAging>();
+  for (const [customerId, list] of grouped) {
+    result.set(customerId, computeAging(list, now));
+  }
+  return result;
+}
+
+/**
+ * Bouteilles et consignes détenues par un client.
+ * Seules les ventes « avec consigne » laissent une bouteille chez le client ;
+ * les reprises de vides la réduisent (FIFO pour dater la plus ancienne).
+ */
+const DAY_MS = 86_400_000;
+
+/** Seuil d'alerte par défaut pour les consignes détenues trop longtemps. */
+export const DEPOSIT_ALERT_DAYS = 60;
+
+interface HoldingLot {
+  time: number;
+  qty: number;
+  unitDeposit: number;
+}
+
+interface HoldingAmount {
+  qty: number;
+  depositValue: number;
+}
+
+function buildHoldingsMap(
+  sales: Sale[],
+  saleItems: SaleItem[],
+  emptyReturns: EmptyReturn[],
+  products: Product[],
+  customers: Customer[],
+  now = new Date(),
+): Map<number, CustomerHoldings> {
+  const itemsBySale = new Map<number, SaleItem[]>();
+  for (const item of saleItems) {
+    const list = itemsBySale.get(item.saleId) ?? [];
+    list.push(item);
+    itemsBySale.set(item.saleId, list);
+  }
+  const productNames = new Map(products.map((product) => [product.id!, product.name]));
+  const customerByName = new Map(
+    customers.map((customer) => [customer.name.trim().toLowerCase(), customer.id!]),
+  );
+  const lots = new Map<number, Map<number, HoldingLot[]>>();
+  const totals = new Map<number, Map<number, HoldingAmount>>();
+
+  const addAmount = (customerId: number, productId: number): HoldingAmount => {
+    let byProduct = totals.get(customerId);
+    if (!byProduct) {
+      byProduct = new Map();
+      totals.set(customerId, byProduct);
+    }
+    const current = byProduct.get(productId) ?? { qty: 0, depositValue: 0 };
+    byProduct.set(productId, current);
+    return current;
+  };
+
+  const salesSorted = [...sales].sort(
+    (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
+  );
+  for (const sale of salesSorted) {
+    if (sale.mode !== 'with_bottle') continue;
+    const customerId =
+      sale.customerId ??
+      (sale.customer ? customerByName.get(sale.customer.trim().toLowerCase()) : undefined);
+    if (!customerId) continue;
+    const time = new Date(sale.date).getTime();
+    for (const item of itemsBySale.get(sale.id!) ?? []) {
+      const amount = addAmount(customerId, item.productId);
+      amount.qty += item.qty;
+      amount.depositValue += item.unitDeposit * item.qty;
+
+      let byProduct = lots.get(customerId);
+      if (!byProduct) {
+        byProduct = new Map();
+        lots.set(customerId, byProduct);
+      }
+      const list = byProduct.get(item.productId) ?? [];
+      list.push({ time, qty: item.qty, unitDeposit: item.unitDeposit });
+      byProduct.set(item.productId, list);
+    }
+  }
+
+  const returnsSorted = [...emptyReturns].sort(
+    (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
+  );
+  for (const row of returnsSorted) {
+    if (!row.customerId) continue;
+    const amount = addAmount(row.customerId, row.productId);
+    amount.qty -= row.qty;
+    amount.depositValue -= row.depositRefund;
+
+    const list = lots.get(row.customerId)?.get(row.productId) ?? [];
+    let remaining = row.qty;
+    for (const lot of list) {
+      if (remaining <= 0) break;
+      if (lot.qty <= 0) continue;
+      const take = Math.min(lot.qty, remaining);
+      lot.qty -= take;
+      remaining -= take;
+    }
+  }
+
+  const result = new Map<number, CustomerHoldings>();
+  for (const [customerId, byProduct] of totals) {
+    const rows = [...byProduct.entries()]
+      .filter(([, value]) => value.qty !== 0 || value.depositValue !== 0)
+      .map(([productId, value]) => {
+        const remainingLot = (lots.get(customerId)?.get(productId) ?? []).find(
+          (lot) => lot.qty > 0,
+        );
+        const oldestTime = remainingLot?.time;
+        return {
+          productId,
+          productName: productNames.get(productId) ?? 'Produit supprimé',
+          qty: value.qty,
+          depositValue: value.depositValue,
+          oldestDate: oldestTime ? new Date(oldestTime).toISOString() : undefined,
+          days: oldestTime ? Math.max(0, Math.floor((now.getTime() - oldestTime) / DAY_MS)) : undefined,
+        };
+      })
+      .sort((a, b) => a.productName.localeCompare(b.productName));
+
+    const oldest = rows
+      .filter((row) => row.qty > 0 && row.oldestDate)
+      .sort(
+        (a, b) =>
+          new Date(a.oldestDate!).getTime() - new Date(b.oldestDate!).getTime(),
+      )[0];
+
+    result.set(customerId, {
+      rows,
+      bottles: rows.reduce((sum, row) => sum + row.qty, 0),
+      depositValue: rows.reduce((sum, row) => sum + row.depositValue, 0),
+      oldestDate: oldest?.oldestDate,
+      oldestDays: oldest?.days,
+    });
+  }
+  return result;
+}
+
+export async function loadHoldingsMap(now = new Date()): Promise<Map<number, CustomerHoldings>> {
+  const [sales, saleItems, emptyReturns, products, customers] = await Promise.all([
+    db.sales.toArray(),
+    db.saleItems.toArray(),
+    db.emptyReturns.toArray(),
+    db.products.toArray(),
+    db.customers.toArray(),
+  ]);
+  return buildHoldingsMap(sales, saleItems, emptyReturns, products, customers, now);
+}
+
+export async function loadCustomerHoldings(customerId: number): Promise<CustomerHoldings> {
+  const holdings = await loadHoldingsMap();
+  return holdings.get(customerId) ?? { rows: [], bottles: 0, depositValue: 0 };
+}
+
+/** Clients détenant des consignes depuis plus de `threshold` jours. */
+export async function loadDepositAlerts(
+  threshold = DEPOSIT_ALERT_DAYS,
+): Promise<DepositAlertRow[]> {
+  const [customers, holdings] = await Promise.all([
+    db.customers.toArray(),
+    loadHoldingsMap(),
+  ]);
+  const rows: DepositAlertRow[] = [];
+  for (const customer of customers) {
+    const holding = holdings.get(customer.id!);
+    if (!holding || !holding.oldestDate || holding.bottles <= 0) continue;
+    if ((holding.oldestDays ?? 0) < threshold) continue;
+    rows.push({
+      customerId: customer.id!,
+      name: customer.name,
+      phone: customer.phone,
+      bottles: holding.bottles,
+      depositValue: holding.depositValue,
+      oldestDate: holding.oldestDate,
+      days: holding.oldestDays ?? 0,
+    });
+  }
+  return rows.sort((a, b) => b.days - a.days);
+}
+
+/* -------------------------------------------------------------------------- */
+/*                        Relances & échéancier de crédit                     */
+/* -------------------------------------------------------------------------- */
+
+export async function saveCreditReminder(input: {
+  customerId: number;
+  amount: number;
+  channel: ReminderChannel;
+  date?: string;
+  promisedDate?: string | null;
+  note?: string;
+  createdBy?: string;
+}): Promise<number> {
+  const customer = await db.customers.get(input.customerId);
+  if (!customer) throw new Error('Client introuvable.');
+  const date = input.date ?? new Date().toISOString();
+  await assertDayOpen(date);
+  const createdAt = new Date().toISOString();
+  return db.creditReminders.add({
+    customerId: customer.id!,
+    customerName: customer.name,
+    date,
+    channel: input.channel,
+    amount: Math.max(0, Math.round(input.amount)),
+    promisedDate: input.promisedDate || undefined,
+    note: input.note?.trim() || undefined,
+    createdBy: input.createdBy,
+    createdAt,
+  }) as Promise<number>;
+}
+
+export async function loadCreditReminders(customerId?: number): Promise<CreditReminder[]> {
+  const rows =
+    customerId !== undefined
+      ? await db.creditReminders.where('customerId').equals(customerId).toArray()
+      : await db.creditReminders.toArray();
+  return rows.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+}
+
+export async function deleteCreditReminder(id: number): Promise<void> {
+  await db.creditReminders.delete(id);
+}
+
+/** Plus ancienne dette encore impayée (imputation FIFO des règlements). */
+function oldestRemainingDebtTime(movements: CreditMovement[]): number | undefined {
+  const debts: { time: number; remaining: number }[] = [];
+  const sorted = [...movements].sort(
+    (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
+  );
+  for (const movement of sorted) {
+    if (movement.amount > 0) {
+      debts.push({ time: new Date(movement.date).getTime(), remaining: movement.amount });
+      continue;
+    }
+    let credit = -movement.amount;
+    for (const debt of debts) {
+      if (credit <= 0) break;
+      if (debt.remaining <= 0) continue;
+      const take = Math.min(debt.remaining, credit);
+      debt.remaining -= take;
+      credit -= take;
+    }
+  }
+  const remaining = debts.filter((debt) => debt.remaining > 0.5);
+  return remaining.length > 0 ? remaining[0].time : undefined;
+}
+
+/**
+ * Échéancier de recouvrement : un client par dette restante, trié par urgence.
+ * L'échéance est la plus ancienne dette + délai de paiement du client.
+ */
+export async function loadRecoverySchedule(now = new Date()): Promise<RecoveryRow[]> {
+  const [customers, movements, reminders, holdings] = await Promise.all([
+    db.customers.toArray(),
+    db.creditMovements.toArray(),
+    db.creditReminders.toArray(),
+    loadHoldingsMap(now),
+  ]);
+
+  const movementsByCustomer = new Map<number, CreditMovement[]>();
+  for (const movement of movements) {
+    const list = movementsByCustomer.get(movement.customerId) ?? [];
+    list.push(movement);
+    movementsByCustomer.set(movement.customerId, list);
+  }
+  const remindersByCustomer = new Map<number, CreditReminder[]>();
+  for (const reminder of reminders) {
+    const list = remindersByCustomer.get(reminder.customerId) ?? [];
+    list.push(reminder);
+    remindersByCustomer.set(reminder.customerId, list);
+  }
+  for (const list of remindersByCustomer.values()) {
+    list.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  }
+
+  const rows: RecoveryRow[] = [];
+  for (const customer of customers) {
+    const list = movementsByCustomer.get(customer.id!) ?? [];
+    const balance = list.reduce((sum, movement) => sum + movement.amount, 0);
+    if (balance <= 0.5) continue;
+
+    const aging = computeAging(list, now);
+    const oldest = oldestRemainingDebtTime(list);
+    const creditDays = customer.creditDays ?? 0;
+    const dueAt = oldest !== undefined ? oldest + creditDays * DAY_MS : now.getTime();
+    const overdueDays =
+      oldest !== undefined
+        ? Math.max(0, Math.floor((now.getTime() - dueAt) / DAY_MS))
+        : 0;
+    const dueInDays =
+      overdueDays === 0 ? Math.max(0, Math.ceil((dueAt - now.getTime()) / DAY_MS)) : 0;
+
+    const customerReminders = remindersByCustomer.get(customer.id!) ?? [];
+    const holding = holdings.get(customer.id!);
+    rows.push({
+      customerId: customer.id!,
+      name: customer.name,
+      phone: customer.phone,
+      balance,
+      creditLimit: customer.creditLimit,
+      creditDays: customer.creditDays,
+      aging,
+      daysSinceOldestDebt:
+        oldest !== undefined
+          ? Math.max(0, Math.floor((now.getTime() - oldest) / DAY_MS))
+          : undefined,
+      overdueDays,
+      dueInDays,
+      lastReminder: customerReminders[0],
+      reminderCount: customerReminders.length,
+      promisedDate: customerReminders[0]?.promisedDate,
+      holdingBottles: holding?.bottles ?? 0,
+      holdingValue: holding?.depositValue ?? 0,
+      holdingDays: holding?.oldestDays,
+    });
+  }
+
+  return rows.sort(
+    (a, b) =>
+      b.overdueDays - a.overdueDays ||
+      a.dueInDays - b.dueInDays ||
+      b.balance - a.balance,
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                          Équipe & commissions                              */
+/* -------------------------------------------------------------------------- */
+
+/** Mois de référence d'une date, format AAAA-MM. */
+export function monthKeyOf(date: string | Date = new Date()): string {
+  return dayKey(date).slice(0, 7);
+}
+
+function usernameKey(name: string | undefined): string {
+  return (name ?? '').trim().toLowerCase();
+}
+
+/** Chiffre d'affaires et marge réalisés par un vendeur sur un mois. */
+function salesStatsFor(
+  sales: Sale[],
+  name: string,
+  period: string,
+): { count: number; revenue: number; margin: number } {
+  const key = usernameKey(name);
+  let count = 0;
+  let revenue = 0;
+  let margin = 0;
+  for (const sale of sales) {
+    if (dayKey(sale.date).slice(0, 7) !== period) continue;
+    if (usernameKey(sale.createdBy) !== key) continue;
+    count += 1;
+    revenue += sale.total;
+    margin += sale.total - sale.costTotal;
+  }
+  return { count, revenue, margin };
+}
+
+async function commissionDueFor(user: User, period: string): Promise<number> {
+  const rate = user.commissionRate ?? 0;
+  if (rate <= 0) return 0;
+  const sales = await db.sales.toArray();
+  const { revenue } = salesStatsFor(sales, user.name, period);
+  return Math.round((revenue * rate) / 100);
+}
+
+/**
+ * Performance de l'équipe pour un mois : ventes attribuées au nom de chaque
+ * utilisateur, avancement de l'objectif, commission due et déjà versée.
+ */
+export async function loadSellerPerformance(
+  period = monthKeyOf(),
+): Promise<SellerPerformance[]> {
+  const [users, sales, payments] = await Promise.all([
+    db.users.toArray(),
+    db.sales.toArray(),
+    db.commissionPayments.toArray(),
+  ]);
+  const paidByUser = new Map<number, number>();
+  for (const payment of payments) {
+    if (payment.period !== period) continue;
+    paidByUser.set(payment.userId, (paidByUser.get(payment.userId) ?? 0) + payment.amount);
+  }
+
+  const rows: SellerPerformance[] = [];
+  for (const user of users) {
+    const stat = salesStatsFor(sales, user.name, period);
+    const rate = user.commissionRate ?? 0;
+    const target = user.salesTarget ?? 0;
+    const commissionDue = rate > 0 ? Math.round((stat.revenue * rate) / 100) : 0;
+    const paid = paidByUser.get(user.id!) ?? 0;
+    const configured = target > 0 || rate > 0;
+    // Les comptes de pilotage (admin, propriétaire) et les livreurs n'apparaissent
+    // que s'ils ont un objectif, un taux de commission ou un versement en cours.
+    if ((user.role === 'admin' || user.role === 'owner') && !configured && paid === 0) continue;
+    if (user.role === 'driver' && !configured && paid === 0) continue;
+    if (!user.active && !configured && stat.count === 0 && paid === 0) continue;
+    if (!configured && stat.count === 0 && paid === 0) continue;
+    rows.push({
+      userId: user.id!,
+      name: user.name,
+      role: user.role,
+      active: user.active,
+      salesTarget: target > 0 ? target : undefined,
+      commissionRate: rate > 0 ? rate : undefined,
+      salesCount: stat.count,
+      revenue: stat.revenue,
+      margin: stat.margin,
+      commissionDue,
+      paid,
+      remaining: Math.max(0, commissionDue - paid),
+      progress: target > 0 ? Math.min(100, (stat.revenue / target) * 100) : 0,
+    });
+  }
+  return rows.sort((a, b) => b.revenue - a.revenue || a.name.localeCompare(b.name));
+}
+
+export async function saveCommissionPayment(input: {
+  userId: number;
+  period: string;
+  amount: number;
+  date?: string;
+  note?: string;
+  createdBy?: string;
+  labels?: StoreLabels;
+}): Promise<number> {
+  const labels = input.labels ?? DEFAULT_LABELS;
+  const user = await db.users.get(input.userId);
+  if (!user) throw new Error('Utilisateur introuvable.');
+  if (!/^\d{4}-\d{2}$/.test(input.period)) {
+    throw new Error('Indiquez le mois de référence de la commission.');
+  }
+  const amount = Math.round(input.amount);
+  if (!(amount > 0)) throw new Error('Le montant doit être supérieur à zéro.');
+  if ((user.commissionRate ?? 0) <= 0) {
+    throw new Error(
+      `Aucun taux de ${labels.commission.toLowerCase()} n’est défini pour ${user.name}.`,
+    );
+  }
+  const due = await commissionDueFor(user, input.period);
+  const alreadyPaid = (await db.commissionPayments.where('userId').equals(user.id!).toArray())
+    .filter((payment) => payment.period === input.period)
+    .reduce((sum, payment) => sum + payment.amount, 0);
+  const remaining = Math.max(0, due - alreadyPaid);
+  if (amount > remaining + 0.5) {
+    throw new Error(
+      `Le montant dépasse la ${labels.commission.toLowerCase()} restant due ` +
+        `(${remaining.toLocaleString('fr-FR')} FCFA).`,
+    );
+  }
+  const date = input.date ?? new Date().toISOString();
+  await assertDayOpen(date);
+  const createdAt = new Date().toISOString();
+  return db.transaction('rw', [db.commissionPayments, db.cashMovements], async () => {
+    const id = (await db.commissionPayments.add({
+      date,
+      userId: user.id!,
+      userName: user.name,
+      period: input.period,
+      amount,
+      note: input.note?.trim() || undefined,
+      createdBy: input.createdBy,
+      createdAt,
+    }))!;
+    await db.cashMovements.add({
+      date,
+      type: 'expense',
+      amount: -amount,
+      label: `${labels.commission} · ${user.name} · ${input.period}`,
+      ref: `commission:${id}`,
+      createdBy: input.createdBy,
+      createdAt,
+    });
+    return id;
+  });
+}
+
+export async function loadCommissionPayments(period?: string): Promise<CommissionPayment[]> {
+  const rows = period
+    ? await db.commissionPayments.where('period').equals(period).toArray()
+    : await db.commissionPayments.toArray();
+  return rows.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+}
+
+export async function deleteCommissionPayment(id: number): Promise<void> {
+  const payment = await db.commissionPayments.get(id);
+  if (payment) await assertDayOpen(payment.date);
+  await db.transaction('rw', [db.commissionPayments, db.cashMovements], async () => {
+    await db.cashMovements.where('ref').equals(`commission:${id}`).delete();
+    await db.commissionPayments.delete(id);
+  });
+}
+
+export async function saveCustomer(input: {
+  name: string;
+  phone?: string;
+  notes?: string;
+  area?: string;
+  address?: string;
+  landmark?: string;
+  creditLimit?: number;
+  creditDays?: number;
+  priceLevel?: 'retail' | 'wholesale';
+  active?: boolean;
+}): Promise<number> {
+  const name = input.name.trim();
+  if (!name) throw new Error('Indiquez le nom du client.');
+  const duplicate = (await db.customers.toArray()).find(
+    (row) => row.name.trim().toLowerCase() === name.toLowerCase(),
+  );
+  if (duplicate) {
+    throw new Error(
+      'Un client porte déjà ce nom : ouvrez sa fiche plutôt que d’en créer un doublon.',
+    );
+  }
+  return (await db.customers.add({
+    name,
+    phone: input.phone?.trim() || undefined,
+    notes: input.notes?.trim() || undefined,
+    area: input.area?.trim() || undefined,
+    address: input.address?.trim() || undefined,
+    landmark: input.landmark?.trim() || undefined,
+    creditLimit:
+      Number.isFinite(input.creditLimit) && (input.creditLimit ?? 0) > 0
+        ? Math.round(input.creditLimit!)
+        : undefined,
+    creditDays:
+      Number.isFinite(input.creditDays) && (input.creditDays ?? 0) > 0
+        ? Math.round(input.creditDays!)
+        : undefined,
+    priceLevel: input.priceLevel === 'wholesale' ? 'wholesale' : undefined,
+    active: input.active ?? true,
+    createdAt: new Date().toISOString(),
+  }))!;
+}
+
+export async function updateCustomer(
+  id: number,
+  values: {
+    name?: string;
+    phone?: string;
+    notes?: string;
+    area?: string;
+    address?: string;
+    landmark?: string;
+    creditLimit?: number;
+    creditDays?: number;
+    priceLevel?: 'retail' | 'wholesale';
+    active?: boolean;
+  },
+): Promise<void> {
+  const patch: Partial<Customer> = {};
+  if (values.name !== undefined) {
+    const name = values.name.trim();
+    if (!name) throw new Error('Indiquez le nom du client.');
+    const duplicate = (await db.customers.toArray()).find(
+      (row) => row.id !== id && row.name.trim().toLowerCase() === name.toLowerCase(),
+    );
+    if (duplicate) {
+      throw new Error('Un autre client porte déjà ce nom.');
+    }
+    patch.name = name;
+  }
+  if (values.phone !== undefined) patch.phone = values.phone.trim() || undefined;
+  if (values.notes !== undefined) patch.notes = values.notes.trim() || undefined;
+  if (values.area !== undefined) patch.area = values.area.trim() || undefined;
+  if (values.address !== undefined) patch.address = values.address.trim() || undefined;
+  if (values.landmark !== undefined) patch.landmark = values.landmark.trim() || undefined;
+  if (values.creditLimit !== undefined) {
+    patch.creditLimit =
+      Number.isFinite(values.creditLimit) && values.creditLimit > 0
+        ? Math.round(values.creditLimit)
+        : undefined;
+  }
+  if (values.creditDays !== undefined) {
+    patch.creditDays =
+      Number.isFinite(values.creditDays) && values.creditDays > 0
+        ? Math.round(values.creditDays)
+        : undefined;
+  }
+  if (values.priceLevel !== undefined) {
+    patch.priceLevel = values.priceLevel === 'wholesale' ? 'wholesale' : undefined;
+  }
+  if (values.active !== undefined) patch.active = values.active;
+  await db.customers.update(id, patch);
+}
+
+export async function deleteCustomer(
+  id: number,
+  labels: StoreLabels = DEFAULT_LABELS,
+): Promise<void> {
+  const [creditCount, saleCount, returnCount, deliveryCount, reminderCount] = await Promise.all([
+    db.creditMovements.where('customerId').equals(id).count(),
+    db.sales.where('customerId').equals(id).count(),
+    db.emptyReturns.where('customerId').equals(id).count(),
+    db.deliveries.where('customerId').equals(id).count(),
+    db.creditReminders.where('customerId').equals(id).count(),
+  ]);
+  if (creditCount + saleCount + returnCount + deliveryCount + reminderCount > 0) {
+    throw new Error(
+      `Ce client a un historique (${labels.sales.toLowerCase()}, ${labels.deliveries.toLowerCase()} ou ${labels.credit.toLowerCase()}) : désactivez-le plutôt que de le supprimer.`,
+    );
+  }
+  await db.transaction('rw', [db.customers, db.customerPrices, db.creditReminders], async () => {
+    await db.customerPrices.where('customerId').equals(id).delete();
+    await db.creditReminders.where('customerId').equals(id).delete();
+    await db.customers.delete(id);
+  });
+}
+
+/**
+ * Inventorie les traces d'un produit. La suppression n'est autorisée que si le
+ * produit n'apparaît dans aucun document (vente, achat, livraison, inventaire,
+ * ajustement, reprise, transfert, prix négocié).
+ */
+export async function findProductReferences(productId: number): Promise<string[]> {
+  const [sales, purchases, deliveries, inventories, adjustments, emptyReturns, transfers, prices] =
+    await Promise.all([
+      db.saleItems.where('productId').equals(productId).count(),
+      db.purchaseItems.where('productId').equals(productId).count(),
+      db.deliveries.filter((row) => row.items.some((item) => item.productId === productId)).count(),
+      db.inventories.filter((row) => row.lines.some((line) => line.productId === productId)).count(),
+      db.adjustments.where('productId').equals(productId).count(),
+      db.emptyReturns.where('productId').equals(productId).count(),
+      db.transfers.filter((row) => row.lines.some((line) => line.productId === productId)).count(),
+      db.customerPrices.where('productId').equals(productId).count(),
+    ]);
+  const references: string[] = [];
+  if (sales > 0) references.push('ventes');
+  if (purchases > 0) references.push('approvisionnements');
+  if (deliveries > 0) references.push('livraisons');
+  if (inventories > 0) references.push('inventaires');
+  if (adjustments > 0) references.push('ajustements');
+  if (emptyReturns > 0) references.push('reprises de vide');
+  if (transfers > 0) references.push('transferts');
+  if (prices > 0) references.push('prix négociés');
+  return references;
+}
+
+/** Inventorie les traces d'un fournisseur (produits, achats, règlements). */
+export async function findSupplierReferences(supplierId: number): Promise<string[]> {
+  const [products, purchases, payments] = await Promise.all([
+    db.products.where('supplierId').equals(supplierId).count(),
+    db.purchases.where('supplierId').equals(supplierId).count(),
+    db.supplierPayments.where('supplierId').equals(supplierId).count(),
+  ]);
+  const references: string[] = [];
+  if (products > 0) references.push('produits');
+  if (purchases > 0) references.push('approvisionnements');
+  if (payments > 0) references.push('règlements');
+  return references;
+}
+
+export interface RecordCreditPaymentInput {
+  customerId: number;
+  amount: number;
+  note?: string;
+  label?: string;
+  date?: string;
+  createdBy?: string;
+}
+
+/** Encaissement d'un règlement client : réduit la créance et alimente la caisse. */
+export async function recordCreditPayment(input: RecordCreditPaymentInput): Promise<number> {
+  if (!Number.isFinite(input.amount) || input.amount <= 0) {
+    throw new Error('Inscrivez un montant supérieur à zéro.');
+  }
+  const customer = await db.customers.get(input.customerId);
+  if (!customer) throw new Error('Choisissez un client.');
+  const date = input.date ?? new Date().toISOString();
+  const createdAt = new Date().toISOString();
+  const label = input.label ?? DEFAULT_LABELS.creditPayment;
+  await assertDayOpen(date);
+
+  return db.transaction('rw', db.creditMovements, db.cashMovements, async () => {
+    const id = (await db.creditMovements.add({
+      date,
+      customerId: input.customerId,
+      type: 'payment',
+      amount: -input.amount,
+      label: input.note?.trim() || label,
+      ref: '',
+      createdBy: input.createdBy,
+      createdAt,
+    }))!;
+    const ref = `credit:${id}`;
+    await db.creditMovements.update(id, { ref });
+    await db.cashMovements.add({
+      date,
+      type: 'credit_payment',
+      amount: input.amount,
+      label: `${label} — ${customer.name}`,
+      ref,
+      createdBy: input.createdBy,
+      createdAt,
+    });
+    return id;
+  });
+}
+
+export async function deleteCreditPayment(id: number): Promise<void> {
+  const movement = await db.creditMovements.get(id);
+  if (!movement || movement.type !== 'payment') return;
+  await assertDayOpen(movement.date);
+  await db.transaction('rw', db.creditMovements, db.cashMovements, async () => {
+    await db.cashMovements.where('ref').equals(movement.ref).delete();
+    await db.creditMovements.delete(id);
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/*                             Utilisateurs                                   */
+/* -------------------------------------------------------------------------- */
+
+export async function loadUsers(): Promise<User[]> {
+  const users = await db.users.toArray();
+  return users.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function countAdmins(excludeId?: number): Promise<number> {
+  const admins = await db.users.where('role').equals('admin').toArray();
+  return admins.filter((user) => user.active && user.id !== excludeId).length;
+}
+
+export async function createUser(input: {
+  name: string;
+  role: UserRole;
+  pinHash: string;
+  pinSalt: string;
+  active?: boolean;
+  salesTarget?: number;
+  commissionRate?: number;
+}): Promise<number> {
+  const name = input.name.trim();
+  if (!name) throw new Error('Indiquez le nom de l’utilisateur.');
+  const duplicate = (await db.users.toArray()).find(
+    (user) => user.name.trim().toLowerCase() === name.toLowerCase(),
+  );
+  if (duplicate) {
+    throw new Error(
+      'Ce nom est déjà utilisé : les ventes sont rattachées par nom, choisissez un nom distinct.',
+    );
+  }
+  const target = Math.max(0, Math.round(input.salesTarget ?? 0));
+  const rate = Math.min(100, Math.max(0, input.commissionRate ?? 0));
+  return (await db.users.add({
+    name,
+    role: input.role,
+    pinHash: input.pinHash,
+    pinSalt: input.pinSalt,
+    active: input.active ?? true,
+    createdAt: new Date().toISOString(),
+    salesTarget: target > 0 ? target : undefined,
+    commissionRate: rate > 0 ? rate : undefined,
+  }))!;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                  Ventes                                    */
+/* -------------------------------------------------------------------------- */
+
+export interface SaveSaleInput {
+  mode: SaleMode;
+  paymentMode?: PaymentMode;
+  customer?: string;
+  customerId?: number;
+  notes?: string;
+  lines: SaleLineInput[];
+  date?: string;
+  createdBy?: string;
+  labels?: StoreLabels;
+  /** Frais de livraison à ajouter au total de la vente */
+  deliveryFee?: number;
+  /** Livraison d'origine (traçabilité) */
+  deliveryId?: number;
+  /** Espèces déjà encaissées (acompte de livraison) : ne pas recréer le mouvement */
+  skipCash?: boolean;
+  /** Livraison en cours de validation : ne pas compter sa propre réservation */
+  excludeDeliveryId?: number;
+  /** Dépôt d'où sort la marchandise (dépôt actif par défaut) */
+  warehouseId?: number;
+}
+
+export async function saveSale(input: SaveSaleInput): Promise<number> {
+  const labels = input.labels ?? DEFAULT_LABELS;
+  const warehouseId = input.warehouseId ?? (await resolveActiveWarehouseId());
+  const reserved = await loadReservedStock(input.excludeDeliveryId, warehouseId);
+  const consolidated = new Map<number, number>();
+  for (const line of input.lines) {
+    const qty = Math.round(line.qty);
+    if (Number.isFinite(qty) && qty > 0) {
+      consolidated.set(line.productId, (consolidated.get(line.productId) ?? 0) + qty);
+    }
+  }
+  if (consolidated.size === 0) throw new Error(`Ajoutez au moins un article : ${labels.sale.toLowerCase()}.`);
+  const paymentMode: PaymentMode = input.paymentMode ?? 'cash';
+  if (paymentMode === 'credit' && !input.customerId) {
+    throw new Error(`Choisissez un client : ${labels.sale.toLowerCase()} en ${labels.credit.toLowerCase()}.`);
+  }
+
+  // Client et tarifs : le prix négocié prime, puis le tarif de gros (niveau du
+  // client ou quantité atteinte), sinon le tarif détail. Un prix transmis par
+  // l'interface reste prioritaire (correction manuelle au comptoir).
+  const customer = input.customerId
+    ? await db.customers.get(input.customerId)
+    : input.customer?.trim()
+      ? await db.customers
+          .filter((row) => row.name.trim().toLowerCase() === input.customer!.trim().toLowerCase())
+          .first()
+      : undefined;
+  if (paymentMode === 'credit' && !customer) {
+    throw new Error('Client introuvable.');
+  }
+  const customPrices = customer?.id ? await loadCustomerPriceMap(customer.id) : new Map<number, number>();
+  const overridePrices = new Map<number, number>();
+  const requestedTiers = new Map<number, PriceTier>();
+  for (const line of input.lines) {
+    if (line.unitPrice !== undefined && Number.isFinite(line.unitPrice) && line.unitPrice > 0) {
+      overridePrices.set(line.productId, Math.round(line.unitPrice));
+    }
+    if (line.priceTier) requestedTiers.set(line.productId, line.priceTier);
+  }
+
+  const date = input.date ?? new Date().toISOString();
+  const createdAt = new Date().toISOString();
+  await assertDayOpen(date);
+
+  return db.transaction(
+    'rw',
+    [
+      db.sales,
+      db.saleItems,
+      db.products,
+      db.stockMovements,
+      db.cashMovements,
+      db.customers,
+      db.creditMovements,
+      db.settings,
+    ],
+    async () => {
+      let gasTotal = 0;
+      let depositTotal = 0;
+      let costTotal = 0;
+      const prepared: {
+        product: Product;
+        qty: number;
+        unitPrice: number;
+        unitDeposit: number;
+        unitCost: number;
+        priceTier: PriceTier;
+      }[] = [];
+
+      for (const [productId, qty] of consolidated) {
+        const product = await db.products.get(productId);
+        if (!product) throw new Error('Produit introuvable.');
+        const movements = await db.stockMovements
+          .where('warehouseId')
+          .equals(warehouseId)
+          .filter((m) => m.productId === productId)
+          .toArray();
+        const inStock = movements.reduce((sum, m) => sum + m.fullDelta, 0);
+        const available = inStock - (reserved.get(productId) ?? 0);
+        if (available < qty) {
+          throw new Error(
+            `Stock insuffisant pour ${product.name} : ${Math.max(0, available)} ${labels.fullBottles.toLowerCase()} disponible(s)` +
+              ((reserved.get(productId) ?? 0) > 0
+                ? ` (${reserved.get(productId)} réservée(s) pour des livraisons).`
+                : '.'),
+          );
+        }
+        const resolved = priceFor(product, {
+          priceLevel: customer?.priceLevel,
+          customPrice: customPrices.get(productId),
+          qty,
+        });
+        const unitPrice = overridePrices.get(productId) ?? resolved.unitPrice;
+        const priceTier: PriceTier = overridePrices.has(productId)
+          ? (requestedTiers.get(productId) ?? 'custom')
+          : resolved.tier;
+        const unitDeposit = input.mode === 'with_bottle' ? product.depositPrice : 0;
+        const unitCost = product.purchasePrice;
+        gasTotal += unitPrice * qty;
+        depositTotal += unitDeposit * qty;
+        costTotal += unitCost * qty;
+        prepared.push({ product, qty, unitPrice, unitDeposit, unitCost, priceTier });
+      }
+
+      const customerName = customer?.name ?? input.customer?.trim() ?? '';
+
+      // Une vente avec consigne engage un client même si elle est payée comptant :
+      // on rattache sa fiche (id ou nom reconnu) pour suivre les bouteilles détenues.
+      const consignee =
+        customer ??
+        (input.mode === 'with_bottle' && customerName
+          ? await db.customers
+              .filter((row) => row.name.trim().toLowerCase() === customerName.toLowerCase())
+              .first()
+          : undefined);
+
+      const deliveryFee = Math.max(0, Math.round(input.deliveryFee ?? 0));
+      const total = gasTotal + depositTotal + deliveryFee;
+      if (paymentMode === 'credit' && customer && customer.creditLimit && customer.creditLimit > 0) {
+        const movements = await db.creditMovements
+          .where('customerId')
+          .equals(customer.id!)
+          .toArray();
+        const balance = movements.reduce((sum, movement) => sum + movement.amount, 0);
+        if (balance + total > customer.creditLimit) {
+          throw new Error(
+            `Plafond de ${labels.credit.toLowerCase()} dépassé pour ${customer.name} : ` +
+              `${(balance + total).toLocaleString('fr-FR')} FCFA demandés pour un plafond de ` +
+              `${customer.creditLimit.toLocaleString('fr-FR')} FCFA (encours actuel : ` +
+              `${balance.toLocaleString('fr-FR')} FCFA).`,
+          );
+        }
+      }
+
+      const number = await nextDocNumber('sale', date);
+      const saleId = (await db.sales.add({
+        number,
+        date,
+        mode: input.mode,
+        paymentMode,
+        customer: customerName || undefined,
+        customerId: consignee?.id,
+        gasTotal,
+        depositTotal,
+        deliveryFee: deliveryFee > 0 ? deliveryFee : undefined,
+        deliveryId: input.deliveryId,
+        total,
+        costTotal,
+        notes: input.notes?.trim() || undefined,
+        createdBy: input.createdBy,
+        createdAt,
+      }))!;
+
+      for (const row of prepared) {
+        await db.saleItems.add({
+          saleId,
+          productId: row.product.id!,
+          qty: row.qty,
+          unitPrice: row.unitPrice,
+          unitDeposit: row.unitDeposit,
+          unitCost: row.unitCost,
+          priceTier: row.priceTier,
+        });
+        await db.stockMovements.add({
+          date,
+          productId: row.product.id!,
+          fullDelta: -row.qty,
+          emptyDelta: input.mode === 'exchange' ? row.qty : 0,
+          type: 'sale',
+          ref: `sale:${saleId}`,
+          note: `${input.mode === 'exchange' ? labels.exchange : labels.withBottle}${
+            paymentMode === 'credit' ? ` · ${labels.credit.toLowerCase()}` : ''
+          }`,
+          warehouseId,
+          createdBy: input.createdBy,
+          createdAt,
+        });
+      }
+
+      if (paymentMode === 'credit' && customer) {
+        await db.creditMovements.add({
+          date,
+          customerId: customer.id!,
+          type: 'credit_sale',
+          amount: total,
+          label: `${labels.sale} · ${labels.credit.toLowerCase()} ${number} — ${prepared.length} article(s)`,
+          ref: `sale:${saleId}`,
+          saleId,
+          createdBy: input.createdBy,
+          createdAt,
+        });
+      } else if (!input.skipCash) {
+        await db.cashMovements.add({
+          date,
+          type: 'sale',
+          amount: total,
+          label: `${labels.sale} ${number} · ${
+            input.mode === 'exchange' ? labels.exchange.toLowerCase() : labels.withBottle.toLowerCase()
+          } — ${prepared.length} article(s)`,
+          ref: `sale:${saleId}`,
+          createdBy: input.createdBy,
+          createdAt,
+        });
+      }
+
+      return saleId;
+    },
+  );
+}
+
+export async function deleteSale(
+  saleId: number,
+  createdBy?: string,
+  labels: StoreLabels = DEFAULT_LABELS,
+): Promise<void> {
+  const sale = await db.sales.get(saleId);
+  if (!sale) return;
+  if (sale.deliveryId) {
+    throw new Error(
+      'Cette vente provient d’une livraison : elle se gère depuis la tournée, pas depuis le journal.',
+    );
+  }
+  await assertDayOpen(sale.date);
+  const fallbackWarehouseId = await resolveActiveWarehouseId();
+  await db.transaction(
+    'rw',
+    db.sales,
+    db.saleItems,
+    db.stockMovements,
+    db.cashMovements,
+    db.creditMovements,
+    async () => {
+      const items = await db.saleItems.where('saleId').equals(saleId).toArray();
+      const originals = await db.stockMovements.where('ref').equals(`sale:${saleId}`).toArray();
+      const warehouseByProduct = new Map(
+        originals.filter((m) => m.type === 'sale').map((m) => [m.productId, m.warehouseId]),
+      );
+      const date = new Date().toISOString();
+      for (const item of items) {
+        await db.stockMovements.add({
+          date,
+          productId: item.productId,
+          fullDelta: item.qty,
+          emptyDelta: sale.mode === 'exchange' ? -item.qty : 0,
+          type: 'delete_sale',
+          ref: `sale:${saleId}`,
+          note: `${labels.sale} · annulation`,
+          warehouseId: warehouseByProduct.get(item.productId) ?? fallbackWarehouseId,
+          createdBy,
+          createdAt: date,
+        });
+      }
+      await db.cashMovements.where('ref').equals(`sale:${saleId}`).delete();
+      await db.creditMovements.where('saleId').equals(saleId).delete();
+      await db.saleItems.where('saleId').equals(saleId).delete();
+      await db.sales.delete(saleId);
+    },
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                            Livraisons à domicile                           */
+/* -------------------------------------------------------------------------- */
+
+/** Quantité de bouteilles pleines déjà réservée par des livraisons en attente. */
+export async function loadReservedStock(
+  excludeDeliveryId?: number,
+  warehouseId?: number,
+): Promise<Map<number, number>> {
+  const pending = await db.deliveries.where('status').equals('pending').toArray();
+  const reserved = new Map<number, number>();
+  for (const delivery of pending) {
+    if (delivery.id === excludeDeliveryId) continue;
+    if (warehouseId !== undefined && delivery.warehouseId !== warehouseId) continue;
+    for (const item of delivery.items) {
+      reserved.set(item.productId, (reserved.get(item.productId) ?? 0) + item.qty);
+    }
+  }
+  return reserved;
+}
+
+export interface SaveDeliveryInput {
+  date?: string;
+  slot?: DeliverySlot;
+  customerId?: number;
+  customerName?: string;
+  phone?: string;
+  area?: string;
+  address?: string;
+  landmark?: string;
+  note?: string;
+  mode: SaleMode;
+  paymentMode?: PaymentMode;
+  paymentTiming?: DeliveryPaymentTiming;
+  fee?: number;
+  driverId?: number;
+  items: { productId: number; qty: number; unitPrice?: number; priceTier?: PriceTier }[];
+  createdBy?: string;
+  labels?: StoreLabels;
+  /** Dépôt qui prépare la commande (dépôt actif par défaut) */
+  warehouseId?: number;
+}
+
+/**
+ * Crée une commande de livraison. Le stock est réservé mais pas encore sorti ;
+ * la vente réelle (stock, caisse ou crédit) sera créée à la validation.
+ */
+export async function saveDelivery(input: SaveDeliveryInput): Promise<number> {
+  const labels = input.labels ?? DEFAULT_LABELS;
+  const consolidated = new Map<number, number>();
+  for (const line of input.items) {
+    const qty = Math.round(line.qty);
+    if (Number.isFinite(qty) && qty > 0) {
+      consolidated.set(line.productId, (consolidated.get(line.productId) ?? 0) + qty);
+    }
+  }
+  if (consolidated.size === 0) {
+    throw new Error(`Ajoutez au moins une ${labels.bottle.toLowerCase()} à la ${labels.delivery.toLowerCase()}.`);
+  }
+
+  const paymentMode: PaymentMode = input.paymentMode ?? 'cash';
+  if (paymentMode === 'credit' && !input.customerId) {
+    throw new Error(
+      `Choisissez un client : ${labels.delivery.toLowerCase()} à ${labels.credit.toLowerCase()}.`,
+    );
+  }
+
+  const customer = input.customerId ? await db.customers.get(input.customerId) : undefined;
+  const customerName = customer?.name ?? input.customerName?.trim() ?? '';
+  if (!customerName) throw new Error('Indiquez le nom du client.');
+
+  const date = input.date ?? new Date().toISOString();
+  const createdAt = new Date().toISOString();
+  await assertDayOpen(date);
+  const warehouseId = input.warehouseId ?? (await resolveActiveWarehouseId());
+
+  const products = await db.products.toArray();
+  const byId = new Map(products.map((product) => [product.id!, product]));
+  const reserved = await loadReservedStock(undefined, warehouseId);
+  const stock = new Map<number, number>();
+  for (const movement of await db.stockMovements.where('warehouseId').equals(warehouseId).toArray()) {
+    stock.set(movement.productId, (stock.get(movement.productId) ?? 0) + movement.fullDelta);
+  }
+  const customPrices = customer?.id ? await loadCustomerPriceMap(customer.id) : new Map<number, number>();
+  const overridePrices = new Map<number, number>();
+  const requestedTiers = new Map<number, PriceTier>();
+  for (const line of input.items) {
+    if (line.unitPrice !== undefined && Number.isFinite(line.unitPrice) && line.unitPrice > 0) {
+      overridePrices.set(line.productId, Math.round(line.unitPrice));
+    }
+    if (line.priceTier) requestedTiers.set(line.productId, line.priceTier);
+  }
+
+  const items: DeliveryItem[] = [];
+  let itemsTotal = 0;
+  for (const [productId, qty] of consolidated) {
+    const product = byId.get(productId);
+    if (!product) throw new Error('Produit introuvable.');
+    const available = (stock.get(productId) ?? 0) - (reserved.get(productId) ?? 0);
+    if (available < qty) {
+      throw new Error(
+        `Stock insuffisant pour ${product.name} : ${Math.max(0, available)} ${labels.fullBottles.toLowerCase()} disponible(s)` +
+          ((reserved.get(productId) ?? 0) > 0 ? ' hors livraisons en attente.' : '.'),
+      );
+    }
+    const resolved = priceFor(product, {
+      priceLevel: customer?.priceLevel,
+      customPrice: customPrices.get(productId),
+      qty,
+    });
+    const unitPrice = overridePrices.get(productId) ?? resolved.unitPrice;
+    const priceTier: PriceTier = overridePrices.has(productId)
+      ? (requestedTiers.get(productId) ?? 'custom')
+      : resolved.tier;
+    const unitDeposit = input.mode === 'with_bottle' ? product.depositPrice : 0;
+    items.push({
+      productId,
+      qty,
+      unitPrice,
+      unitDeposit,
+      unitCost: product.purchasePrice,
+      priceTier,
+    });
+    itemsTotal += (unitPrice + unitDeposit) * qty;
+  }
+
+  const fee = Math.max(0, Math.round(input.fee ?? 0));
+  const total = itemsTotal + fee;
+  const paymentTiming: DeliveryPaymentTiming =
+    paymentMode === 'credit' ? 'delivery' : (input.paymentTiming ?? 'delivery');
+  const prepaid = paymentTiming === 'order' ? total : 0;
+
+  let driverName: string | undefined;
+  if (input.driverId) {
+    driverName = (await db.users.get(input.driverId))?.name;
+  }
+
+  return db.transaction('rw', [db.deliveries, db.settings, db.cashMovements], async () => {
+    const number = await nextDocNumber('delivery', date);
+    const id = (await db.deliveries.add({
+      number,
+      date,
+      slot: input.slot ?? 'any',
+      status: 'pending',
+      customerId: customer?.id,
+      customerName,
+      warehouseId,
+      phone: input.phone?.trim() || customer?.phone,
+      area: input.area?.trim() || customer?.area,
+      address: input.address?.trim() || customer?.address,
+      landmark: input.landmark?.trim() || customer?.landmark,
+      note: input.note?.trim() || undefined,
+      mode: input.mode,
+      paymentMode,
+      paymentTiming,
+      items,
+      fee,
+      total,
+      driverId: input.driverId,
+      driverName,
+      prepaid,
+      createdBy: input.createdBy,
+      createdAt,
+    }))!;
+
+    if (prepaid > 0) {
+      await db.cashMovements.add({
+        date,
+        type: 'delivery_prepayment',
+        amount: prepaid,
+        label: `Acompte ${labels.delivery.toLowerCase()} ${number} — ${customerName}`,
+        ref: `delivery:${id}`,
+        createdBy: input.createdBy,
+        createdAt,
+      });
+    }
+    return id;
+  });
+}
+
+/** Modifie l'affectation ou le créneau d'une livraison encore en attente. */
+export async function updateDelivery(
+  id: number,
+  values: { driverId?: number | null; date?: string; slot?: DeliverySlot; note?: string },
+): Promise<void> {
+  const delivery = await db.deliveries.get(id);
+  if (!delivery) throw new Error('Livraison introuvable.');
+  if (delivery.status !== 'pending') {
+    throw new Error('Seule une livraison en attente peut être modifiée.');
+  }
+  const patch: Partial<Delivery> = {};
+  if (values.driverId !== undefined) {
+    if (values.driverId === null) {
+      patch.driverId = undefined;
+      patch.driverName = undefined;
+    } else {
+      const user = await db.users.get(values.driverId);
+      if (!user) throw new Error('Livreur introuvable.');
+      patch.driverId = user.id;
+      patch.driverName = user.name;
+    }
+  }
+  if (values.date !== undefined) patch.date = values.date;
+  if (values.slot !== undefined) patch.slot = values.slot;
+  if (values.note !== undefined) patch.note = values.note.trim() || undefined;
+  await db.deliveries.update(id, patch);
+}
+
+/**
+ * Valide la livraison : crée la vente réelle (stock, caisse ou crédit),
+ * puis marque la commande comme livrée.
+ */
+export async function validateDelivery(
+  id: number,
+  options: { createdBy?: string; labels?: StoreLabels; date?: string } = {},
+): Promise<number> {
+  const delivery = await db.deliveries.get(id);
+  if (!delivery) throw new Error('Livraison introuvable.');
+  if (delivery.status === 'delivered') {
+    if (delivery.saleId) return delivery.saleId;
+    throw new Error('Cette livraison est déjà validée.');
+  }
+  if (delivery.status !== 'pending') {
+    throw new Error('Cette livraison a été annulée.');
+  }
+
+  // Idempotence : une vente a peut-être déjà été créée pour cette livraison.
+  const existing = await db.sales.where('deliveryId').equals(id).first();
+  if (existing) {
+    await db.deliveries.update(id, { status: 'delivered', saleId: existing.id });
+    return existing.id!;
+  }
+
+  const date = options.date ?? new Date().toISOString();
+  const saleId = await saveSale({
+    mode: delivery.mode,
+    paymentMode: delivery.paymentMode,
+    customerId: delivery.customerId,
+    customer: delivery.customerName,
+    notes: delivery.number ? `${options.labels?.delivery ?? DEFAULT_LABELS.delivery} ${delivery.number}` : undefined,
+    lines: delivery.items.map((item) => ({
+      productId: item.productId,
+      qty: item.qty,
+      unitPrice: item.unitPrice,
+      priceTier: item.priceTier,
+    })),
+    date,
+    createdBy: options.createdBy,
+    labels: options.labels,
+    deliveryFee: delivery.fee,
+    deliveryId: id,
+    skipCash: delivery.paymentMode === 'cash',
+    excludeDeliveryId: id,
+    warehouseId: delivery.warehouseId,
+  });
+
+  const sale = await db.sales.get(saleId);
+  const collectedCash =
+    delivery.paymentMode === 'cash' && delivery.paymentTiming === 'delivery'
+      ? (sale?.total ?? delivery.total)
+      : 0;
+
+  await db.deliveries.update(id, {
+    status: 'delivered',
+    saleId,
+    total: sale?.total ?? delivery.total,
+    collectedCash,
+    deliveredAt: date,
+    deliveredBy: options.createdBy,
+  });
+  return saleId;
+}
+
+/**
+ * Annule une livraison en attente. Un acompte déjà encaissé est remboursé
+ * par une sortie de caisse tracée.
+ */
+export async function cancelDelivery(
+  id: number,
+  options: { reason?: string; status?: Extract<DeliveryStatus, 'failed' | 'cancelled'>; createdBy?: string } = {},
+): Promise<void> {
+  const delivery = await db.deliveries.get(id);
+  if (!delivery) throw new Error('Livraison introuvable.');
+  if (delivery.status !== 'pending') {
+    throw new Error('Seule une livraison en attente peut être annulée.');
+  }
+  const now = new Date().toISOString();
+  await assertDayOpen(now);
+  const status = options.status ?? 'cancelled';
+
+  await db.transaction('rw', db.deliveries, db.cashMovements, async () => {
+    if (delivery.prepaid > 0) {
+      await db.cashMovements.add({
+        date: now,
+        type: 'delivery_prepayment',
+        amount: -delivery.prepaid,
+        label: `Remboursement acompte ${delivery.number ?? ''} — ${delivery.customerName}`.trim(),
+        ref: `delivery:${id}`,
+        createdBy: options.createdBy,
+        createdAt: now,
+      });
+    }
+    await db.deliveries.update(id, {
+      status,
+      prepaid: 0,
+      failedReason: options.reason?.trim() || undefined,
+    });
+  });
+}
+
+/** Espèces encaissées par livreur et pas encore remises au dépôt. */
+export async function loadDriverCash(): Promise<DriverCash[]> {
+  const rows = await db.deliveries
+    .where('status')
+    .equals('delivered')
+    .filter(
+      (delivery) =>
+        delivery.paymentMode === 'cash' &&
+        delivery.paymentTiming === 'delivery' &&
+        !delivery.settledAt &&
+        (delivery.collectedCash ?? 0) > 0,
+    )
+    .toArray();
+
+  const grouped = new Map<string, DriverCash>();
+  for (const row of rows) {
+    const key = row.driverId ? `id:${row.driverId}` : 'none';
+    const current = grouped.get(key) ?? {
+      driverId: row.driverId,
+      driverName: row.driverName ?? 'Non affecté',
+      count: 0,
+      amount: 0,
+    };
+    current.count += 1;
+    current.amount += row.collectedCash ?? 0;
+    grouped.set(key, current);
+  }
+  return [...grouped.values()].sort((a, b) => b.amount - a.amount);
+}
+
+/** Enregistre la remise de caisse d'un livreur et solde ses livraisons. */
+export async function settleDriverCash(input: {
+  driverId?: number;
+  counted: number;
+  note?: string;
+  createdBy?: string;
+}): Promise<number> {
+  if (input.counted < 0) throw new Error('Le montant compté ne peut pas être négatif.');
+  const now = new Date().toISOString();
+  await assertDayOpen(now);
+
+  // Tout est relu dans la transaction : un double clic ne peut pas créer deux
+  // remises, car les livraisons sont marquées soldées par la première.
+  return db.transaction('rw', db.deliveries, db.deliverySettlements, db.cashMovements, async () => {
+    const rows = await db.deliveries
+      .where('status')
+      .equals('delivered')
+      .filter(
+        (delivery) =>
+          delivery.paymentMode === 'cash' &&
+          delivery.paymentTiming === 'delivery' &&
+          !delivery.settledAt &&
+          (delivery.collectedCash ?? 0) > 0 &&
+          (delivery.driverId ?? null) === (input.driverId ?? null),
+      )
+      .toArray();
+    if (rows.length === 0) {
+      throw new Error('Aucune remise de caisse à enregistrer pour ce livreur.');
+    }
+    const expected = rows.reduce((sum, row) => sum + (row.collectedCash ?? 0), 0);
+    const driverName =
+      rows.find((row) => row.driverName)?.driverName ??
+      (input.driverId ? (await db.users.get(input.driverId))?.name : undefined) ??
+      '—';
+
+    const id = (await db.deliverySettlements.add({
+      date: now,
+      driverId: input.driverId,
+      driverName,
+      expected,
+      counted: input.counted,
+      difference: input.counted - expected,
+      count: rows.length,
+      note: input.note?.trim() || undefined,
+      createdBy: input.createdBy,
+      createdAt: now,
+    }))!;
+    if (input.counted > 0) {
+      await db.cashMovements.add({
+        date: now,
+        type: 'cash_in',
+        amount: input.counted,
+        label: `Remise livreur ${driverName} — ${rows.length} livraison(s)`,
+        ref: `delivery-settlement:${id}`,
+        createdBy: input.createdBy,
+        createdAt: now,
+      });
+    }
+    for (const row of rows) {
+      await db.deliveries.update(row.id!, {
+        settledAt: now,
+        settledBy: input.createdBy,
+      });
+    }
+    return id;
+  });
+}
+
+export async function loadDeliveries(): Promise<Delivery[]> {
+  const rows = await db.deliveries.toArray();
+  return rows.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+}
+
+export async function loadDeliverySettlements(): Promise<DeliverySettlement[]> {
+  const rows = await db.deliverySettlements.toArray();
+  return rows.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+}
+
+/* -------------------------------------------------------------------------- */
+/*                              Approvisionnement                             */
+/* -------------------------------------------------------------------------- */
+
+export interface SavePurchaseInput {
+  supplierId: number;
+  paymentMode?: PurchasePaymentMode;
+  notes?: string;
+  lines: PurchaseLineInput[];
+  date?: string;
+  createdBy?: string;
+  labels?: StoreLabels;
+  /** Dépôt qui reçoit la marchandise (dépôt actif par défaut) */
+  warehouseId?: number;
+}
+
+export async function savePurchase(input: SavePurchaseInput): Promise<number> {
+  const labels = input.labels ?? DEFAULT_LABELS;
+  const lines = input.lines
+    .map((line) => ({
+      ...line,
+      qty: Math.round(line.qty),
+      emptiesReturned: Math.max(0, Math.round(line.emptiesReturned)),
+      unitCost: Math.round(line.unitCost),
+    }))
+    .filter(
+      (line) =>
+        Number.isFinite(line.qty) &&
+        line.qty > 0 &&
+        Number.isFinite(line.unitCost) &&
+        line.unitCost >= 0,
+    );
+  if (lines.length === 0)
+    throw new Error(`Ajoutez au moins une ligne : ${labels.purchase.toLowerCase()}.`);
+  const supplier = await db.suppliers.get(input.supplierId);
+  if (!supplier) throw new Error('Choisissez un fournisseur.');
+  const paymentMode: PurchasePaymentMode = input.paymentMode ?? 'cash';
+
+  const date = input.date ?? new Date().toISOString();
+  const createdAt = new Date().toISOString();
+  await assertDayOpen(date);
+  const warehouseId = input.warehouseId ?? (await resolveActiveWarehouseId());
+
+  return db.transaction(
+    'rw',
+    [db.purchases, db.purchaseItems, db.products, db.stockMovements, db.cashMovements, db.settings],
+    async () => {
+      let total = 0;
+      const emptiesByProduct = new Map<number, number>();
+      const products = new Map<number, Product>();
+
+      for (const line of lines) {
+        const product = await db.products.get(line.productId);
+        if (!product) throw new Error('Produit introuvable.');
+        products.set(product.id!, product);
+        total += line.qty * line.unitCost;
+        if (line.emptiesReturned > 0) {
+          emptiesByProduct.set(
+            line.productId,
+            (emptiesByProduct.get(line.productId) ?? 0) + line.emptiesReturned,
+          );
+        }
+      }
+
+      for (const [productId, empties] of emptiesByProduct) {
+        const movements = await db.stockMovements
+          .where('warehouseId')
+          .equals(warehouseId)
+          .filter((m) => m.productId === productId)
+          .toArray();
+        const available = movements.reduce((sum, m) => sum + m.emptyDelta, 0);
+        if (empties > available) {
+          const name = products.get(productId)?.name ?? 'Produit';
+          throw new Error(
+            `Impossible de rendre ${empties} ${labels.emptyBottles.toLowerCase()} de ${name} au ${labels.supplier.toLowerCase()} : seulement ${Math.max(0, available)} en stock.`,
+          );
+        }
+      }
+
+      const number = await nextDocNumber('purchase', date);
+      const purchaseId = (await db.purchases.add({
+        number,
+        date,
+        supplierId: input.supplierId,
+        total,
+        paymentMode,
+        notes: input.notes?.trim() || undefined,
+        createdBy: input.createdBy,
+        createdAt,
+      }))!;
+
+      for (const line of lines) {
+        const product = products.get(line.productId)!;
+        await db.purchaseItems.add({
+          purchaseId,
+          productId: line.productId,
+          qty: line.qty,
+          unitCost: line.unitCost,
+          emptiesReturned: line.emptiesReturned,
+        });
+        await db.stockMovements.add({
+          date,
+          productId: line.productId,
+          fullDelta: line.qty,
+          emptyDelta: -line.emptiesReturned,
+          type: 'purchase',
+          ref: `purchase:${purchaseId}`,
+          note: `${labels.purchase} ${number} · ${supplier.name}`,
+          warehouseId,
+          createdBy: input.createdBy,
+          createdAt,
+        });
+        if (line.unitCost !== product.purchasePrice) {
+          await db.products.update(line.productId, { purchasePrice: line.unitCost });
+        }
+      }
+
+      if (paymentMode === 'cash') {
+        await db.cashMovements.add({
+          date,
+          type: 'purchase',
+          amount: -total,
+          label: `${labels.purchase} ${number} · ${supplier.name} — ${lines.length} ligne(s)`,
+          ref: `purchase:${purchaseId}`,
+          createdBy: input.createdBy,
+          createdAt,
+        });
+      }
+
+      return purchaseId;
+    },
+  );
+}
+
+export async function deletePurchase(
+  purchaseId: number,
+  createdBy?: string,
+  labels: StoreLabels = DEFAULT_LABELS,
+): Promise<void> {
+  const purchase = await db.purchases.get(purchaseId);
+  if (!purchase) return;
+  await assertDayOpen(purchase.date);
+  const fallbackWarehouseId = await resolveActiveWarehouseId();
+  await db.transaction(
+    'rw',
+    db.purchases,
+    db.purchaseItems,
+    db.stockMovements,
+    db.cashMovements,
+    async () => {
+      const items = await db.purchaseItems.where('purchaseId').equals(purchaseId).toArray();
+      const originals = await db.stockMovements.where('ref').equals(`purchase:${purchaseId}`).toArray();
+      const warehouseByProduct = new Map(
+        originals.filter((m) => m.type === 'purchase').map((m) => [m.productId, m.warehouseId]),
+      );
+      const date = new Date().toISOString();
+      for (const item of items) {
+        await db.stockMovements.add({
+          date,
+          productId: item.productId,
+          fullDelta: -item.qty,
+          emptyDelta: item.emptiesReturned,
+          type: 'delete_purchase',
+          ref: `purchase:${purchaseId}`,
+          note: `${labels.purchase} · annulation`,
+          warehouseId: warehouseByProduct.get(item.productId) ?? fallbackWarehouseId,
+          createdBy,
+          createdAt: date,
+        });
+      }
+      await db.cashMovements.where('ref').equals(`purchase:${purchaseId}`).delete();
+      await db.purchaseItems.where('purchaseId').equals(purchaseId).delete();
+      await db.purchases.delete(purchaseId);
+    },
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                        Reprises de vides & opérations                      */
+/* -------------------------------------------------------------------------- */
+
+export interface SaveEmptyReturnInput {
+  productId: number;
+  qty: number;
+  depositRefund: number;
+  customer?: string;
+  customerId?: number;
+  date?: string;
+  createdBy?: string;
+  labels?: StoreLabels;
+}
+
+export async function saveEmptyReturn(input: SaveEmptyReturnInput): Promise<number> {
+  const labels = input.labels ?? DEFAULT_LABELS;
+  if (!Number.isFinite(input.qty) || input.qty <= 0) {
+    throw new Error('Indiquez une quantité supérieure à zéro.');
+  }
+  const qty = Math.round(input.qty);
+  const depositRefund = Math.max(0, Math.round(input.depositRefund) || 0);
+  const product = await db.products.get(input.productId);
+  if (!product) throw new Error('Produit introuvable.');
+  const date = input.date ?? new Date().toISOString();
+  const createdAt = new Date().toISOString();
+  await assertDayOpen(date);
+  const warehouseId = await resolveActiveWarehouseId();
+  return db.transaction(
+    'rw',
+    db.emptyReturns,
+    db.stockMovements,
+    db.cashMovements,
+    db.creditMovements,
+    db.customers,
+    async () => {
+      const customer = input.customerId ? await db.customers.get(input.customerId) : undefined;
+      const customerName = customer?.name ?? input.customer?.trim() ?? '';
+      const id = (await db.emptyReturns.add({
+        date,
+        productId: input.productId,
+        qty,
+        depositRefund,
+        customer: customerName || undefined,
+        customerId: customer?.id,
+        createdBy: input.createdBy,
+        createdAt,
+      }))!;
+      await db.stockMovements.add({
+        date,
+        productId: input.productId,
+        fullDelta: 0,
+        emptyDelta: qty,
+        type: 'empty_return',
+        ref: `empty:${id}`,
+        note: labels.emptyReturn,
+        warehouseId,
+        createdBy: input.createdBy,
+        createdAt,
+      });
+
+      let cashRefund = depositRefund;
+      // Si le client a une dette, la consigne est d'abord imputée sur son crédit.
+      if (depositRefund > 0 && customer) {
+        const movements = await db.creditMovements
+          .where('customerId')
+          .equals(customer.id!)
+          .toArray();
+        const balance = movements.reduce((sum, movement) => sum + movement.amount, 0);
+        const applied = Math.min(depositRefund, Math.max(0, balance));
+        if (applied > 0) {
+          await db.creditMovements.add({
+            date,
+            customerId: customer.id!,
+            type: 'consigne_refund',
+            amount: -applied,
+            label: `${labels.deposit} · imputation — ${product.name}`,
+            ref: `empty:${id}`,
+            createdBy: input.createdBy,
+            createdAt,
+          });
+          cashRefund -= applied;
+        }
+      }
+
+      if (cashRefund > 0) {
+        await db.cashMovements.add({
+          date,
+          type: 'empty_return',
+          amount: -cashRefund,
+          label: `${labels.deposit} · remboursement — ${product.name}`,
+          ref: `empty:${id}`,
+          createdBy: input.createdBy,
+          createdAt,
+        });
+      }
+      return id;
+    },
+  );
+}
+
+export async function deleteEmptyReturn(
+  id: number,
+  createdBy?: string,
+  labels: StoreLabels = DEFAULT_LABELS,
+): Promise<void> {
+  const row = await db.emptyReturns.get(id);
+  if (!row) return;
+  await assertDayOpen(row.date);
+  const fallbackWarehouseId = await resolveActiveWarehouseId();
+  await db.transaction(
+    'rw',
+    db.emptyReturns,
+    db.stockMovements,
+    db.cashMovements,
+    db.creditMovements,
+    async () => {
+      const date = new Date().toISOString();
+      const original = await db.stockMovements.where('ref').equals(`empty:${id}`).first();
+      await db.stockMovements.add({
+        date,
+        productId: row.productId,
+        fullDelta: 0,
+        emptyDelta: -row.qty,
+        type: 'delete_empty_return',
+        ref: `empty:${id}`,
+        note: `${labels.emptyReturn} · annulation`,
+        warehouseId: original?.warehouseId ?? fallbackWarehouseId,
+        createdBy,
+        createdAt: date,
+      });
+      await db.cashMovements.where('ref').equals(`empty:${id}`).delete();
+      await db.creditMovements.where('ref').equals(`empty:${id}`).delete();
+      await db.emptyReturns.delete(id);
+    },
+  );
+}
+
+export interface SaveAdjustmentInput {
+  productId: number;
+  fullDelta: number;
+  emptyDelta: number;
+  reason: string;
+  date?: string;
+  createdBy?: string;
+  /** Dépôt ajusté (dépôt actif par défaut) */
+  warehouseId?: number;
+}
+
+export async function saveAdjustment(input: SaveAdjustmentInput): Promise<number> {
+  const fullDelta = Math.round(input.fullDelta);
+  const emptyDelta = Math.round(input.emptyDelta);
+  if (!Number.isFinite(fullDelta) || !Number.isFinite(emptyDelta)) {
+    throw new Error('Indiquez des quantités valides.');
+  }
+  if (fullDelta === 0 && emptyDelta === 0) {
+    throw new Error('Aucun écart à enregistrer.');
+  }
+  const date = input.date ?? new Date().toISOString();
+  const createdAt = new Date().toISOString();
+  await assertDayOpen(date);
+  const warehouseId = input.warehouseId ?? (await resolveActiveWarehouseId());
+  return db.transaction('rw', db.adjustments, db.stockMovements, async () => {
+    const id = (await db.adjustments.add({
+      date,
+      productId: input.productId,
+      fullDelta,
+      emptyDelta,
+      reason: input.reason,
+      warehouseId,
+      createdBy: input.createdBy,
+      createdAt,
+    }))!;
+    await db.stockMovements.add({
+      date,
+      productId: input.productId,
+      fullDelta,
+      emptyDelta,
+      type: 'adjustment',
+      ref: `adjust:${id}`,
+      note: input.reason,
+      warehouseId,
+      createdBy: input.createdBy,
+      createdAt,
+    });
+    return id;
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/*                            Inventaire tournant                             */
+/* -------------------------------------------------------------------------- */
+
+export interface InventoryCountInput {
+  productId: number;
+  countedFull: number;
+  countedEmpty: number;
+}
+
+/** Écart de valorisation d'une ligne : pleines au prix d'achat, vides à la consigne. */
+export function inventoryLineValue(line: InventoryLine): number {
+  return (
+    (line.countedFull - line.expectedFull) * line.purchasePrice +
+    (line.countedEmpty - line.expectedEmpty) * line.depositPrice
+  );
+}
+
+/**
+ * Ouvre une feuille de comptage : photographie le stock théorique de chaque
+ * produit actif. Les quantités comptées peuvent être saisies immédiatement ou
+ * plus tard (brouillon modifiable).
+ */
+export async function createInventory(input: {
+  date?: string;
+  note?: string;
+  lines?: InventoryCountInput[];
+  createdBy?: string;
+  warehouseId?: number;
+}): Promise<number> {
+  const date = input.date ?? new Date().toISOString();
+  await assertDayOpen(date);
+  const warehouseId = input.warehouseId ?? (await resolveActiveWarehouseId());
+  const stock = (await loadStock(warehouseId)).filter((row) => row.active);
+  if (stock.length === 0) throw new Error('Aucun produit actif à compter.');
+  const counts = new Map((input.lines ?? []).map((line) => [line.productId, line]));
+  const createdAt = new Date().toISOString();
+  const lines: InventoryLine[] = stock.map((row) => {
+    const count = counts.get(row.id!);
+    const countedFull = Math.round(Number(count?.countedFull));
+    const countedEmpty = Math.round(Number(count?.countedEmpty));
+    return {
+      productId: row.id!,
+      productName: row.name,
+      supplierName: row.supplierName,
+      expectedFull: row.full,
+      expectedEmpty: row.empty,
+      countedFull: Number.isFinite(countedFull) ? Math.max(0, countedFull) : row.full,
+      countedEmpty: Number.isFinite(countedEmpty) ? Math.max(0, countedEmpty) : row.empty,
+      purchasePrice: row.purchasePrice,
+      depositPrice: row.depositPrice,
+    };
+  });
+  return db.transaction('rw', [db.inventories, db.settings], async () => {
+    const number = await nextDocNumber('inventory', date);
+    return (await db.inventories.add({
+      number,
+      date,
+      status: 'draft',
+      warehouseId,
+      lines,
+      note: input.note?.trim() || undefined,
+      createdBy: input.createdBy,
+      createdAt,
+    }))!;
+  });
+}
+
+/** Enregistre les quantités comptées d'un brouillon (refusé une fois clôturé). */
+export async function updateInventoryCounts(
+  id: number,
+  counts: InventoryCountInput[],
+): Promise<void> {
+  const inventory = await db.inventories.get(id);
+  if (!inventory) throw new Error('Inventaire introuvable.');
+  if (inventory.status === 'closed') {
+    throw new Error('Cet inventaire est clôturé : les quantités ne sont plus modifiables.');
+  }
+  const byProduct = new Map(counts.map((count) => [count.productId, count]));
+  const lines = inventory.lines.map((line) => {
+    const count = byProduct.get(line.productId);
+    if (!count) return line;
+    const countedFull = Math.round(Number(count.countedFull));
+    const countedEmpty = Math.round(Number(count.countedEmpty));
+    return {
+      ...line,
+      countedFull: Number.isFinite(countedFull) ? Math.max(0, countedFull) : line.countedFull,
+      countedEmpty: Number.isFinite(countedEmpty) ? Math.max(0, countedEmpty) : line.countedEmpty,
+    };
+  });
+  await db.inventories.update(id, { lines });
+}
+
+/**
+ * Clôture l'inventaire : recalcule le théorique courant, écrit un ajustement
+ * motivé par produit en écart et fige la feuille. La journée doit être ouverte.
+ */
+export async function closeInventory(
+  id: number,
+  options: { createdBy?: string } = {},
+): Promise<void> {
+  const inventory = await db.inventories.get(id);
+  if (!inventory) throw new Error('Inventaire introuvable.');
+  if (inventory.status === 'closed') return;
+  const date = new Date().toISOString();
+  await assertDayOpen(date);
+  const warehouseId = inventory.warehouseId ?? (await resolveActiveWarehouseId());
+  const stock = new Map((await loadStock(warehouseId)).map((row) => [row.id!, row]));
+
+  await db.transaction(
+    'rw',
+    [db.inventories, db.adjustments, db.stockMovements],
+    async () => {
+      const reason = `Inventaire ${inventory.number ?? id}`;
+      const lines: InventoryLine[] = [];
+      for (const line of inventory.lines) {
+        const row = stock.get(line.productId);
+        if (!row) {
+          lines.push(line);
+          continue;
+        }
+        const next: InventoryLine = {
+          ...line,
+          expectedFull: row.full,
+          expectedEmpty: row.empty,
+          purchasePrice: row.purchasePrice,
+          depositPrice: row.depositPrice,
+        };
+        lines.push(next);
+        const fullDelta = next.countedFull - next.expectedFull;
+        const emptyDelta = next.countedEmpty - next.expectedEmpty;
+        if (fullDelta === 0 && emptyDelta === 0) continue;
+        await db.adjustments.add({
+          date,
+          productId: next.productId,
+          fullDelta,
+          emptyDelta,
+          reason,
+          warehouseId,
+          createdBy: options.createdBy,
+          createdAt: date,
+        });
+        await db.stockMovements.add({
+          date,
+          productId: next.productId,
+          fullDelta,
+          emptyDelta,
+          type: 'adjustment',
+          ref: `inventory:${id}`,
+          note: reason,
+          warehouseId,
+          createdBy: options.createdBy,
+          createdAt: date,
+        });
+      }
+      await db.inventories.update(id, {
+        status: 'closed',
+        lines,
+        closedAt: date,
+        closedBy: options.createdBy,
+      });
+    },
+  );
+}
+
+/** Supprime un brouillon. Un inventaire clôturé reste dans l'historique. */
+export async function deleteInventory(id: number): Promise<void> {
+  const inventory = await db.inventories.get(id);
+  if (!inventory) return;
+  if (inventory.status === 'closed') {
+    throw new Error('Un inventaire clôturé ne peut pas être supprimé.');
+  }
+  await db.inventories.delete(id);
+}
+
+/* -------------------------------------------------------------------------- */
+/*                         Transferts entre dépôts                            */
+/* -------------------------------------------------------------------------- */
+
+export async function loadTransfers(): Promise<Transfer[]> {
+  const rows = await db.transfers.toArray();
+  return rows.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+}
+
+export interface SaveTransferInput {
+  fromWarehouseId: number;
+  toWarehouseId: number;
+  lines: { productId: number; qty: number; emptyQty: number }[];
+  date?: string;
+  note?: string;
+  createdBy?: string;
+  labels?: StoreLabels;
+}
+
+/**
+ * Déplace des bouteilles pleines et/ou vides d'un dépôt vers un autre.
+ * Deux mouvements symétriques par ligne ; le stock global reste inchangé.
+ */
+export async function saveTransfer(input: SaveTransferInput): Promise<number> {
+  const labels = input.labels ?? DEFAULT_LABELS;
+  if (input.fromWarehouseId === input.toWarehouseId) {
+    throw new Error(`Choisissez deux ${labels.warehouses.toLowerCase()} différents.`);
+  }
+  const [from, to] = await Promise.all([
+    db.warehouses.get(input.fromWarehouseId),
+    db.warehouses.get(input.toWarehouseId),
+  ]);
+  if (!from || !to) throw new Error(`${labels.warehouse} introuvable.`);
+  if (!from.active) throw new Error(`Le ${labels.warehouse.toLowerCase()} « ${from.name} » est désactivé.`);
+  if (!to.active) throw new Error(`Le ${labels.warehouse.toLowerCase()} « ${to.name} » est désactivé.`);
+
+  const lines = input.lines
+    .map((line) => ({
+      productId: line.productId,
+      qty: Math.max(0, Math.round(line.qty)),
+      emptyQty: Math.max(0, Math.round(line.emptyQty)),
+    }))
+    .filter((line) => line.qty > 0 || line.emptyQty > 0);
+  if (lines.length === 0) throw new Error('Indiquez au moins une quantité à transférer.');
+
+  const date = input.date ?? new Date().toISOString();
+  const createdAt = new Date().toISOString();
+  await assertDayOpen(date);
+
+  const products = new Map((await db.products.toArray()).map((product) => [product.id!, product]));
+  const source = new Map<number, { full: number; empty: number }>();
+  for (const movement of await db.stockMovements
+    .where('warehouseId')
+    .equals(input.fromWarehouseId)
+    .toArray()) {
+    const current = source.get(movement.productId) ?? { full: 0, empty: 0 };
+    current.full += movement.fullDelta;
+    current.empty += movement.emptyDelta;
+    source.set(movement.productId, current);
+  }
+
+  const prepared: TransferLine[] = [];
+  for (const line of lines) {
+    const product = products.get(line.productId);
+    if (!product) throw new Error('Produit introuvable.');
+    const available = source.get(line.productId) ?? { full: 0, empty: 0 };
+    if (line.qty > available.full) {
+      throw new Error(
+        `Stock insuffisant dans « ${from.name} » pour ${product.name} : ` +
+          `${Math.max(0, available.full)} ${labels.fullBottles.toLowerCase()} disponible(s).`,
+      );
+    }
+    if (line.emptyQty > available.empty) {
+      throw new Error(
+        `${labels.emptyBottles} insuffisantes dans « ${from.name} » pour ${product.name} : ` +
+          `${Math.max(0, available.empty)} disponible(s).`,
+      );
+    }
+    prepared.push({
+      productId: line.productId,
+      productName: product.name,
+      qty: line.qty,
+      emptyQty: line.emptyQty,
+    });
+  }
+
+  return db.transaction('rw', [db.transfers, db.stockMovements, db.settings], async () => {
+    const number = await nextDocNumber('transfer', date);
+    const id = (await db.transfers.add({
+      number,
+      date,
+      fromWarehouseId: input.fromWarehouseId,
+      toWarehouseId: input.toWarehouseId,
+      lines: prepared,
+      note: input.note?.trim() || undefined,
+      createdBy: input.createdBy,
+      createdAt,
+    }))!;
+    for (const line of prepared) {
+      await db.stockMovements.add({
+        date,
+        productId: line.productId,
+        fullDelta: -line.qty,
+        emptyDelta: -line.emptyQty,
+        type: 'transfer_out',
+        ref: `transfer:${id}`,
+        note: `${labels.transfer} ${number} · ${from.name} → ${to.name}`,
+        warehouseId: input.fromWarehouseId,
+        createdBy: input.createdBy,
+        createdAt,
+      });
+      await db.stockMovements.add({
+        date,
+        productId: line.productId,
+        fullDelta: line.qty,
+        emptyDelta: line.emptyQty,
+        type: 'transfer_in',
+        ref: `transfer:${id}`,
+        note: `${labels.transfer} ${number} · ${from.name} → ${to.name}`,
+        warehouseId: input.toWarehouseId,
+        createdBy: input.createdBy,
+        createdAt,
+      });
+    }
+    return id;
+  });
+}
+
+/** Annule un transfert du jour : les mouvements qu'il a créés sont retirés. */
+export async function deleteTransfer(id: number): Promise<void> {
+  const transfer = await db.transfers.get(id);
+  if (!transfer) return;
+  await assertDayOpen(transfer.date);
+  await db.transaction('rw', [db.transfers, db.stockMovements], async () => {
+    await db.stockMovements.where('ref').equals(`transfer:${id}`).delete();
+    await db.transfers.delete(id);
+  });
+}
+
+export interface SaveExpenseInput {
+  category: string;
+  amount: number;
+  note?: string;
+  date?: string;
+  createdBy?: string;
+  labels?: StoreLabels;
+}
+
+export async function saveExpense(input: SaveExpenseInput): Promise<number> {
+  const labels = input.labels ?? DEFAULT_LABELS;
+  if (!Number.isFinite(input.amount) || input.amount <= 0) {
+    throw new Error('Le montant doit être supérieur à zéro.');
+  }
+  const date = input.date ?? new Date().toISOString();
+  const createdAt = new Date().toISOString();
+  await assertDayOpen(date);
+  return db.transaction('rw', db.expenses, db.cashMovements, async () => {
+    const id = (await db.expenses.add({
+      date,
+      category: input.category,
+      amount: input.amount,
+      note: input.note?.trim() || undefined,
+      createdBy: input.createdBy,
+      createdAt,
+    }))!;
+    await db.cashMovements.add({
+      date,
+      type: 'expense',
+      amount: -input.amount,
+      label: `${labels.expense} · ${input.category}`,
+      ref: `expense:${id}`,
+      createdBy: input.createdBy,
+      createdAt,
+    });
+    return id;
+  });
+}
+
+export async function deleteExpense(id: number): Promise<void> {
+  const expense = await db.expenses.get(id);
+  if (expense) await assertDayOpen(expense.date);
+  await db.transaction('rw', db.expenses, db.cashMovements, async () => {
+    await db.cashMovements.where('ref').equals(`expense:${id}`).delete();
+    await db.expenses.delete(id);
+  });
+}
+
+export async function saveCashEntry(input: {
+  direction: 'in' | 'out';
+  amount: number;
+  label: string;
+  date?: string;
+  createdBy?: string;
+  labels?: StoreLabels;
+}): Promise<number> {
+  const labels = input.labels ?? DEFAULT_LABELS;
+  if (!Number.isFinite(input.amount) || input.amount <= 0) {
+    throw new Error('Le montant doit être supérieur à zéro.');
+  }
+  const date = input.date ?? new Date().toISOString();
+  const createdAt = new Date().toISOString();
+  await assertDayOpen(date);
+  const type: CashMovementType = input.direction === 'in' ? 'cash_in' : 'cash_out';
+  const id = (await db.cashMovements.add({
+    date,
+    type,
+    amount: input.direction === 'in' ? input.amount : -input.amount,
+    label:
+      input.label.trim() ||
+      (input.direction === 'in' ? labels.cashIn : labels.cashOut),
+    ref: '',
+    createdBy: input.createdBy,
+    createdAt,
+  }))!;
+  await db.cashMovements.update(id, { ref: `cash:${id}` });
+  return id;
+}
+
+export async function deleteCashEntry(id: number): Promise<void> {
+  const movement = await db.cashMovements.get(id);
+  if (movement && (movement.type === 'cash_in' || movement.type === 'cash_out')) {
+    await assertDayOpen(movement.date);
+    await db.cashMovements.delete(id);
+  }
+}
+
+export function stockTypeLabel(
+  type: StockMovementType,
+  labels: StoreLabels = DEFAULT_LABELS,
+): string {
+  const map: Record<StockMovementType, string> = {
+    purchase: labels.purchase,
+    sale: labels.sale,
+    empty_return: labels.emptyReturn,
+    adjustment: labels.adjustment,
+    transfer_in: `${labels.transfer} · entrée`,
+    transfer_out: `${labels.transfer} · sortie`,
+    delete_sale: `Annulation · ${labels.sale}`,
+    delete_purchase: `Annulation · ${labels.purchase}`,
+    delete_empty_return: `Annulation · ${labels.emptyReturn}`,
+  };
+  return map[type] ?? type;
+}

@@ -1,0 +1,688 @@
+/** Types métier de l'application GazPro. Tous les montants sont en FCFA (entiers). */
+
+export type SaleMode = 'exchange' | 'with_bottle';
+
+export type PaymentMode = 'cash' | 'credit';
+
+/** Niveaux de droit : administrateur, propriétaire, gérant, vendeur, livreur. */
+export type UserRole = 'admin' | 'owner' | 'manager' | 'seller' | 'driver';
+
+export interface User {
+  id?: number;
+  name: string;
+  role: UserRole;
+  pinHash: string;
+  pinSalt: string;
+  active: boolean;
+  createdAt: string;
+  lastLoginAt?: string;
+  /** Objectif de ventes mensuel (FCFA), 0 ou absent = aucun objectif */
+  salesTarget?: number;
+  /** Taux de commission sur le chiffre d'affaires (%), 0 ou absent = aucune */
+  commissionRate?: number;
+}
+
+/** Niveau de tarif appliqué à un client. */
+export type PriceLevel = 'retail' | 'wholesale';
+
+/** Origine du prix unitaire appliqué à une ligne de vente. */
+export type PriceTier = 'custom' | 'wholesale' | 'retail';
+
+export interface Customer {
+  id?: number;
+  name: string;
+  phone?: string;
+  notes?: string;
+  /** Quartier / zone de livraison */
+  area?: string;
+  /** Adresse ou repère de livraison */
+  address?: string;
+  /** Point de repère complémentaire (portail, boutique voisine…) */
+  landmark?: string;
+  /** Plafond de crédit autorisé (0 ou absent = pas de plafond) */
+  creditLimit?: number;
+  /** Délai de paiement indicatif, en jours (0 ou absent = non défini) */
+  creditDays?: number;
+  /** Tarif appliqué par défaut : détail ou gros (absent = détail) */
+  priceLevel?: PriceLevel;
+  active: boolean;
+  createdAt: string;
+}
+
+/** Prix négocié pour un client et un produit (prioritaire sur les tarifs standards). */
+export interface CustomerPrice {
+  id?: number;
+  customerId: number;
+  productId: number;
+  price: number;
+  updatedBy?: string;
+  updatedAt: string;
+}
+
+export interface CustomerRow extends Customer {
+  /** Solde dû par le client (positif = il doit de l'argent au dépôt) */
+  balance: number;
+  lastActivity?: string;
+}
+
+export type CreditMovementType = 'credit_sale' | 'payment' | 'consigne_refund';
+
+export interface CreditMovement {
+  id?: number;
+  date: string;
+  customerId: number;
+  type: CreditMovementType;
+  /** Montant signé : positif = dette du client, négatif = règlement / avoir */
+  amount: number;
+  label: string;
+  /** Référence du document d'origine, ex. « sale:12 » */
+  ref: string;
+  saleId?: number;
+  createdBy?: string;
+  createdAt: string;
+}
+
+export interface Supplier {
+  id?: number;
+  name: string;
+  phone?: string;
+  createdAt: string;
+}
+
+export interface Product {
+  id?: number;
+  supplierId: number;
+  /** Taille / modèle, ex : « 6 kg », « 12,5 kg » */
+  name: string;
+  /** Prix d'achat de la recharge (dernier prix fournisseur connu) */
+  purchasePrice: number;
+  /** Prix de vente de la recharge au client (tarif détail) */
+  salePrice: number;
+  /** Prix de vente réservé aux grossistes / revendeurs (0 ou absent = pas de tarif de gros) */
+  wholesalePrice?: number;
+  /** Quantité à partir de laquelle le prix de gros s'applique (0 ou absent = seuil non pratiqué) */
+  wholesaleMinQty?: number;
+  /** Montant de la consigne d'une bouteille (0 si non pratiqué) */
+  depositPrice: number;
+  /** Seuil d'alerte sur le stock de bouteilles pleines */
+  lowStock: number;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface StockRow extends Product {
+  supplierName: string;
+  full: number;
+  empty: number;
+  /** Bouteilles pleines déjà promises à des livraisons en attente */
+  reserved?: number;
+}
+
+export type PurchasePaymentMode = 'cash' | 'credit';
+
+export interface Purchase {
+  id?: number;
+  /** Numéro de document, ex. « ACH-2026-0001 » */
+  number?: string;
+  date: string;
+  supplierId: number;
+  total: number;
+  /** Payé comptant (défaut) ou à crédit fournisseur (dette) */
+  paymentMode?: PurchasePaymentMode;
+  notes?: string;
+  createdBy?: string;
+  createdAt: string;
+}
+
+/** Règlement effectué à un fournisseur : réduit la dette et la caisse. */
+export interface SupplierPayment {
+  id?: number;
+  date: string;
+  supplierId: number;
+  amount: number;
+  note?: string;
+  createdBy?: string;
+  createdAt: string;
+}
+
+/** Clôture de caisse d'une journée : verrouille les écritures du jour. */
+export interface DayClosure {
+  id?: number;
+  /** Jour local au format YYYY-MM-DD */
+  day: string;
+  closedAt: string;
+  closedBy?: string;
+  expectedCash: number;
+  countedCash: number;
+  difference: number;
+  salesTotal: number;
+  expensesTotal: number;
+  paymentsTotal: number;
+  purchasesCashTotal: number;
+  cashInTotal: number;
+  cashOutTotal: number;
+  depositRefundTotal: number;
+  /** Acomptes de livraison encaissés (net des remboursements) */
+  deliveryPrepaymentsTotal?: number;
+  note?: string;
+}
+
+export interface PurchaseItem {
+  id?: number;
+  purchaseId: number;
+  productId: number;
+  qty: number;
+  unitCost: number;
+  /** Bouteilles vides reprises par le fournisseur lors de la livraison */
+  emptiesReturned: number;
+}
+
+export interface Sale {
+  id?: number;
+  /** Numéro de document, ex. « VTE-2026-0001 » */
+  number?: string;
+  date: string;
+  mode: SaleMode;
+  /** Espèces (défaut) ou à crédit. Absent sur les anciennes ventes = espèces. */
+  paymentMode?: PaymentMode;
+  customer?: string;
+  customerId?: number;
+  /** Montant du gaz uniquement (chiffre d'affaires) */
+  gasTotal: number;
+  /** Montant des consignes encaissées (dette envers le client) */
+  depositTotal: number;
+  /** Frais de livraison facturés (hors gaz) */
+  deliveryFee?: number;
+  /** Livraison d'origine, si la vente a été finalisée lors d'une tournée */
+  deliveryId?: number;
+  /** Total de la vente = gaz + consignes + livraison */
+  total: number;
+  /** Coût d'achat des bouteilles vendues */
+  costTotal: number;
+  notes?: string;
+  createdBy?: string;
+  createdAt: string;
+}
+
+export interface SaleItem {
+  id?: number;
+  saleId: number;
+  productId: number;
+  qty: number;
+  unitPrice: number;
+  unitDeposit: number;
+  unitCost: number;
+  /** Tarif appliqué : détail, gros ou prix négocié */
+  priceTier?: PriceTier;
+}
+
+export interface Expense {
+  id?: number;
+  date: string;
+  category: string;
+  amount: number;
+  note?: string;
+  createdBy?: string;
+  createdAt: string;
+}
+
+/** Reprise d'une bouteille vide au client, avec remboursement de la consigne. */
+export interface EmptyReturn {
+  id?: number;
+  date: string;
+  productId: number;
+  qty: number;
+  depositRefund: number;
+  customer?: string;
+  customerId?: number;
+  createdBy?: string;
+  createdAt: string;
+}
+
+export interface StockAdjustment {
+  id?: number;
+  date: string;
+  productId: number;
+  fullDelta: number;
+  emptyDelta: number;
+  reason: string;
+  /** Dépôt ajusté (absent sur les données antérieures au multi-dépôts) */
+  warehouseId?: number;
+  createdBy?: string;
+  createdAt: string;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                            Inventaire tournant                             */
+/* -------------------------------------------------------------------------- */
+
+export type InventoryStatus = 'draft' | 'closed';
+
+/** Ligne de comptage figée : théorique, compté et valorisation de l'écart. */
+export interface InventoryLine {
+  productId: number;
+  productName: string;
+  supplierName: string;
+  expectedFull: number;
+  expectedEmpty: number;
+  countedFull: number;
+  countedEmpty: number;
+  /** Prix d'achat de la recharge au moment du comptage */
+  purchasePrice: number;
+  /** Consigne unitaire au moment du comptage */
+  depositPrice: number;
+}
+
+export interface Inventory {
+  id?: number;
+  /** Numéro de document, ex. « INV-2026-0001 » */
+  number?: string;
+  date: string;
+  status: InventoryStatus;
+  /** Dépôt compté (principal par défaut) */
+  warehouseId?: number;
+  lines: InventoryLine[];
+  note?: string;
+  createdBy?: string;
+  createdAt: string;
+  closedAt?: string;
+  closedBy?: string;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                          Livraisons à domicile                             */
+/* -------------------------------------------------------------------------- */
+
+/** Créneau de livraison demandé par le client. */
+export type DeliverySlot = 'any' | 'morning' | 'afternoon' | 'evening';
+
+/** Cycle de vie d'une livraison. */
+export type DeliveryStatus = 'pending' | 'delivered' | 'failed' | 'cancelled';
+
+/** Moment où le client règle une livraison payée en espèces. */
+export type DeliveryPaymentTiming = 'delivery' | 'order';
+
+/** Ligne figée au moment de la commande (prix et consigne mémorisés). */
+export interface DeliveryItem {
+  productId: number;
+  qty: number;
+  unitPrice: number;
+  unitDeposit: number;
+  unitCost: number;
+  /** Tarif appliqué : détail, gros ou prix négocié */
+  priceTier?: PriceTier;
+}
+
+/**
+ * Commande de livraison à domicile. Tant qu'elle est « pending », elle réserve
+ * du stock mais ne crée ni vente, ni mouvement de stock, ni dette client.
+ * La validation transforme la commande en vente réelle.
+ */
+export interface Delivery {
+  id?: number;
+  /** Numéro de document, ex. « LIV-2026-0001 » */
+  number?: string;
+  /** Date/heure prévue de livraison */
+  date: string;
+  slot?: DeliverySlot;
+  status: DeliveryStatus;
+  customerId?: number;
+  customerName: string;
+  /** Dépôt qui prépare et livre (réservation de stock) */
+  warehouseId?: number;
+  phone?: string;
+  area?: string;
+  address?: string;
+  landmark?: string;
+  note?: string;
+  mode: SaleMode;
+  paymentMode: PaymentMode;
+  paymentTiming: DeliveryPaymentTiming;
+  items: DeliveryItem[];
+  /** Frais de livraison facturés */
+  fee: number;
+  /** Total attendu (articles + livraison) */
+  total: number;
+  driverId?: number;
+  driverName?: string;
+  saleId?: number;
+  /** Montant déjà encaissé à la commande (espèces uniquement) */
+  prepaid: number;
+  /** Espèces remises par le client au livreur lors de la livraison */
+  collectedCash?: number;
+  deliveredAt?: string;
+  deliveredBy?: string;
+  settledAt?: string;
+  settledBy?: string;
+  failedReason?: string;
+  createdBy?: string;
+  createdAt: string;
+}
+
+/** Remise de caisse d'un livreur en fin de tournée. */
+export interface DeliverySettlement {
+  id?: number;
+  date: string;
+  driverId?: number;
+  driverName: string;
+  expected: number;
+  counted: number;
+  difference: number;
+  /** Nombre de livraisons concernées */
+  count: number;
+  note?: string;
+  createdBy?: string;
+  createdAt: string;
+}
+
+/** Espèces détenues par un livreur, non encore remises au dépôt. */
+export interface DriverCash {
+  driverId?: number;
+  driverName: string;
+  count: number;
+  amount: number;
+}
+
+export type StockMovementType =
+  | 'purchase'
+  | 'sale'
+  | 'empty_return'
+  | 'adjustment'
+  | 'transfer_in'
+  | 'transfer_out'
+  | 'delete_sale'
+  | 'delete_purchase'
+  | 'delete_empty_return';
+
+export interface StockMovement {
+  id?: number;
+  date: string;
+  productId: number;
+  fullDelta: number;
+  emptyDelta: number;
+  type: StockMovementType;
+  /** Référence du document, ex : « sale:12 » */
+  ref: string;
+  note?: string;
+  /** Dépôt concerné (absent sur les données antérieures au multi-dépôts) */
+  warehouseId?: number;
+  /** Nom de l'utilisateur qui a effectué le mouvement */
+  createdBy?: string;
+  createdAt: string;
+}
+
+export interface Warehouse {
+  id?: number;
+  name: string;
+  address?: string;
+  phone?: string;
+  /** Dépôt principal : ne peut être ni supprimé ni désactivé. */
+  isDefault?: boolean;
+  active: boolean;
+  note?: string;
+  createdAt: string;
+}
+
+export interface TransferLine {
+  productId: number;
+  productName: string;
+  /** Bouteilles pleines transférées */
+  qty: number;
+  /** Bouteilles vides transférées */
+  emptyQty: number;
+}
+
+export interface Transfer {
+  id?: number;
+  /** Numéro de document, ex. « TRF-2026-0001 » */
+  number?: string;
+  date: string;
+  fromWarehouseId: number;
+  toWarehouseId: number;
+  lines: TransferLine[];
+  note?: string;
+  createdBy?: string;
+  createdAt: string;
+}
+
+export type CashMovementType =
+  | 'sale'
+  | 'credit_payment'
+  | 'purchase'
+  | 'supplier_payment'
+  | 'delivery_prepayment'
+  | 'expense'
+  | 'empty_return'
+  | 'cash_in'
+  | 'cash_out';
+
+export interface CashMovement {
+  id?: number;
+  date: string;
+  type: CashMovementType;
+  /** Montant signé : positif = encaissement, négatif = décaissement */
+  amount: number;
+  label: string;
+  ref: string;
+  createdBy?: string;
+  createdAt: string;
+}
+
+export interface Setting {
+  key: string;
+  value: string;
+}
+
+export interface StoreLabels {
+  sale: string;
+  sales: string;
+  exchange: string;
+  withBottle: string;
+  purchase: string;
+  purchases: string;
+  delivery: string;
+  deliveries: string;
+  emptyReturn: string;
+  emptyReturns: string;
+  expense: string;
+  expenses: string;
+  creditPayment: string;
+  creditPayments: string;
+  cashIn: string;
+  cashOut: string;
+  adjustment: string;
+  cash: string;
+  credit: string;
+  deposit: string;
+  purchasePrice: string;
+  costPrice: string;
+  reminder: string;
+  reminders: string;
+  commission: string;
+  commissions: string;
+  salesTarget: string;
+  warehouse: string;
+  warehouses: string;
+  warehouseDefault: string;
+  inventory: string;
+  inventories: string;
+  transfer: string;
+  transfers: string;
+  product: string;
+  products: string;
+  supplier: string;
+  suppliers: string;
+  customer: string;
+  customers: string;
+  walkInCustomer: string;
+  bottle: string;
+  bottles: string;
+  fullBottle: string;
+  fullBottles: string;
+  emptyBottle: string;
+  emptyBottles: string;
+  deliveryFee: string;
+  unassigned: string;
+}
+
+export interface StoreSettings {
+  storeName: string;
+  ownerName: string;
+  phone: string;
+  address: string;
+  /** Indicatif téléphonique utilisé pour les liens WhatsApp (ex. « 225 »). */
+  phonePrefix: string;
+  labels: StoreLabels;
+  /** Catégories proposées pour les dépenses. */
+  expenseCategories: string[];
+  /** Motifs proposés pour les ajustements de stock. */
+  adjustmentReasons: string[];
+}
+
+export interface SaleLineInput {
+  productId: number;
+  qty: number;
+  /** Prix unitaire convenu (sinon calculé selon le tarif du client et la quantité) */
+  unitPrice?: number;
+  /** Tarif appliqué : évite de marquer « personnalisé » un prix simplement recopié. */
+  priceTier?: PriceTier;
+}
+
+export interface PurchaseLineInput {
+  productId: number;
+  qty: number;
+  unitCost: number;
+  emptiesReturned: number;
+}
+
+export interface MovementView extends StockMovement {
+  productName: string;
+  supplierName: string;
+}
+
+/** Créances d'un client réparties par ancienneté. */
+export interface CustomerAging {
+  current: number;
+  d31: number;
+  d61: number;
+  d90: number;
+  total: number;
+}
+
+/** Bouteilles et consignes détenues par un client, par produit. */
+export interface CustomerHoldingRow {
+  productId: number;
+  productName: string;
+  qty: number;
+  depositValue: number;
+  /** Date de la plus ancienne bouteille encore détenue */
+  oldestDate?: string;
+  /** Ancienneté de la plus ancienne bouteille, en jours */
+  days?: number;
+}
+
+export interface CustomerHoldings {
+  rows: CustomerHoldingRow[];
+  bottles: number;
+  depositValue: number;
+  oldestDate?: string;
+  oldestDays?: number;
+}
+
+export type ReminderChannel = 'whatsapp' | 'sms' | 'call' | 'visit';
+
+/** Trace d'une relance de crédit auprès d'un client. */
+export interface CreditReminder {
+  id?: number;
+  customerId: number;
+  /** Nom figé au moment de la relance */
+  customerName: string;
+  date: string;
+  channel: ReminderChannel;
+  /** Dette du client au moment de la relance */
+  amount: number;
+  /** Promesse de paiement éventuelle */
+  promisedDate?: string;
+  note?: string;
+  createdBy?: string;
+  createdAt: string;
+}
+
+/** Ligne de l'échéancier de recouvrement. */
+export interface RecoveryRow {
+  customerId: number;
+  name: string;
+  phone?: string;
+  balance: number;
+  creditLimit?: number;
+  creditDays?: number;
+  aging: CustomerAging;
+  /** Jours écoulés depuis la plus ancienne dette non réglée */
+  daysSinceOldestDebt?: number;
+  /** Jours de retard (0 = pas encore échu) */
+  overdueDays: number;
+  /** Jours restants avant l'échéance (0 si déjà en retard) */
+  dueInDays: number;
+  lastReminder?: CreditReminder;
+  reminderCount: number;
+  /** Promesse de paiement encore valable */
+  promisedDate?: string;
+  holdingBottles: number;
+  holdingValue: number;
+  holdingDays?: number;
+}
+
+/** Consigne détenue au-delà du seuil d'alerte. */
+export interface DepositAlertRow {
+  customerId: number;
+  name: string;
+  phone?: string;
+  bottles: number;
+  depositValue: number;
+  oldestDate: string;
+  days: number;
+}
+
+/** Commission versée à un membre de l'équipe pour un mois donné. */
+export interface CommissionPayment {
+  id?: number;
+  date: string;
+  userId: number;
+  /** Nom figé au moment du versement */
+  userName: string;
+  /** Mois de référence, format AAAA-MM */
+  period: string;
+  amount: number;
+  note?: string;
+  createdBy?: string;
+  createdAt: string;
+}
+
+/** Performance commerciale d'un utilisateur sur un mois. */
+export interface SellerPerformance {
+  userId: number;
+  name: string;
+  role: UserRole;
+  active: boolean;
+  salesTarget?: number;
+  commissionRate?: number;
+  salesCount: number;
+  revenue: number;
+  margin: number;
+  commissionDue: number;
+  paid: number;
+  remaining: number;
+  /** Avancement vers l'objectif (0–100, plafonné pour l'affichage) */
+  progress: number;
+}
+
+export interface SupplierBalance {
+  supplierId: number;
+  supplierName: string;
+  /** Achats à crédit fournisseur (dette) */
+  creditPurchases: number;
+  /** Règlements déjà effectués */
+  paid: number;
+  /** Reste dû au fournisseur */
+  balance: number;
+}

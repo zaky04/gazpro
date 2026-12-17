@@ -1,0 +1,419 @@
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import {
+  ClipboardList,
+  LayoutDashboard,
+  LogOut,
+  MapPinned,
+  MoreHorizontal,
+  Package,
+  Settings,
+  ShoppingCart,
+  Target,
+  Truck,
+  Users,
+  Wallet,
+  Warehouse,
+  WifiOff,
+  Wifi,
+} from 'lucide-react';
+import { LogoFull, LogoMark } from './Logo';
+import { useCashBalance, useOnline, useSettings } from '../lib/hooks';
+import { useAuth } from '../lib/auth-context';
+import { ROLE_LABELS, type Permission } from '../lib/permissions';
+import { formatLongDate, formatMoney } from '../lib/format';
+import type { StoreLabels } from '../db/types';
+import { cx } from '../lib/cx';
+import { RoleBadge, initials } from './AuthGate';
+import { UpdateBanner } from './UpdateBanner';
+
+function buildNav(labels: StoreLabels): {
+  to: string;
+  label: string;
+  short: string;
+  icon: typeof LayoutDashboard;
+  permission: Permission;
+  end?: boolean;
+}[] {
+  return [
+    {
+      to: '/',
+      label: 'Tableau de bord',
+      short: 'Accueil',
+      icon: LayoutDashboard,
+      permission: 'dashboard.view',
+      end: true,
+    },
+    {
+      to: '/vente',
+      label: `Nouvelle ${labels.sale.toLowerCase()}`,
+      short: labels.sale,
+      icon: ShoppingCart,
+      permission: 'sale.create',
+    },
+    {
+      to: '/livraisons',
+      label: labels.deliveries,
+      short: 'Tournée',
+      icon: MapPinned,
+      permission: 'delivery.view',
+    },
+    {
+      to: '/clients',
+      label: `${labels.customers} & ${labels.credit.toLowerCase()}`,
+      short: labels.customers,
+      icon: Users,
+      permission: 'customer.view',
+    },
+    { to: '/stock', label: 'Stock', short: 'Stock', icon: Package, permission: 'stock.view' },
+    {
+      to: '/depots',
+      label: `${labels.warehouses} & ${labels.transfers.toLowerCase()}`,
+      short: labels.warehouses,
+      icon: Warehouse,
+      permission: 'stock.view',
+    },
+    {
+      to: '/inventaire',
+      label: labels.inventory,
+      short: 'Comptage',
+      icon: ClipboardList,
+      permission: 'stock.adjust',
+    },
+    {
+      to: '/achats',
+      label: labels.purchase,
+      short: labels.purchase,
+      icon: Truck,
+      permission: 'purchase.manage',
+    },
+    {
+      to: '/comptabilite',
+      label: 'Comptabilité',
+      short: 'Compta',
+      icon: Wallet,
+      permission: 'accounting.view',
+    },
+    {
+      to: '/equipe',
+      label: `Équipe & ${labels.commissions.toLowerCase()}`,
+      short: 'Équipe',
+      icon: Target,
+      permission: 'users.manage',
+    },
+    {
+      to: '/parametres',
+      label: 'Paramètres',
+      short: 'Réglages',
+      icon: Settings,
+      permission: 'settings.view',
+    },
+  ];
+}
+
+export function Layout() {
+  const settings = useSettings();
+  const cash = useCashBalance();
+  const online = useOnline();
+  const location = useLocation();
+  const { user, can, logout } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    setMenuOpen(false);
+    setMoreOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    document.title = settings.storeName
+      ? `${settings.storeName} · Gestion`
+      : 'Gestion de magasin';
+  }, [settings.storeName]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, [menuOpen]);
+
+  const visibleNav = buildNav(settings.labels).filter((item) => can(item.permission));
+  const mobilePrimary = visibleNav.filter((item) => item.to !== '/parametres');
+  const mobileNav = mobilePrimary.slice(0, 5);
+  const mobileMore = mobilePrimary.slice(5);
+  const mobileOverflow = [...mobileMore];
+  const settingsNav = visibleNav.find((item) => item.to === '/parametres');
+  if (settingsNav && !mobileOverflow.some((item) => item.to === '/parametres')) {
+    mobileOverflow.push(settingsNav);
+  }
+  const showMore = mobileOverflow.length > 0;
+
+  return (
+    <div className="min-h-dvh bg-paper">
+      {/* Barre latérale (PC) */}
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-brand-950 bg-brand-950 lg:flex">
+        <div className="flex h-16 shrink-0 items-center border-b border-white/10 px-4">
+          <LogoFull
+            name={settings.storeName}
+            subtitle={settings.labels.warehouse}
+            tone="light"
+          />
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-3 py-5 thin-scrollbar">
+          <p className="px-2.5 pb-2 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-white/30">
+            Navigation
+          </p>
+          <nav className="space-y-0.5">
+            {visibleNav.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    cx(
+                      'relative flex h-9 items-center gap-2.5 rounded-[4px] px-2.5 text-[13px] font-medium transition-colors',
+                      isActive
+                        ? 'bg-white/[0.08] text-paper'
+                        : 'text-white/60 hover:bg-white/[0.05] hover:text-white',
+                    )
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      {isActive ? (
+                        <span className="absolute left-0 top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-full bg-clay-400" />
+                      ) : null}
+                      <Icon
+                        className={cx(
+                          'size-4 shrink-0',
+                          isActive ? 'text-clay-300' : 'text-white/35',
+                        )}
+                      />
+                      {item.label}
+                    </>
+                  )}
+                </NavLink>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="shrink-0 space-y-2.5 border-t border-white/10 p-3">
+          {can('finance.view') ? (
+            <div className="rounded-[4px] border border-white/10 bg-white/[0.04] px-3 py-2.5">
+              <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-white/40">
+                {settings.labels.cash}
+              </p>
+              <p className="figure mt-1 text-[18px] leading-none text-paper">{formatMoney(cash)}</p>
+            </div>
+          ) : null}
+
+          <p className="flex items-center gap-1.5 px-1 text-[10.5px] text-white/40">
+            {online ? (
+              <Wifi className="size-3.5 text-white/35" />
+            ) : (
+              <WifiOff className="size-3.5 text-clay-400" />
+            )}
+            {online ? 'En ligne · données locales' : 'Mode hors ligne'}
+          </p>
+
+          {user ? (
+            <div className="flex items-center gap-2 border-t border-white/10 pt-3">
+              <span className="grid size-8 shrink-0 place-items-center rounded-[4px] bg-white/10 text-[11px] font-semibold text-white/80">
+                {initials(user.name)}
+              </span>
+              <div className="min-w-0 flex-1 leading-tight">
+                <p className="truncate text-[12.5px] font-semibold text-paper/90">{user.name}</p>
+                <p className="truncate text-[10.5px] text-white/40">{ROLE_LABELS[user.role]}</p>
+              </div>
+              <button
+                type="button"
+                onClick={logout}
+                className="grid size-7 shrink-0 place-items-center rounded-[4px] text-white/40 transition hover:bg-white/10 hover:text-paper"
+                title="Changer d’utilisateur"
+                aria-label="Changer d’utilisateur"
+              >
+                <LogOut className="size-3.5" />
+              </button>
+            </div>
+          ) : null}
+
+          <p className="px-1 text-[9.5px] uppercase tracking-[0.1em] text-white/25">
+            Données locales · cet appareil
+          </p>
+        </div>
+      </aside>
+
+      {/* En-tête mobile */}
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-surface/95 backdrop-blur lg:hidden">
+        <div className="flex h-14 items-center gap-2.5 px-3">
+          <LogoMark className="size-7 shrink-0" />
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="truncate font-serif text-[16px] font-medium leading-none text-slate-900">
+              {settings.storeName}
+            </p>
+            <p className="mt-1 truncate text-[9.5px] uppercase tracking-[0.1em] text-slate-500">
+              {formatLongDate()}
+            </p>
+          </div>
+          <span
+            className={cx('grid size-8 place-items-center', online ? 'text-slate-400' : 'text-clay-600')}
+            title={online ? 'En ligne' : 'Hors ligne'}
+          >
+            {online ? <Wifi className="size-4" /> : <WifiOff className="size-4" />}
+          </span>
+          <div className="relative" ref={menuRef}>
+            <button
+              type="button"
+              onClick={() => setMenuOpen((open) => !open)}
+              className="grid size-8 place-items-center rounded-[4px] border border-slate-300 bg-surface text-[10.5px] font-semibold text-slate-700"
+              aria-label="Mon compte"
+              aria-expanded={menuOpen}
+            >
+              {user ? initials(user.name) : '?'}
+            </button>
+            {menuOpen && user ? (
+              <div className="absolute right-0 top-full z-50 mt-2 w-56 rounded-[5px] border border-slate-200 bg-surface p-1.5 shadow-[0_16px_40px_-12px_rgba(30,37,45,0.3)]">
+                <div className="border-b border-slate-100 px-2.5 pb-2.5 pt-1.5">
+                  <p className="truncate text-[12.5px] font-semibold text-slate-800">{user.name}</p>
+                  <RoleBadge role={user.role} className="mt-1" />
+                </div>
+                {can('settings.view') ? (
+                  <NavLink
+                    to="/parametres"
+                    className="mt-1 flex items-center gap-2 rounded-[3px] px-2.5 py-2 text-[12px] font-medium text-slate-600 hover:bg-slate-100"
+                  >
+                    <Settings className="size-4" /> Paramètres
+                  </NavLink>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="mt-0.5 flex w-full items-center gap-2 rounded-[3px] px-2.5 py-2 text-left text-[12px] font-medium text-red-600 hover:bg-red-50"
+                >
+                  <LogOut className="size-4" /> Changer d’utilisateur
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </header>
+
+      {/* Contenu */}
+      <main className="pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-60">
+        <div className="mx-auto w-full max-w-[1400px] px-4 py-5 sm:px-5 lg:px-7 lg:py-7">
+          <UpdateBanner />
+          <Suspense
+            fallback={
+              <div className="grid min-h-[55vh] place-items-center">
+                <div className="flex flex-col items-center gap-3 text-slate-400">
+                  <span
+                    className="size-6 animate-spin rounded-full border-2 border-slate-200 border-t-brand-600"
+                    aria-hidden
+                  />
+                  <span className="text-[12px] font-medium">Chargement…</span>
+                </div>
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
+        </div>
+      </main>
+
+      {/* Navigation mobile */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+        <div className="relative mx-auto flex max-w-md items-stretch justify-around px-1">
+          {mobileNav.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) =>
+                  cx(
+                    'relative flex flex-1 flex-col items-center gap-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors',
+                    isActive ? 'text-brand-800' : 'text-slate-500',
+                  )
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    {isActive ? (
+                      <span className="absolute top-0 h-[2px] w-8 rounded-full bg-clay-500" />
+                    ) : null}
+                    <Icon className="size-[18px]" />
+                    {item.short}
+                  </>
+                )}
+              </NavLink>
+            );
+          })}
+
+          {showMore ? (
+            <div className="relative flex flex-1">
+              {moreOpen ? (
+                <button
+                  type="button"
+                  className="fixed inset-0 z-40 cursor-default bg-slate-950/20"
+                  aria-label="Fermer le menu"
+                  onClick={() => setMoreOpen(false)}
+                />
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setMoreOpen((open) => !open)}
+                aria-expanded={moreOpen}
+                className={cx(
+                  'relative z-50 flex w-full flex-col items-center gap-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors',
+                  mobileOverflow.some((item) => item.to === location.pathname)
+                    ? 'text-brand-800'
+                    : 'text-slate-500',
+                )}
+              >
+                <MoreHorizontal className="size-[18px]" />
+                Plus
+              </button>
+              {moreOpen ? (
+                <div className="absolute bottom-full right-0 z-50 mb-2 w-52 rounded-[5px] border border-slate-200 bg-surface p-1.5 shadow-[0_16px_40px_-12px_rgba(30,37,45,0.3)]">
+                  {mobileOverflow.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        onClick={() => setMoreOpen(false)}
+                        className={({ isActive }) =>
+                          cx(
+                            'flex items-center gap-2.5 rounded-[3px] px-2.5 py-2 text-[12px] font-medium',
+                            isActive
+                              ? 'bg-brand-50 text-brand-800'
+                              : 'text-slate-600 hover:bg-slate-100',
+                          )
+                        }
+                      >
+                        <Icon className="size-4 text-slate-400" />
+                        {item.label}
+                      </NavLink>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </nav>
+    </div>
+  );
+}

@@ -1,0 +1,400 @@
+import { createUser, countAdmins, db } from '../db/db';
+import type { User, UserRole } from '../db/types';
+
+const SESSION_KEY = 'gazpro-session-v1';
+const FAILURE_KEY = 'gazpro-auth-failures-v1';
+/** Durée de validité d'une session locale (12 heures). */
+const SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+/** Coût PBKDF2 : ralentit fortement une attaque par force brute sur le PIN. */
+const PBKDF2_ITERATIONS = 210_000;
+const PBKDF2_PREFIX = 'pbkdf2';
+const MAX_ATTEMPTS = 5;
+const LOCK_STEP_MS = 60 * 1000;
+const LOCK_MAX_MS = 15 * 60 * 1000;
+
+export interface StoredSession {
+  userId: number;
+  at: string;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                            Empreinte du code PIN                           */
+/* -------------------------------------------------------------------------- */
+
+function toHex(bytes: Uint8Array): string {
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function fallbackHash(text: string): string {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    h1 = Math.imul(h1 ^ code, 2654435761);
+    h2 = Math.imul(h2 ^ code, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `${(h2 >>> 0).toString(16).padStart(8, '0')}${(h1 >>> 0)
+    .toString(16)
+    .padStart(8, '0')}`;
+}
+
+async function digest(text: string): Promise<string> {
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const data = new TextEncoder().encode(text);
+    const buffer = await crypto.subtle.digest('SHA-256', data);
+    return toHex(new Uint8Array(buffer));
+  }
+  return fallbackHash(text);
+}
+
+/** Dérive la clé avec PBKDF2-SHA256 ; renvoie null si WebCrypto n'est pas disponible. */
+async function derivePbkdf2(pin: string, salt: string): Promise<string | null> {
+  if (typeof crypto === 'undefined' || !crypto.subtle) return null;
+  try {
+    const key = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(pin),
+      'PBKDF2',
+      false,
+      ['deriveBits'],
+    );
+    const bits = await crypto.subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt: new TextEncoder().encode(`gazpro:${salt}`),
+        iterations: PBKDF2_ITERATIONS,
+        hash: 'SHA-256',
+      },
+      key,
+      256,
+    );
+    return toHex(new Uint8Array(bits));
+  } catch {
+    return null;
+  }
+}
+
+/** Comparaison à temps constant (évite les fuites par mesure de durée). */
+function safeEqual(left: string, right: string): boolean {
+  if (left.length !== right.length) return false;
+  let diff = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    diff |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  }
+  return diff === 0;
+}
+
+export function randomSalt(): string {
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return toHex(bytes);
+  }
+  return `${Date.now().toString(16)}${Math.random().toString(16).slice(2, 10)}`;
+}
+
+/**
+ * Empreinte versionnée : `pbkdf2$itérations$sel$clé`. Les anciennes empreintes
+ * SHA-256 (hexadécimal nu) restent vérifiables puis sont migrées à la connexion.
+ */
+export async function hashPin(pin: string, salt: string): Promise<string> {
+  const derived = await derivePbkdf2(pin, salt);
+  if (derived) return `${PBKDF2_PREFIX}$${PBKDF2_ITERATIONS}$${salt}$${derived}`;
+  return digest(`gazpro:${salt}:${pin}`);
+}
+
+/** Vérifie un PIN contre une empreinte récente ou héritée. */
+export async function verifyPinHash(
+  pin: string,
+  salt: string,
+  storedHash: string,
+): Promise<boolean> {
+  if (storedHash.startsWith(`${PBKDF2_PREFIX}$`)) {
+    const parts = storedHash.split('$');
+    if (parts.length !== 4) return false;
+    const [, iterationsText, storedSalt, expected] = parts;
+    const iterations = Number.parseInt(iterationsText, 10);
+    if (!Number.isFinite(iterations) || iterations <= 0) return false;
+    const derived = await derivePbkdf2WithIterations(pin, storedSalt, iterations);
+    return derived !== null && safeEqual(derived, expected);
+  }
+  // Ancien format SHA-256 : toujours accepté pour ne pas bloquer les comptes.
+  return safeEqual(await digest(`gazpro:${salt}:${pin}`), storedHash);
+}
+
+async function derivePbkdf2WithIterations(
+  pin: string,
+  salt: string,
+  iterations: number,
+): Promise<string | null> {
+  if (typeof crypto === 'undefined' || !crypto.subtle) return null;
+  try {
+    const key = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(pin),
+      'PBKDF2',
+      false,
+      ['deriveBits'],
+    );
+    const bits = await crypto.subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt: new TextEncoder().encode(`gazpro:${salt}`),
+        iterations,
+        hash: 'SHA-256',
+      },
+      key,
+      256,
+    );
+    return toHex(new Uint8Array(bits));
+  } catch {
+    return null;
+  }
+}
+
+export function isValidPin(pin: string): boolean {
+  return /^\d{4,8}$/.test(pin);
+}
+
+/* -------------------------------------------------------------------------- */
+/*                           Limitation des tentatives                        */
+/* -------------------------------------------------------------------------- */
+
+interface FailureState {
+  count: number;
+  until?: number;
+}
+
+function readFailures(): Record<string, FailureState> {
+  try {
+    const raw = localStorage.getItem(FAILURE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, FailureState>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeFailures(state: Record<string, FailureState>): void {
+  try {
+    localStorage.setItem(FAILURE_KEY, JSON.stringify(state));
+  } catch {
+    // Stockage indisponible : limitation en mémoire uniquement.
+  }
+}
+
+function lockRemaining(userId: number): number {
+  const state = readFailures()[String(userId)];
+  if (!state?.until) return 0;
+  return Math.max(0, state.until - Date.now());
+}
+
+function registerFailure(userId: number): void {
+  const all = readFailures();
+  const key = String(userId);
+  const current = all[key] ?? { count: 0 };
+  const count = current.count + 1;
+  const over = count - MAX_ATTEMPTS;
+  const until =
+    over >= 0 ? Date.now() + Math.min(LOCK_MAX_MS, LOCK_STEP_MS * 2 ** over) : undefined;
+  all[key] = { count, until };
+  writeFailures(all);
+}
+
+function clearFailures(userId: number): void {
+  const all = readFailures();
+  if (all[String(userId)]) {
+    delete all[String(userId)];
+    writeFailures(all);
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/*                               Comptes                                      */
+/* -------------------------------------------------------------------------- */
+
+export async function hasUsers(): Promise<boolean> {
+  return (await db.users.count()) > 0;
+}
+
+export async function addUser(input: {
+  name: string;
+  role: UserRole;
+  pin: string;
+  active?: boolean;
+  salesTarget?: number;
+  commissionRate?: number;
+}): Promise<number> {
+  if (!isValidPin(input.pin)) {
+    throw new Error('Le code PIN doit contenir de 4 à 8 chiffres.');
+  }
+  const salt = randomSalt();
+  return createUser({
+    name: input.name,
+    role: input.role,
+    pinSalt: salt,
+    pinHash: await hashPin(input.pin, salt),
+    active: input.active,
+    salesTarget: input.salesTarget,
+    commissionRate: input.commissionRate,
+  });
+}
+
+export async function updateUser(
+  id: number,
+  values: {
+    name?: string;
+    role?: UserRole;
+    active?: boolean;
+    pin?: string;
+    salesTarget?: number;
+    commissionRate?: number;
+  },
+): Promise<void> {
+  const user = await db.users.get(id);
+  if (!user) throw new Error('Utilisateur introuvable.');
+
+  const patch: Partial<User> = {};
+  if (values.name !== undefined) {
+    const name = values.name.trim();
+    if (!name) throw new Error('Indiquez le nom de l’utilisateur.');
+    const duplicate = (await db.users.toArray()).find(
+      (row) => row.id !== id && row.name.trim().toLowerCase() === name.toLowerCase(),
+    );
+    if (duplicate) {
+      throw new Error(
+        'Ce nom est déjà utilisé : les ventes sont rattachées par nom, choisissez un nom distinct.',
+      );
+    }
+    patch.name = name;
+  }
+  if (values.active !== undefined) patch.active = values.active;
+  if (values.salesTarget !== undefined) {
+    const target = Math.max(0, Math.round(values.salesTarget));
+    patch.salesTarget = target > 0 ? target : undefined;
+  }
+  if (values.commissionRate !== undefined) {
+    const rate = Math.min(100, Math.max(0, values.commissionRate));
+    patch.commissionRate = rate > 0 ? rate : undefined;
+  }
+
+  const losesAdmin =
+    user.role === 'admin' &&
+    user.active &&
+    ((values.role !== undefined && values.role !== 'admin') || values.active === false);
+  if (losesAdmin && (await countAdmins(id)) === 0) {
+    throw new Error('Il doit rester au moins un administrateur actif.');
+  }
+  if (values.role !== undefined) patch.role = values.role;
+
+  if (values.pin !== undefined && values.pin !== '') {
+    if (!isValidPin(values.pin)) {
+      throw new Error('Le code PIN doit contenir de 4 à 8 chiffres.');
+    }
+    const salt = randomSalt();
+    patch.pinSalt = salt;
+    patch.pinHash = await hashPin(values.pin, salt);
+  }
+
+  await db.users.update(id, patch);
+}
+
+export async function removeUser(id: number, currentUserId?: number): Promise<void> {
+  if (id === currentUserId) throw new Error('Vous ne pouvez pas supprimer votre propre compte.');
+  const user = await db.users.get(id);
+  if (!user) return;
+  if (user.role === 'admin' && user.active && (await countAdmins(id)) === 0) {
+    throw new Error('Il doit rester au moins un administrateur actif.');
+  }
+  await db.users.delete(id);
+  clearFailures(id);
+}
+
+export function verifyUserPin(user: User, pin: string): Promise<boolean> {
+  return verifyPinHash(pin, user.pinSalt, user.pinHash);
+}
+
+export async function authenticate(userId: number, pin: string): Promise<User> {
+  const remaining = lockRemaining(userId);
+  if (remaining > 0) {
+    throw new Error(
+      `Trop de tentatives. Réessayez dans ${Math.ceil(remaining / 1000)} seconde(s).`,
+    );
+  }
+  const user = await db.users.get(userId);
+  if (!user || !user.active) {
+    throw new Error('Ce compte est introuvable ou désactivé.');
+  }
+  const valid = await verifyUserPin(user, pin);
+  if (!valid) {
+    registerFailure(userId);
+    const left = lockRemaining(userId);
+    throw new Error(
+      left > 0
+        ? `Code PIN incorrect. Compte temporairement verrouillé pendant ${Math.ceil(
+            left / 1000,
+          )} seconde(s).`
+        : 'Code PIN incorrect.',
+    );
+  }
+  clearFailures(userId);
+
+  const lastLoginAt = new Date().toISOString();
+  const patch: Partial<User> = { lastLoginAt };
+  // Migration silencieuse des anciennes empreintes SHA-256 vers PBKDF2.
+  if (!user.pinHash.startsWith(`${PBKDF2_PREFIX}$`)) {
+    const salt = randomSalt();
+    patch.pinSalt = salt;
+    patch.pinHash = await hashPin(pin, salt);
+  }
+  await db.users.update(userId, patch);
+  return { ...user, ...patch };
+}
+
+/** Crée le tout premier compte (administrateur) lors de la mise en service. */
+export async function createFirstAdmin(name: string, pin: string): Promise<User> {
+  if (await hasUsers()) throw new Error('Un compte existe déjà sur cet appareil.');
+  const id = await addUser({ name, role: 'admin', pin });
+  const user = await db.users.get(id);
+  if (!user) throw new Error('Création du compte impossible.');
+  return user;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                               Session locale                               */
+/* -------------------------------------------------------------------------- */
+
+export function readSession(): StoredSession | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredSession;
+    if (typeof parsed.userId !== 'number' || typeof parsed.at !== 'string') return null;
+    const started = Date.parse(parsed.at);
+    if (!Number.isFinite(started) || Date.now() - started > SESSION_MAX_AGE_MS) {
+      clearSession();
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function writeSession(userId: number): void {
+  try {
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ userId, at: new Date().toISOString() }));
+  } catch {
+    // Stockage indisponible (navigation privée) : session non persistée.
+  }
+}
+
+export function clearSession(): void {
+  try {
+    localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // Ignoré.
+  }
+}

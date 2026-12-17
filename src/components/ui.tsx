@@ -1,0 +1,401 @@
+import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
+import { cx } from '../lib/cx';
+
+/* ---------------------------------- Bouton --------------------------------- */
+
+type Variant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'amber';
+type Size = 'sm' | 'md' | 'lg';
+
+const variantClasses: Record<Variant, string> = {
+  primary:
+    'bg-brand-800 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] hover:bg-brand-900 active:bg-brand-950',
+  secondary: 'bg-slate-100 text-slate-800 hover:bg-slate-200 active:bg-slate-300',
+  outline:
+    'border border-slate-300 bg-surface text-slate-700 hover:border-slate-400 hover:bg-slate-50 active:bg-slate-100',
+  ghost: 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200',
+  danger: 'bg-red-700 text-white hover:bg-red-800 active:bg-red-900',
+  amber: 'bg-clay-500 text-white hover:bg-clay-600 active:bg-clay-700',
+};
+
+const sizeClasses: Record<Size, string> = {
+  sm: 'h-8 px-2.5 text-[12px] gap-1.5 rounded-[4px]',
+  md: 'h-9 px-3.5 text-[13px] gap-1.5 rounded-[4px]',
+  lg: 'h-10 px-4 text-[13.5px] gap-2 rounded-[4px]',
+};
+
+export function Button({
+  variant = 'primary',
+  size = 'md',
+  className,
+  type = 'button',
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: Variant;
+  size?: Size;
+}) {
+  return (
+    <button
+      type={type}
+      className={cx(
+        'inline-flex select-none items-center justify-center font-semibold tracking-[0.005em] transition-colors',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/35 focus-visible:ring-offset-2 focus-visible:ring-offset-paper',
+        'disabled:pointer-events-none disabled:opacity-45',
+        variantClasses[variant],
+        sizeClasses[size],
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+/* --------------------------------- Champs ---------------------------------- */
+
+export const inputCls =
+  'w-full rounded-[4px] border border-slate-300 bg-surface px-3 py-2 text-[13.5px] text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-brand-500 focus:ring-[3px] focus:ring-brand-500/12 disabled:bg-slate-50 disabled:text-slate-500';
+
+export const selectCls = cx(inputCls, 'appearance-none pr-8');
+
+export const textareaCls = cx(inputCls, 'min-h-[80px] resize-y');
+
+export function Field({
+  label,
+  hint,
+  children,
+  className,
+  htmlFor,
+}: {
+  label: string;
+  hint?: string;
+  children: ReactNode;
+  className?: string;
+  htmlFor?: string;
+}) {
+  return (
+    <div className={cx('space-y-1.5', className)}>
+      <label
+        htmlFor={htmlFor}
+        className="block text-[11.5px] font-semibold tracking-[0.01em] text-slate-600"
+      >
+        {label}
+      </label>
+      {children}
+      {hint ? <p className="text-[11px] leading-snug text-slate-500">{hint}</p> : null}
+    </div>
+  );
+}
+
+/* ---------------------------------- Carte ---------------------------------- */
+
+export function Card({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <div
+      className={cx(
+        'rounded-[5px] border border-slate-200/90 bg-surface shadow-[0_1px_0_rgba(30,37,45,0.03)]',
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function CardHeader({
+  title,
+  subtitle,
+  action,
+  className,
+}: {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  action?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cx(
+        'flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3.5',
+        className,
+      )}
+    >
+      <div className="min-w-0">
+        <h2 className="font-serif text-[17px] font-medium leading-tight text-slate-900">
+          {title}
+        </h2>
+        {subtitle ? (
+          <p className="mt-0.5 text-[11.5px] leading-relaxed text-slate-500">{subtitle}</p>
+        ) : null}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+/* ---------------------------------- Stat ----------------------------------- */
+
+type StatTone = 'brand' | 'emerald' | 'amber' | 'rose' | 'slate';
+
+const statAccents: Record<StatTone, string> = {
+  brand: 'border-t-brand-600',
+  emerald: 'border-t-emerald-600',
+  amber: 'border-t-clay-500',
+  rose: 'border-t-red-500',
+  slate: 'border-t-slate-300',
+};
+
+const statIcons: Record<StatTone, string> = {
+  brand: 'text-brand-600',
+  emerald: 'text-emerald-600',
+  amber: 'text-clay-600',
+  rose: 'text-red-600',
+  slate: 'text-slate-400',
+};
+
+export function Stat({
+  label,
+  value,
+  hint,
+  icon,
+  tone = 'slate',
+  className,
+}: {
+  label: ReactNode;
+  value: ReactNode;
+  hint?: ReactNode;
+  icon?: ReactNode;
+  tone?: StatTone;
+  className?: string;
+}) {
+  return (
+    <Card
+      className={cx(
+        'flex flex-col justify-between border-t-2 p-4',
+        statAccents[tone],
+        className,
+      )}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+          {label}
+        </p>
+        {icon ? <span className={cx('shrink-0', statIcons[tone])}>{icon}</span> : null}
+      </div>
+      <div className="mt-3">
+        <p className="figure text-[25px] leading-none text-slate-900">{value}</p>
+        {hint ? <p className="mt-2.5 text-[11px] leading-relaxed text-slate-500">{hint}</p> : null}
+      </div>
+    </Card>
+  );
+}
+
+/* --------------------------------- Badge ----------------------------------- */
+
+type BadgeTone = 'brand' | 'amber' | 'rose' | 'slate' | 'blue' | 'violet';
+
+const badgeTones: Record<BadgeTone, string> = {
+  brand: 'border-brand-200/70 bg-brand-50 text-brand-800',
+  amber: 'border-clay-200 bg-clay-50 text-clay-800',
+  rose: 'border-red-200 bg-red-50 text-red-700',
+  slate: 'border-slate-200 bg-slate-100/80 text-slate-600',
+  blue: 'border-sky-200 bg-sky-50 text-sky-800',
+  violet: 'border-violet-200 bg-violet-50 text-violet-800',
+};
+
+export function Badge({
+  tone = 'slate',
+  children,
+  className,
+}: {
+  tone?: BadgeTone;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cx(
+        'inline-flex items-center gap-1 rounded-[3px] border px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.055em]',
+        badgeTones[tone],
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+/* --------------------------------- Entête ---------------------------------- */
+
+export function PageHeader({
+  title,
+  subtitle,
+  actions,
+}: {
+  title: string;
+  subtitle?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-3 border-b border-slate-300/80 pb-4">
+      <div className="min-w-0">
+        <h1 className="text-[27px] font-medium leading-[1.05] text-slate-900 sm:text-[31px]">
+          {title}
+        </h1>
+        {subtitle ? (
+          <div className="mt-1.5 flex items-start gap-2">
+            <span className="mt-[8px] h-px w-5 shrink-0 bg-clay-500" aria-hidden />
+            <p className="text-[12.5px] leading-relaxed text-slate-500">{subtitle}</p>
+          </div>
+        ) : null}
+      </div>
+      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+    </div>
+  );
+}
+
+/* --------------------------------- Modale ---------------------------------- */
+
+const widthClasses = {
+  sm: 'sm:max-w-sm',
+  md: 'sm:max-w-lg',
+  lg: 'sm:max-w-2xl',
+  xl: 'sm:max-w-4xl',
+};
+
+export function Modal({
+  open,
+  onClose,
+  title,
+  subtitle,
+  children,
+  footer,
+  width = 'md',
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  subtitle?: ReactNode;
+  children: ReactNode;
+  footer?: ReactNode;
+  width?: keyof typeof widthClasses;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previous;
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
+      <div
+        className="absolute inset-0 bg-ink/55 backdrop-blur-[2px] animate-fade-in no-print"
+        onClick={onClose}
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={cx(
+          'relative z-10 flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[6px] border border-slate-200 bg-surface shadow-[0_24px_60px_-20px_rgba(30,37,45,0.4)] animate-slide-up sm:rounded-[6px]',
+          widthClasses[width],
+        )}
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-4 py-3.5">
+          <div>
+            <h2 className="font-serif text-[19px] font-medium leading-tight text-slate-900">
+              {title}
+            </h2>
+            {subtitle ? (
+              <p className="mt-0.5 text-[11.5px] leading-relaxed text-slate-500">{subtitle}</p>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="-mr-1 -mt-1 grid size-8 place-items-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+            aria-label="Fermer"
+          >
+            <X className="size-[18px]" />
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto px-4 py-4">{children}</div>
+        {footer ? (
+          <div className="border-t border-slate-200 bg-slate-50 px-4 py-3">{footer}</div>
+        ) : null}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/* ------------------------------- Segmented -------------------------------- */
+
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+  className,
+}: {
+  value: T;
+  options: { value: T; label: ReactNode }[];
+  onChange: (value: T) => void;
+  className?: string;
+}) {
+  return (
+    <div className={cx('inline-flex rounded-[4px] border border-slate-200 bg-slate-100/80 p-0.5', className)}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          onClick={() => onChange(option.value)}
+          className={cx(
+            'rounded-[3px] px-3 py-1.5 text-[12.5px] font-medium whitespace-nowrap transition',
+            value === option.value
+              ? 'bg-surface text-slate-900 shadow-[0_1px_2px_rgba(30,37,45,0.08)]'
+              : 'text-slate-500 hover:text-slate-800',
+          )}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* ------------------------------- EmptyState -------------------------------- */
+
+export function EmptyState({
+  icon,
+  title,
+  description,
+  action,
+}: {
+  icon: ReactNode;
+  title: string;
+  description?: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-[5px] border border-dashed border-slate-300 bg-surface/40 px-6 py-10 text-center">
+      <div className="grid size-11 place-items-center rounded-full border border-slate-200 bg-surface text-slate-400">
+        {icon}
+      </div>
+      <p className="mt-3 font-serif text-[17px] font-medium text-slate-800">{title}</p>
+      {description ? (
+        <p className="mt-1 max-w-xs text-[12px] leading-relaxed text-slate-500">{description}</p>
+      ) : null}
+      {action ? <div className="mt-4">{action}</div> : null}
+    </div>
+  );
+}
