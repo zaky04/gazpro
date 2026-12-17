@@ -239,6 +239,10 @@ function AdjustModal({
       show('Indiquez le motif.', 'error');
       return;
     }
+    if (!Number.isFinite(fullTarget) || !Number.isFinite(emptyTarget) || fullTarget < 0 || emptyTarget < 0) {
+      show('Saisissez des quantités comptées valides (nombres entiers, 0 ou plus).', 'error');
+      return;
+    }
     if (fullDelta === 0 && emptyDelta === 0) {
       show('Aucun écart entre le stock théorique et le comptage.', 'error');
       return;

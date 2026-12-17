@@ -265,8 +265,9 @@ export interface InventoryLine {
   supplierName: string;
   expectedFull: number;
   expectedEmpty: number;
-  countedFull: number;
-  countedEmpty: number;
+  /** Quantité comptée ; absente tant que la ligne n'a pas été comptée (B25). */
+  countedFull?: number;
+  countedEmpty?: number;
   /** Prix d'achat de la recharge au moment du comptage */
   purchasePrice: number;
   /** Consigne unitaire au moment du comptage */

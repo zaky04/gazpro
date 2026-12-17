@@ -770,8 +770,8 @@ function ClosurePanel() {
                             try {
                               await deleteDayClosure(closure.id!);
                               show('Journée rouverte.');
-                            } catch {
-                              show('Réouverture impossible.', 'error');
+                            } catch (error) {
+                              show(error instanceof Error ? error.message : 'Réouverture impossible.', 'error');
                             }
                           }}
                         >
@@ -1703,8 +1703,8 @@ export function AccountingPage() {
                           try {
                             await deleteExpense(expense.id!);
                             show(`Supprimé : ${settings.labels.expense}.`);
-                          } catch {
-                            show('Suppression impossible.', 'error');
+                          } catch (error) {
+                            show(error instanceof Error ? error.message : 'Suppression impossible.', 'error');
                           }
                         }}
                         className="grid size-7 shrink-0 place-items-center rounded-md text-slate-300 transition hover:bg-red-50 hover:text-red-600"

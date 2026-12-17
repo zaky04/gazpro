@@ -144,8 +144,8 @@ export function CreditRecovery() {
     try {
       await deleteCreditReminder(reminder.id!);
       show(`${settings.labels.reminder} supprimée.`);
-    } catch {
-      show('Suppression impossible.', 'error');
+    } catch (error) {
+      show(error instanceof Error ? error.message : 'Suppression impossible.', 'error');
     }
   }
 

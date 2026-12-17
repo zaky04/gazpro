@@ -37,6 +37,7 @@ import type {
 } from '../db/types';
 import { useAuth } from '../lib/auth-context';
 import { useSettings } from '../lib/hooks';
+import { toWhatsAppNumber } from '../lib/reminders';
 import { dayKey } from '../lib/dates';
 import { formatDate, formatMoney, formatTime } from '../lib/format';
 import { cx } from '../lib/cx';
@@ -402,7 +403,7 @@ export function DeliveriesPage() {
                 <Phone className="size-3" /> Appeler
               </a>
               <a
-                href={`https://wa.me/${delivery.phone.replace(/[^\d]/g, '')}`}
+                href={`https://wa.me/${toWhatsAppNumber(delivery.phone, settings.phonePrefix)}`}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex h-7 items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"

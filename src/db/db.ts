@@ -2808,6 +2808,11 @@ export async function saveAdjustment(input: SaveAdjustmentInput): Promise<number
   const createdAt = new Date().toISOString();
   await assertDayOpen(date);
   const warehouseId = input.warehouseId ?? (await resolveActiveWarehouseId());
+  // B35 : un ajustement ne peut jamais ramener un stock sous zéro.
+  const current = await getProductStock(input.productId, warehouseId);
+  if (current.full + fullDelta < 0 || current.empty + emptyDelta < 0) {
+    throw new Error('Cet ajustement rendrait le stock négatif : vérifiez les quantités comptées.');
+  }
   return db.transaction('rw', db.adjustments, db.stockMovements, async () => {
     const id = (await db.adjustments.add({
       date,
@@ -2841,12 +2846,21 @@ export async function saveAdjustment(input: SaveAdjustmentInput): Promise<number
 
 export interface InventoryCountInput {
   productId: number;
-  countedFull: number;
-  countedEmpty: number;
+  /** Absent ou invalide = non compté. */
+  countedFull?: number;
+  countedEmpty?: number;
+}
+
+/** Quantité comptée valide (entier ≥ 0) ou `undefined` si non comptée. */
+function normalizeCount(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) ? Math.max(0, n) : undefined;
 }
 
 /** Écart de valorisation d'une ligne : pleines au prix d'achat, vides à la consigne. */
 export function inventoryLineValue(line: InventoryLine): number {
+  if (line.countedFull === undefined || line.countedEmpty === undefined) return 0;
   return (
     (line.countedFull - line.expectedFull) * line.purchasePrice +
     (line.countedEmpty - line.expectedEmpty) * line.depositPrice
@@ -2874,16 +2888,14 @@ export async function createInventory(input: {
   const createdAt = new Date().toISOString();
   const lines: InventoryLine[] = stock.map((row) => {
     const count = counts.get(row.id!);
-    const countedFull = Math.round(Number(count?.countedFull));
-    const countedEmpty = Math.round(Number(count?.countedEmpty));
     return {
       productId: row.id!,
       productName: row.name,
       supplierName: row.supplierName,
       expectedFull: row.full,
       expectedEmpty: row.empty,
-      countedFull: Number.isFinite(countedFull) ? Math.max(0, countedFull) : row.full,
-      countedEmpty: Number.isFinite(countedEmpty) ? Math.max(0, countedEmpty) : row.empty,
+      countedFull: normalizeCount(count?.countedFull),
+      countedEmpty: normalizeCount(count?.countedEmpty),
       purchasePrice: row.purchasePrice,
       depositPrice: row.depositPrice,
     };
@@ -2917,12 +2929,10 @@ export async function updateInventoryCounts(
   const lines = inventory.lines.map((line) => {
     const count = byProduct.get(line.productId);
     if (!count) return line;
-    const countedFull = Math.round(Number(count.countedFull));
-    const countedEmpty = Math.round(Number(count.countedEmpty));
     return {
       ...line,
-      countedFull: Number.isFinite(countedFull) ? Math.max(0, countedFull) : line.countedFull,
-      countedEmpty: Number.isFinite(countedEmpty) ? Math.max(0, countedEmpty) : line.countedEmpty,
+      countedFull: normalizeCount(count.countedFull),
+      countedEmpty: normalizeCount(count.countedEmpty),
     };
   });
   await db.inventories.update(id, { lines });
@@ -2944,6 +2954,21 @@ export async function closeInventory(
   const warehouseId = inventory.warehouseId ?? (await resolveActiveWarehouseId());
   const stock = new Map((await loadStock(warehouseId)).map((row) => [row.id!, row]));
 
+  // B25 : aucune ligne ne doit être déduite du théorique ; tout doit avoir été compté.
+  const uncounted = inventory.lines.filter(
+    (line) =>
+      stock.has(line.productId) &&
+      (line.countedFull === undefined || line.countedEmpty === undefined),
+  );
+  if (uncounted.length > 0) {
+    throw new Error(
+      `Comptage incomplet : ${uncounted.length} ligne(s) non comptée(s) (${uncounted
+        .slice(0, 3)
+        .map((line) => line.productName)
+        .join(', ')}${uncounted.length > 3 ? '…' : ''}).`,
+    );
+  }
+
   await db.transaction(
     'rw',
     [db.inventories, db.adjustments, db.stockMovements],
@@ -2964,8 +2989,8 @@ export async function closeInventory(
           depositPrice: row.depositPrice,
         };
         lines.push(next);
-        const fullDelta = next.countedFull - next.expectedFull;
-        const emptyDelta = next.countedEmpty - next.expectedEmpty;
+        const fullDelta = next.countedFull! - next.expectedFull;
+        const emptyDelta = next.countedEmpty! - next.expectedEmpty;
         if (fullDelta === 0 && emptyDelta === 0) continue;
         await db.adjustments.add({
           date,

@@ -57,8 +57,8 @@ function CountModal({
   const [values, setValues] = useState<Record<string, string>>(() => {
     const initial: Record<string, string> = {};
     for (const line of inventory.lines) {
-      initial[`${line.productId}:full`] = String(line.countedFull);
-      initial[`${line.productId}:empty`] = String(line.countedEmpty);
+      initial[`${line.productId}:full`] = line.countedFull === undefined ? '' : String(line.countedFull);
+      initial[`${line.productId}:empty`] = line.countedEmpty === undefined ? '' : String(line.countedEmpty);
     }
     return initial;
   });
@@ -74,17 +74,25 @@ function CountModal({
     );
   }, [inventory.lines, search]);
 
+  // Champ vide = non compté (B25) : jamais assimilé à 0 ni au théorique.
+  const parseCount = (raw: string | undefined): number | undefined => {
+    const n = Number.parseInt(raw ?? '', 10);
+    return Number.isFinite(n) ? Math.max(0, n) : undefined;
+  };
   const counts = inventory.lines.map((line) => ({
     productId: line.productId,
-    countedFull: Math.max(0, Number.parseInt(values[`${line.productId}:full`] ?? '', 10) || 0),
-    countedEmpty: Math.max(0, Number.parseInt(values[`${line.productId}:empty`] ?? '', 10) || 0),
+    countedFull: parseCount(values[`${line.productId}:full`]),
+    countedEmpty: parseCount(values[`${line.productId}:empty`]),
   }));
+  const uncountedCount = counts.filter(
+    (count) => count.countedFull === undefined || count.countedEmpty === undefined,
+  ).length;
   const countByProduct = new Map(counts.map((count) => [count.productId, count]));
 
   const deltaLines = inventory.lines.map((line) => {
     const count = countByProduct.get(line.productId)!;
-    const fullDelta = count.countedFull - line.expectedFull;
-    const emptyDelta = count.countedEmpty - line.expectedEmpty;
+    const fullDelta = (count.countedFull ?? line.expectedFull) - line.expectedFull;
+    const emptyDelta = (count.countedEmpty ?? line.expectedEmpty) - line.expectedEmpty;
     return {
       fullDelta,
       emptyDelta,
@@ -99,6 +107,10 @@ function CountModal({
   }
 
   async function save(close: boolean) {
+    if (close && uncountedCount > 0) {
+      show(`Comptage incomplet : ${uncountedCount} ligne(s) à compter avant de clôturer.`, 'error');
+      return;
+    }
     if (close && !window.confirm(
       `Clôturer l’${settings.labels.inventory.toLowerCase()} ${inventory.number ?? ''} ?\n\n` +
         `${changed.length} produit(s) présentent un écart. ` +
@@ -161,6 +173,9 @@ function CountModal({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
+          {!closed && uncountedCount > 0 ? (
+            <Badge tone="rose">{uncountedCount} à compter</Badge>
+          ) : null}
           <Badge tone={changed.length > 0 ? 'amber' : 'slate'}>
             {changed.length} écart(s)
           </Badge>
@@ -185,8 +200,8 @@ function CountModal({
         <ul className="max-h-[48vh] divide-y divide-slate-100 overflow-y-auto pr-1">
           {filtered.map((line) => {
             const count = countByProduct.get(line.productId)!;
-            const fullDelta = count.countedFull - line.expectedFull;
-            const emptyDelta = count.countedEmpty - line.expectedEmpty;
+            const fullDelta = (count.countedFull ?? line.expectedFull) - line.expectedFull;
+            const emptyDelta = (count.countedEmpty ?? line.expectedEmpty) - line.expectedEmpty;
             const rowValue = fullDelta * line.purchasePrice + emptyDelta * line.depositPrice;
             return (
               <li key={line.productId} className="py-2.5">

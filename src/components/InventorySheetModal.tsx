@@ -97,8 +97,8 @@ export function InventorySheetModal({
                   <td className="px-2 py-2 text-center">
                     {isClosed ? (
                       <div className="tabular-nums text-slate-700">
-                        <p>{line.countedFull} {store.labels.fullBottles.toLowerCase()}</p>
-                        <p>{line.countedEmpty} {store.labels.emptyBottles.toLowerCase()}</p>
+                        <p>{line.countedFull ?? '—'} {store.labels.fullBottles.toLowerCase()}</p>
+                        <p>{line.countedEmpty ?? '—'} {store.labels.emptyBottles.toLowerCase()}</p>
                       </div>
                     ) : (
                       <div className="flex items-center justify-center gap-3">
@@ -117,12 +117,12 @@ export function InventorySheetModal({
                     {isClosed ? (
                       <div className="tabular-nums text-slate-700">
                         <p>
-                          {line.countedFull - line.expectedFull > 0 ? '+' : ''}
-                          {line.countedFull - line.expectedFull} {store.labels.fullBottles.toLowerCase()}
+                          {(line.countedFull ?? line.expectedFull) - line.expectedFull > 0 ? '+' : ''}
+                          {(line.countedFull ?? line.expectedFull) - line.expectedFull} {store.labels.fullBottles.toLowerCase()}
                         </p>
                         <p>
-                          {line.countedEmpty - line.expectedEmpty > 0 ? '+' : ''}
-                          {line.countedEmpty - line.expectedEmpty} {store.labels.emptyBottles.toLowerCase()}
+                          {(line.countedEmpty ?? line.expectedEmpty) - line.expectedEmpty > 0 ? '+' : ''}
+                          {(line.countedEmpty ?? line.expectedEmpty) - line.expectedEmpty} {store.labels.emptyBottles.toLowerCase()}
                         </p>
                       </div>
                     ) : (

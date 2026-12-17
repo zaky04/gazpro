@@ -35,7 +35,7 @@ export function ReminderModal({
 
   const wa = useMemo(
     () => whatsappUrl(row.phone, message, settings.phonePrefix),
-    [row.phone, message, settings.phone],
+    [row.phone, message, settings.phonePrefix],
   );
   const sms = useMemo(() => smsUrl(row.phone, message), [row.phone, message]);
   const tel = useMemo(() => telUrl(row.phone), [row.phone]);

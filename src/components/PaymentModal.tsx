@@ -121,6 +121,7 @@ export function PaymentModal({
         <Field label="Date">
           <input
             type="date"
+            max={dayKey(new Date())}
             className={inputCls}
             value={dateStr}
             onChange={(event) => setDateStr(event.target.value)}

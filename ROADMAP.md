@@ -228,7 +228,7 @@ Reste à faire sur P1 :
 - Sauvegarde v4 : export `gazpro-sauvegarde-2026-12-13.json` (version 4, 5 livraisons,
   1 remise), réimport complet sans perte, session et données intactes.
 - Démo : tournée du jour (3 à livrer, 2 livrées dont une de la veille), livreur `Idriss K.`
-  (PIN 1234), acompte à la commande, 18 500 FCFA en caisse livreur à remettre.
+ , acompte à la commande, 18 500 FCFA en caisse livreur à remettre.
 - Build : `tsc --noEmit` + `vite build` OK, 40 entrées précachées, aucune erreur console.
 
 ## Vérifications (13 décembre 2026 — relances & consignes)
@@ -266,7 +266,7 @@ Reste à faire sur P1 :
   compte doté d'un objectif ; absente pour les comptes non configurés.
 - Sauvegarde v6 : export `gazpro-sauvegarde-2026-12-14.json` (version 6, 1 versement de 13 500,
   objectif/taux de Nadia), réimport complet sans perte, zéro erreur console.
-- Démo : vendeuse `Nadia S.` (PIN 1234, objectif 1 500 000 FCFA, commission 3 %), ~40 % des ventes
+- Démo : vendeuse `Nadia S.` (objectif 1 500 000 FCFA, commission 3 %), ~40 % des ventes
   du mois à son nom, acompte de commission déjà versé.
 - Responsive : 383 px, KPI en 2 colonnes, boutons et barre d'onglets utilisables.
 - Build : `tsc --noEmit` + `vite build` OK, 43 entrées précachées, aucune erreur console.

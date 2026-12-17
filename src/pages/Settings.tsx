@@ -30,7 +30,7 @@ import {
 import type { Product, StoreLabels, StoreSettings, Supplier, User } from '../db/types';
 import { useSettings, useStock } from '../lib/hooks';
 import { useAuth } from '../lib/auth-context';
-import { isValidPin, removeUser, updateUser, verifyUserPin } from '../lib/auth';
+import { isTrivialPin, isValidPin, removeUser, TRIVIAL_PIN_MESSAGE, updateUser, verifyUserPin } from '../lib/auth';
 import { ROLE_LABELS } from '../lib/permissions';
 import { formatDateTime, formatMoney, percent } from '../lib/format';
 import { cx } from '../lib/cx';
@@ -521,6 +521,10 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
     if (!currentUser) return;
     if (!isValidPin(newPin)) {
       show('Le nouveau code PIN doit contenir de 4 à 8 chiffres.', 'error');
+      return;
+    }
+    if (isTrivialPin(newPin)) {
+      show(TRIVIAL_PIN_MESSAGE, 'error');
       return;
     }
     if (newPin !== confirmPin) {

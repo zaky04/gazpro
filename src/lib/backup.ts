@@ -218,6 +218,17 @@ export async function importBackup(json: string): Promise<void> {
   // Les sauvegardes v1 ne contiennent ni clients, ni crédits, ni utilisateurs.
   const hasCustomers = Array.isArray(data.customers);
   const hasUsers = Array.isArray(data.users);
+  // B24 : une sauvegarde avec comptes mais sans administrateur actif verrouillerait l'application.
+  if (hasUsers && data.users!.length > 0) {
+    const hasActiveAdmin = (data.users as { role?: unknown; active?: unknown }[]).some(
+      (user) => user.role === 'admin' && user.active !== false,
+    );
+    if (!hasActiveAdmin) {
+      throw new Error(
+        'Import refusé : la sauvegarde ne contient aucun administrateur actif. L’application serait verrouillée.',
+      );
+    }
+  }
 
   await db.transaction(
     'rw',

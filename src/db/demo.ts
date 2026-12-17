@@ -73,6 +73,22 @@ export async function loadDemoData(createdBy?: string): Promise<void> {
     throw new Error('Ajoutez d’abord au moins un fournisseur et un produit.');
   }
 
+  // B27 : la démonstration n'est réservée qu'à une base sans aucune opération réelle.
+  const [salesCount, purchasesCount, movementsCount, cashCount, expensesCount, deliveriesCount] =
+    await Promise.all([
+      db.sales.count(),
+      db.purchases.count(),
+      db.stockMovements.count(),
+      db.cashMovements.count(),
+      db.expenses.count(),
+      db.deliveries.count(),
+    ]);
+  if (salesCount + purchasesCount + movementsCount + cashCount + expensesCount + deliveriesCount > 0) {
+    throw new Error(
+      'La démonstration n’est disponible que sur une base sans opération. Vos données réelles ne sont jamais modifiées.',
+    );
+  }
+
   const activeProducts = products.filter((p) => p.active);
   if (activeProducts.length === 0) {
     throw new Error('Activez au moins un produit pour charger la démonstration.');
@@ -86,6 +102,7 @@ export async function loadDemoData(createdBy?: string): Promise<void> {
   }
 
   // Fiches clients de démonstration (créées une seule fois).
+  const customersExisted = (await db.customers.count()) > 0;
   let customerPool = (await db.customers.toArray())
     .filter((customer) => customer.active)
     .map((customer) => ({ id: customer.id!, name: customer.name }));
@@ -111,58 +128,28 @@ export async function loadDemoData(createdBy?: string): Promise<void> {
     }
   }
 
-  // Complète les fiches existantes pour que la tournée de démonstration soit livrable.
-  for (const [index, customer] of (await db.customers.toArray()).entries()) {
-    if (!customer.id) continue;
-    const patch: {
-      phone?: string;
-      area?: string;
-      address?: string;
-      landmark?: string;
-    } = {};
-    if (!customer.phone) patch.phone = `07 0${(index % 8) + 1} 45 ${20 + (index % 30)} 8${index % 10}`;
-    if (!customer.area) patch.area = AREAS[index % AREAS.length];
-    if (!customer.address) patch.address = `Rue L ${12 + (index % 40)}, villa ${8 + index * 3}`;
-    if (!customer.landmark) patch.landmark = LANDMARKS[index % LANDMARKS.length];
-    if (Object.keys(patch).length > 0) await updateCustomer(customer.id, patch);
+  // Tarifs de démonstration : uniquement sur les clients créés par la démonstration ;
+  // le catalogue et les fiches existantes ne sont jamais modifiés (B27).
+  if (!customersExisted) {
+    const demoCustomers = (await db.customers.toArray()).filter((customer) => customer.active);
+    const reseller = demoCustomers.find((customer) => customer.name === 'Mariam') ?? demoCustomers[0];
+    if (reseller?.id) await updateCustomer(reseller.id, { priceLevel: 'wholesale' });
+    const negotiated = demoCustomers.find((customer) => customer.name === 'Awa') ?? demoCustomers[1];
+    if (negotiated?.id && activeProducts[0]?.id) {
+      await setCustomerPrice({
+        customerId: negotiated.id,
+        productId: activeProducts[0].id,
+        price: Math.max(0, activeProducts[0].salePrice - 500),
+        updatedBy: createdBy,
+      });
+    }
   }
-
-  // Tarifs : prix de gros sur le catalogue, fiche revendeur et prix négocié.
-  for (const product of activeProducts) {
-    if (product.wholesalePrice) continue;
-    await db.products.update(product.id!, {
-      wholesalePrice: Math.max(0, product.salePrice - 1_000),
-      wholesaleMinQty: 5,
-    });
-  }
-  const demoCustomers = (await db.customers.toArray()).filter((customer) => customer.active);
-  const reseller = demoCustomers.find((customer) => customer.name === 'Mariam') ?? demoCustomers[0];
-  if (reseller?.id) await updateCustomer(reseller.id, { priceLevel: 'wholesale' });
-  const negotiated = demoCustomers.find((customer) => customer.name === 'Awa') ?? demoCustomers[1];
-  if (negotiated?.id && activeProducts[0]?.id) {
-    await setCustomerPrice({
-      customerId: negotiated.id,
-      productId: activeProducts[0].id,
-      price: Math.max(0, activeProducts[0].salePrice - 500),
-      updatedBy: createdBy,
-    });
-  }
-
-  // Apport de caisse initial pour que la trésorerie reste positive.
-  await saveCashEntry({
-    direction: 'in',
-    amount: 2_500_000,
-    label: 'Apport initial du gérant (démonstration)',
-    date: startOfMonthAt(7),
-    createdBy,
-    labels,
-  });
 
   // Livraison initiale en début de mois (une partie à crédit fournisseur).
   for (const [index, [supplierId, list]] of [...bySupplier.entries()].entries()) {
     await savePurchase({
       supplierId,
-      paymentMode: index % 2 === 0 ? 'credit' : 'cash',
+      paymentMode: 'credit', // pas de caisse fictive : tout l'approvisionnement initial est à crédit
       date: startOfMonthAt(9),
       notes: `${labels.purchase} initiale (démonstration)`,
       lines: list.map((p) => ({
@@ -341,15 +328,8 @@ export async function loadDemoData(createdBy?: string): Promise<void> {
 
   // Tournée de démonstration : commandes du jour, une livraison déjà effectuée
   // (espèces en poche du livreur) et une tournée de la veille à remettre en caisse.
-  let driver = await db.users.where('role').equals('driver').first();
-  if (!driver) {
-    try {
-      const driverId = await addUser({ name: 'Idriss K.', role: 'driver', pin: '1234' });
-      driver = await db.users.get(driverId);
-    } catch {
-      // Un livreur existe peut-être déjà avec un autre nom.
-    }
-  }
+  // Aucun compte n'est créé par la démonstration (S11) : un livreur existant est réutilisé s'il y en a un.
+  const driver = await db.users.where('role').equals('driver').first();
 
   const deliverable = (await db.customers.toArray()).filter(
     (customer) => customer.active && customer.area && customer.phone,
@@ -460,25 +440,10 @@ export async function loadDemoData(createdBy?: string): Promise<void> {
   }
 
   // Vendeuse de démonstration : objectif mensuel et commission sur le chiffre d'affaires.
-  let seller = await db.users.where('role').equals('seller').first();
-  let sellerCreated = false;
-  if (!seller) {
-    try {
-      const sellerId = await addUser({
-        name: 'Nadia S.',
-        role: 'seller',
-        pin: '1234',
-        salesTarget: 1_500_000,
-        commissionRate: 3,
-      });
-      seller = await db.users.get(sellerId);
-      sellerCreated = true;
-    } catch {
-      seller = await db.users.where('role').equals('seller').first();
-    }
-  }
-  const sellerId = seller?.id;
-  const sellerName = seller?.name;
+  // Aucune vendeuse n'est créée (S11) : pas d'attribution de ventes ni d'acompte de commission fictif.
+  const sellerCreated = false;
+  const sellerId: number | undefined = undefined as number | undefined;
+  const sellerName: string | undefined = undefined as string | undefined;
 
   // Attribue une partie des ventes du mois au nom de la vendeuse.
   if (sellerCreated && sellerId && sellerName) {
@@ -561,13 +526,11 @@ export async function loadDemoData(createdBy?: string): Promise<void> {
       const inventoryId = await createInventory({
         date: isoAt(1, 18),
         note: 'Comptage de démonstration',
-        lines: [
-          {
-            productId: first.id,
-            countedFull: Math.max(0, first.full - 1),
-            countedEmpty: first.empty + 1,
-          },
-        ],
+        lines: stock.map((row) => ({
+          productId: row.id!,
+          countedFull: row.id === first.id ? Math.max(0, row.full - 1) : row.full,
+          countedEmpty: row.id === first.id ? row.empty + 1 : row.empty,
+        })),
         createdBy,
       });
       await closeInventory(inventoryId, { createdBy });

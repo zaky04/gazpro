@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Printer, Share2, X } from 'lucide-react';
 import type { PaymentMode, SaleMode, StoreSettings } from '../db/types';
 import { formatDateTime, formatMoney } from '../lib/format';
+import { toWhatsAppNumber } from '../lib/reminders';
 import { Button } from './ui';
 import { LogoMark } from './Logo';
 
@@ -28,6 +29,8 @@ export interface ReceiptData {
   lines: ReceiptLine[];
   gasTotal: number;
   depositTotal: number;
+  /** Frais de livraison (inclus dans le total) */
+  deliveryFee?: number;
   total: number;
   store: StoreSettings;
   userName?: string;
@@ -67,7 +70,7 @@ export function ReceiptModal({ data, onClose }: { data: ReceiptData | null; onCl
         )}`
       : `Payé en ${data.store.labels.cash.toLowerCase()}`,
   ].join('\n');
-  const phone = (data.customerPhone ?? '').replace(/[^\d]/g, '');
+  const phone = toWhatsAppNumber(data.customerPhone, data.store.phonePrefix);
   const waUrl = `https://wa.me/${phone}?text=${encodeURIComponent(shareText)}`;
 
   return createPortal(
@@ -169,6 +172,14 @@ export function ReceiptModal({ data, onClose }: { data: ReceiptData | null; onCl
                 <span>{data.store.labels.deposit} (remboursable)</span>
                 <span className="font-semibold tabular-nums text-slate-800">
                   {formatMoney(data.depositTotal)}
+                </span>
+              </div>
+            ) : null}
+            {data.deliveryFee && data.deliveryFee > 0 ? (
+              <div className="flex justify-between text-slate-600">
+                <span>{data.store.labels.deliveryFee}</span>
+                <span className="font-semibold tabular-nums text-slate-800">
+                  {formatMoney(data.deliveryFee)}
                 </span>
               </div>
             ) : null}

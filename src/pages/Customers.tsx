@@ -271,8 +271,8 @@ function CustomerDetailModal({
                         try {
                           await deleteCreditPayment(movement.id!);
                           show(`Annulé : ${settings.labels.creditPayment}.`);
-                        } catch {
-                          show('Annulation impossible.', 'error');
+                        } catch (error) {
+                          show(error instanceof Error ? error.message : 'Annulation impossible.', 'error');
                         }
                       }}
                       className="grid size-7 shrink-0 place-items-center rounded-md text-slate-300 transition hover:bg-red-50 hover:text-red-600"

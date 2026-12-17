@@ -157,6 +157,20 @@ export function isValidPin(pin: string): boolean {
   return /^\d{4,8}$/.test(pin);
 }
 
+/** PIN trivial (S11) : chiffres identiques, suite croissante/décroissante, motif répété. */
+export function isTrivialPin(pin: string): boolean {
+  if (!/^\d+$/.test(pin)) return false;
+  if (/^(\d)\1+$/.test(pin)) return true;
+  const digits = [...pin].map(Number);
+  const steps = digits.slice(1).map((d, i) => d - digits[i]);
+  if (steps.every((s) => s === 1) || steps.every((s) => s === -1)) return true;
+  const half = pin.length / 2;
+  return Number.isInteger(half) && pin.slice(0, half) === pin.slice(half);
+}
+
+export const TRIVIAL_PIN_MESSAGE =
+  'Ce code PIN est trop simple (0000, 1234, chiffres répétés…). Choisissez-en un moins prévisible.';
+
 /* -------------------------------------------------------------------------- */
 /*                           Limitation des tentatives                        */
 /* -------------------------------------------------------------------------- */
@@ -230,6 +244,7 @@ export async function addUser(input: {
   if (!isValidPin(input.pin)) {
     throw new Error('Le code PIN doit contenir de 4 à 8 chiffres.');
   }
+  if (isTrivialPin(input.pin)) throw new Error(TRIVIAL_PIN_MESSAGE);
   const salt = randomSalt();
   return createUser({
     name: input.name,
@@ -293,6 +308,7 @@ export async function updateUser(
     if (!isValidPin(values.pin)) {
       throw new Error('Le code PIN doit contenir de 4 à 8 chiffres.');
     }
+    if (isTrivialPin(values.pin)) throw new Error(TRIVIAL_PIN_MESSAGE);
     const salt = randomSalt();
     patch.pinSalt = salt;
     patch.pinHash = await hashPin(values.pin, salt);

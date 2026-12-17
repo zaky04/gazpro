@@ -32,12 +32,9 @@ export function toWhatsAppNumber(phone: string | undefined, prefix?: string): st
   let digits = digitsOnly(phone);
   if (!digits) return '';
   if (digits.startsWith('00')) digits = digits.slice(2);
-  if (digits.length <= 10) {
-    const code = countryCode(prefix);
-    if (!digits.startsWith(code)) {
-      digits = code + digits.replace(/^0+/, '');
-    }
-  }
+  // Numéro local (≤ 10 chiffres) : on ajoute l'indicatif sans toucher au 0 initial,
+  // qui fait partie des numéros ivoiriens à 10 chiffres depuis 2021 (B10).
+  if (digits.length <= 10) digits = countryCode(prefix) + digits;
   return digits;
 }
 
