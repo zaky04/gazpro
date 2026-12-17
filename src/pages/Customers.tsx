@@ -15,7 +15,6 @@ import {
   Users,
 } from 'lucide-react';
 import {
-  deleteCreditPayment,
   deleteCustomer,
   getCustomerAging,
   loadCustomerCreditMovements,
@@ -44,6 +43,9 @@ import { CustomerStatementModal } from '../components/CustomerStatementModal';
 import { CreditRecovery } from '../components/CreditRecovery';
 import { PaymentModal } from '../components/PaymentModal';
 import { useToast } from '../components/Toast';
+import { useVoidDialog } from '../components/VoidModal';
+import { HistoryButton } from '../components/HistoryButton';
+import { voidCreditPayment } from '../db/voids';
 
 /* -------------------------------------------------------------------------- */
 /*                              Fiche client                                  */
@@ -58,6 +60,7 @@ function CustomerDetailModal({
 }) {
   const { show } = useToast();
   const { can } = useAuth();
+  const { askVoid, canVoid, dialog } = useVoidDialog();
   const settings = useSettings();
   const [statementOpen, setStatementOpen] = useState(false);
   const data = useLiveQuery(
@@ -83,6 +86,8 @@ function CustomerDetailModal({
   const limitRatio = limit > 0 ? Math.min(100, (due / limit) * 100) : 0;
 
   return (
+    <>
+    {dialog}
     <Modal
       open
       title={customer.name}
@@ -257,24 +262,20 @@ function CustomerDetailModal({
                     {movement.amount > 0 ? '+' : ''}
                     {formatMoney(movement.amount)}
                   </p>
-                  {movement.type === 'payment' && can('credit.delete') ? (
+                  {movement.type === 'payment' && !movement.voidedAt ? (
+                    <HistoryButton entity="creditPayment" id={movement.id!} title={movement.label} />
+                  ) : null}
+                  {movement.type === 'payment' && !movement.voidedAt && can('credit.delete') && canVoid(movement.date) ? (
                     <button
                       type="button"
-                      onClick={async () => {
-                        if (
-                          !window.confirm(
-                            `Annuler : ${settings.labels.creditPayment} ? La caisse sera corrigée.`,
-                          )
-                        ) {
-                          return;
-                        }
-                        try {
-                          await deleteCreditPayment(movement.id!);
-                          show(`Annulé : ${settings.labels.creditPayment}.`);
-                        } catch (error) {
-                          show(error instanceof Error ? error.message : 'Annulation impossible.', 'error');
-                        }
-                      }}
+                      onClick={() =>
+                        askVoid({
+                          title: `Annuler : ${settings.labels.creditPayment}`,
+                          confirmLabel: 'Annuler l’opération',
+                          successMessage: `${settings.labels.creditPayment} annulé.`,
+                          run: (o) => voidCreditPayment(movement.id!, { ...o, labels: settings.labels }),
+                        })
+                      }
                       className="grid size-7 shrink-0 place-items-center rounded-md text-slate-300 transition hover:bg-red-50 hover:text-red-600"
                       aria-label={`Annuler : ${settings.labels.creditPayment}`}
                     >
@@ -299,6 +300,7 @@ function CustomerDetailModal({
         />
       ) : null}
     </Modal>
+    </>
   );
 }
 

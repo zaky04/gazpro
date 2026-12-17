@@ -78,7 +78,8 @@ export function DashboardPage() {
   const { can, user } = useAuth();
 
   const recentSales = useLiveQuery(
-    async () => db.sales.orderBy('date').reverse().limit(6).toArray(),
+    async () =>
+      (await db.sales.orderBy('date').reverse().filter((sale) => !sale.voidedAt).limit(6).toArray()),
     [],
     [],
   );

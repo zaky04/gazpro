@@ -10,7 +10,6 @@ import {
   Users,
 } from 'lucide-react';
 import {
-  deleteCommissionPayment,
   loadCommissionPayments,
   loadSellerPerformance,
   monthKeyOf,
@@ -36,6 +35,9 @@ import {
 } from '../components/ui';
 import { RoleBadge } from '../components/AuthGate';
 import { useToast } from '../components/Toast';
+import { useVoidDialog } from '../components/VoidModal';
+import { HistoryButton } from '../components/HistoryButton';
+import { voidCommissionPayment } from '../db/voids';
 
 /** « 2026-12 » → « décembre 2026 ». */
 function monthLabel(month: string): string {
@@ -248,6 +250,7 @@ function CommissionModal({
 export function TeamPage() {
   const settings = useSettings();
   const { can } = useAuth();
+  const { askVoid, canVoid, dialog } = useVoidDialog();
   const { show } = useToast();
   const [month, setMonth] = useState(monthKeyOf());
   const [payFor, setPayFor] = useState<SellerPerformance | null>(null);
@@ -266,18 +269,18 @@ export function TeamPage() {
   const remaining = rows.reduce((sum, row) => sum + row.remaining, 0);
   const progress = targetTotal > 0 ? Math.min(100, (revenue / targetTotal) * 100) : 0;
 
-  async function removePayment(payment: CommissionPayment) {
-    if (!window.confirm(`Supprimer le versement de ${formatMoney(payment.amount)} ?`)) return;
-    try {
-      await deleteCommissionPayment(payment.id!);
-      show('Versement supprimé.');
-    } catch (error) {
-      show(error instanceof Error ? error.message : 'Suppression impossible.', 'error');
-    }
+  function removePayment(payment: CommissionPayment) {
+    askVoid({
+      title: `Annuler le versement de ${formatMoney(payment.amount)}`,
+      confirmLabel: 'Annuler l’opération',
+      successMessage: 'Versement annulé.',
+      run: (o) => voidCommissionPayment(payment.id!, { ...o, labels: settings.labels }),
+    });
   }
 
   return (
     <div>
+      {dialog}
       <PageHeader
         title={`Équipe & ${settings.labels.commissions.toLowerCase()}`}
         subtitle={`Objectifs de ventes, performance et ${settings.labels.commissions.toLowerCase()} versées — ${monthLabel(month)}.`}
@@ -405,6 +408,11 @@ export function TeamPage() {
                             <span className={row.remaining > 0 ? 'font-semibold text-clay-700' : ''}>
                               reste {formatMoney(row.remaining)}
                             </span>
+                            {row.overpaid > 0 ? (
+                              <span className="ml-1 font-semibold text-red-600">
+                                · trop versé {formatMoney(row.overpaid)}
+                              </span>
+                            ) : null}
                           </p>
                         ) : null}
                       </div>
@@ -480,12 +488,13 @@ export function TeamPage() {
                       <p className="mt-0.5 text-[10.5px] text-slate-500">{payment.note}</p>
                     ) : null}
                   </div>
-                  {can('records.delete') ? (
+                  <HistoryButton entity="commissionPayment" id={payment.id!} title={`Versement ${payment.userName}`} />
+                  {can('records.delete') && canVoid(payment.date) ? (
                     <button
                       type="button"
                       onClick={() => removePayment(payment)}
                       className="grid size-7 shrink-0 place-items-center rounded-md text-slate-300 transition hover:bg-red-50 hover:text-red-600"
-                      aria-label="Supprimer le versement"
+                      aria-label="Annuler le versement"
                     >
                       <Trash2 className="size-3.5" />
                     </button>

@@ -50,8 +50,9 @@ l'appareil.
 - Paiement **comptant** ou **à crédit** : dans ce dernier cas, le client est
   obligatoire et sa dette augmente du montant de la vente.
 - **Reçu imprimable** après chaque vente, avec la mention du crédit et du reste dû.
-- Annulation d'une vente avec **remise en stock** et suppression du mouvement de
-  caisse associé (une vente à crédit annule aussi la dette correspondante).
+- **Annulation tracée** d'une vente : remise en stock et écriture inverse en caisse (rien n'est
+  effacé), motif obligatoire, journal d'audit. Refusée si elle laisserait un solde négatif (crédit
+  déjà réglé en partie, bouteilles déjà vendues).
 
 ### Clients & crédit
 
@@ -290,8 +291,8 @@ tests/            Tests Vitest de la logique métier (base IndexedDB simulée)
 
 - Application **mono-appareil** : la synchronisation multi-appareils n'est pas
   incluse. Les comptes et les données sont propres à chaque appareil.
-- Le stock et la caisse sont **recalculés** à partir des mouvements. Attention :
-  supprimer une opération **efface** ses écritures de caisse sans trace et ne
-  vérifie pas les documents liés (règlements déjà reçus, bouteilles déjà vendues).
-  Une annulation tracée est prévue (voir `AUDIT.md` et `PLAN-CORRECTION.md`).
+- Le stock et la caisse sont **recalculés** à partir des mouvements. Les opérations
+  financières ne se suppriment plus : elles s'**annulent** (écriture inverse du jour,
+  motif obligatoire, journal d'audit visible dans Comptabilité). Gérant : le jour même ;
+  propriétaire et administrateur : à tout moment ; vendeur et livreur : jamais.
 - Version `0.3.0`.

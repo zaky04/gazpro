@@ -25,15 +25,6 @@ import {
 import {
   closeDay,
   db,
-  deleteCashEntry,
-  deleteCommissionPayment,
-  deleteCreditPayment,
-  deleteDayClosure,
-  deleteEmptyReturn,
-  deleteExpense,
-  deletePurchase,
-  deleteSale,
-  deleteSupplierPayment,
   loadDayClosures,
   saveCashEntry,
   saveExpense,
@@ -65,6 +56,21 @@ import {
   textareaCls,
 } from '../components/ui';
 import { useToast } from '../components/Toast';
+import { useVoidDialog } from '../components/VoidModal';
+import { AuditLogModal } from '../components/AuditLogModal';
+import { HistoryButton } from '../components/HistoryButton';
+import type { HistoryEntity } from '../db/history';
+import {
+  reopenDay,
+  voidCashEntry,
+  voidCommissionPayment,
+  voidCreditPayment,
+  voidEmptyReturn,
+  voidExpense,
+  voidPurchase,
+  voidSale,
+  voidSupplierPayment,
+} from '../db/voids';
 
 type Tab = 'resume' | 'journal' | 'depenses' | 'cloture' | 'exports';
 
@@ -654,9 +660,32 @@ function ClosureModal({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** Entité d'historique correspondant à une ligne du journal. */
+function historyEntityOf(kind: string): HistoryEntity {
+  switch (kind) {
+    case 'sale':
+      return 'sale';
+    case 'purchase':
+      return 'purchase';
+    case 'supplier_payment':
+      return 'supplierPayment';
+    case 'expense':
+      return 'expense';
+    case 'commission_payment':
+      return 'commissionPayment';
+    case 'empty_return':
+      return 'emptyReturn';
+    case 'credit_payment':
+      return 'creditPayment';
+    default:
+      return 'cashEntry';
+  }
+}
+
 function ClosurePanel() {
   const { show } = useToast();
   const { can } = useAuth();
+  const { askVoid, dialog: voidDialog } = useVoidDialog();
   const settings = useSettings();
   const [open, setOpen] = useState(false);
   const closures = useLiveQuery(async () => loadDayClosures(), [], [] as DayClosure[]);
@@ -671,6 +700,7 @@ function ClosurePanel() {
 
   return (
     <div>
+      {voidDialog}
       <Card>
         <CardHeader
           title={`Clôture de ${settings.labels.cash.toLowerCase()}`}
@@ -753,27 +783,25 @@ function ClosurePanel() {
                           {formatMoney(closure.difference)}
                         </p>
                       </div>
+                      <HistoryButton
+                        entity="dayClosure"
+                        id={closure.id!}
+                        title={`Clôture du ${closure.day}`}
+                      />
                       {can('records.delete') ? (
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={async () => {
-                            if (
-                              !window.confirm(
-                                `Rouvrir la journée du ${formatDate(
-                                  new Date(`${closure.day}T12:00:00`),
-                                )} ? Les saisies redeviendront possibles.`,
-                              )
-                            ) {
-                              return;
-                            }
-                            try {
-                              await deleteDayClosure(closure.id!);
-                              show('Journée rouverte.');
-                            } catch (error) {
-                              show(error instanceof Error ? error.message : 'Réouverture impossible.', 'error');
-                            }
-                          }}
+                          onClick={() =>
+                            askVoid({
+                              title: `Rouvrir la journée du ${formatDate(new Date(`${closure.day}T12:00:00`))}`,
+                              description:
+                                'Les saisies redeviendront possibles à cette date. La réouverture est inscrite au journal d’audit.',
+                              confirmLabel: 'Rouvrir la journée',
+                              successMessage: 'Journée rouverte.',
+                              run: (o) => reopenDay(closure.id!, o),
+                            })
+                          }
                         >
                           <Unlock className="size-3.5" /> Rouvrir
                         </Button>
@@ -890,6 +918,8 @@ function ExportsPanel({ period }: { period: PeriodKey }) {
 }
 
 export function AccountingPage() {
+  const { askVoid, canVoid, dialog: voidDialog } = useVoidDialog();
+  const [auditOpen, setAuditOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab');
   const tab: Tab =
@@ -900,7 +930,7 @@ export function AccountingPage() {
   const report = useReport(period);
   const settings = useSettings();
   const { show } = useToast();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const [detail, setDetail] = useState<{ type: 'sale' | 'purchase'; id: number } | null>(null);
   const [cashModal, setCashModal] = useState<'in' | 'out' | null>(null);
   const [expandedEntry, setExpandedEntry] = useState<string | null>(null);
@@ -915,7 +945,7 @@ export function AccountingPage() {
   const data = useLiveQuery(
     async () => {
       const labels = settings.labels;
-      const [
+      let [
         sales,
         purchases,
         expenses,
@@ -938,6 +968,14 @@ export function AccountingPage() {
         db.deliveries.toArray(),
         db.commissionPayments.toArray(),
       ]);
+      // Les opérations annulées quittent le journal (elles restent dans le journal d'audit).
+      sales = sales.filter((row) => !row.voidedAt);
+      purchases = purchases.filter((row) => !row.voidedAt);
+      expenses = expenses.filter((row) => !row.voidedAt);
+      emptyReturns = emptyReturns.filter((row) => !row.voidedAt);
+      supplierPayments = supplierPayments.filter((row) => !row.voidedAt);
+      commissionPayments = commissionPayments.filter((row) => !row.voidedAt);
+      cashMovements = cashMovements.filter((row) => !row.voidedAt && row.type !== 'void');
       const supplierMap = new Map(suppliers.map((supplier) => [supplier.id!, supplier.name]));
       const productMap = new Map(products.map((product) => [product.id!, product]));
       const prepaidSaleIds = new Set(
@@ -1052,7 +1090,8 @@ export function AccountingPage() {
             title: movement.label,
             subtitle: labels.creditPayment,
             amount: movement.amount,
-            refId: movement.id!,
+            // Le règlement s'annule par son écriture de crédit (ref « credit:<id> »).
+            refId: Number.parseInt(movement.ref?.replace('credit:', '') ?? '', 10) || movement.id!,
             actor: movement.createdBy,
           });
           continue;
@@ -1141,69 +1180,77 @@ export function AccountingPage() {
     return rows;
   }, [report?.expenseRows, periodCommissions, settings.labels.commissions]);
 
-  async function removeEntry(entry: JournalEntry) {
-    if (
-      !window.confirm(
-        'Supprimer cette opération ? Le stock et la caisse seront recalculés en conséquence.',
-      )
-    ) {
-      return;
-    }
-    try {
-      switch (entry.kind) {
-        case 'sale':
-          await deleteSale(entry.refId, user?.name, settings.labels);
-          break;
-        case 'credit_payment':
-          await deleteCreditPayment(entry.refId);
-          break;
-        case 'purchase':
-          await deletePurchase(entry.refId, user?.name, settings.labels);
-          break;
-        case 'supplier_payment':
-          await deleteSupplierPayment(entry.refId);
-          break;
-        case 'delivery_prepayment':
-          show(
-            'Cet acompte est lié à une livraison : annulez la livraison depuis la tournée pour rembourser et retirer l’opération.',
-            'error',
-          );
-          return;
-        case 'driver_settlement':
-          show(
-            'Cette remise est la trace de la caisse livreur : elle ne se supprime pas. Les livraisons restent soldées.',
-            'error',
-          );
-          return;
-        case 'expense':
-          await deleteExpense(entry.refId);
-          break;
-        case 'commission_payment':
-          await deleteCommissionPayment(entry.refId);
-          break;
-        case 'empty_return':
-          await deleteEmptyReturn(entry.refId, user?.name, settings.labels);
-          break;
-        case 'cash_in':
-        case 'cash_out':
-          await deleteCashEntry(entry.refId);
-          break;
-      }
-      show('Opération supprimée.');
-    } catch (error) {
-      show(error instanceof Error ? error.message : 'Suppression impossible.', 'error');
+  function removeEntry(entry: JournalEntry) {
+    const labels = settings.labels;
+    const blocked = (message: string) => show(message, 'error');
+    const ask = (
+      title: string,
+      successMessage: string,
+      run: Parameters<typeof askVoid>[0]['run'],
+    ) => askVoid({ title, confirmLabel: 'Annuler l’opération', successMessage, run });
+    switch (entry.kind) {
+      case 'sale':
+        return ask(`Annuler : ${labels.sale}`, `${labels.sale} annulée.`, (o) =>
+          voidSale(entry.refId, { ...o, labels }),
+        );
+      case 'credit_payment':
+        return ask(`Annuler : ${labels.creditPayment}`, `${labels.creditPayment} annulé.`, (o) =>
+          voidCreditPayment(entry.refId, { ...o, labels }),
+        );
+      case 'purchase':
+        return ask(`Annuler : ${labels.purchase}`, `${labels.purchase} annulé.`, (o) =>
+          voidPurchase(entry.refId, { ...o, labels }),
+        );
+      case 'supplier_payment':
+        return ask('Annuler ce règlement fournisseur', 'Règlement annulé.', (o) =>
+          voidSupplierPayment(entry.refId, o),
+        );
+      case 'delivery_prepayment':
+        return blocked(
+          'Cet acompte est lié à une livraison : annulez la livraison depuis la tournée pour rembourser et retirer l’opération.',
+        );
+      case 'driver_settlement':
+        return blocked(
+          'Cette remise est la trace de la caisse livreur : elle ne s’annule pas. Les livraisons restent soldées.',
+        );
+      case 'expense':
+        return ask(`Annuler : ${labels.expense}`, `${labels.expense} annulée.`, (o) =>
+          voidExpense(entry.refId, { ...o, labels }),
+        );
+      case 'commission_payment':
+        return ask(`Annuler : ${labels.commission}`, 'Versement annulé.', (o) =>
+          voidCommissionPayment(entry.refId, { ...o, labels }),
+        );
+      case 'empty_return':
+        return ask(`Annuler : ${labels.emptyReturn}`, `${labels.emptyReturn} annulée.`, (o) =>
+          voidEmptyReturn(entry.refId, { ...o, labels }),
+        );
+      case 'cash_in':
+      case 'cash_out':
+        return ask('Annuler ce mouvement de caisse', 'Mouvement annulé.', (o) =>
+          voidCashEntry(entry.refId, o),
+        );
     }
   }
 
   return (
     <div>
+      {voidDialog}
+      {auditOpen ? <AuditLogModal onClose={() => setAuditOpen(false)} /> : null}
       <PageHeader
         title="Comptabilité"
         subtitle={`${report?.rangeLabel ?? 'Période'} · ${report?.salesCount ?? 0} ${settings.labels.sales.toLowerCase()}`}
         actions={
-          <Button variant="outline" size="sm" onClick={() => setCashModal('in')}>
-            <Wallet className="size-4" /> {settings.labels.cash}
-          </Button>
+          <div className="flex gap-2">
+            {can('audit.view') ? (
+              <Button variant="outline" size="sm" onClick={() => setAuditOpen(true)}>
+                Journal d’audit
+              </Button>
+            ) : null}
+            <Button variant="outline" size="sm" onClick={() => setCashModal('in')}>
+              <Wallet className="size-4" /> {settings.labels.cash}
+            </Button>
+          </div>
         }
       />
 
@@ -1266,7 +1313,7 @@ export function AccountingPage() {
             <Kpi
               label="Résultat net"
               value={formatMoney((report?.net ?? 0) - periodCommissions)}
-              hint={`Marge brute − ${settings.labels.expenses.toLowerCase()} − ${settings.labels.commissions.toLowerCase()}`}
+              hint={`Marge brute${(report?.deliveryFees ?? 0) > 0 ? ` + frais de livraison (${formatMoney(report!.deliveryFees)})` : ''} − ${settings.labels.expenses.toLowerCase()} − ${settings.labels.commissions.toLowerCase()}`}
               icon={<TrendingUp className="size-4" />}
               tone={(report?.net ?? 0) - periodCommissions >= 0 ? 'brand' : 'rose'}
             />
@@ -1629,14 +1676,21 @@ export function AccountingPage() {
                                 ) : (
                                   <span className="w-3.5" />
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={() => removeEntry(entry)}
-                                  className="grid size-7 shrink-0 place-items-center rounded-md text-slate-300 transition hover:bg-red-50 hover:text-red-600"
-                                  aria-label="Supprimer"
-                                >
-                                  <Trash2 className="size-3.5" />
-                                </button>
+                                <HistoryButton
+                                  entity={historyEntityOf(entry.kind)}
+                                  id={entry.refId}
+                                  title={entry.title}
+                                />
+                                {can('records.delete') && canVoid(entry.date) ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => removeEntry(entry)}
+                                    className="grid size-7 shrink-0 place-items-center rounded-md text-slate-300 transition hover:bg-red-50 hover:text-red-600"
+                                    aria-label="Annuler l’opération"
+                                  >
+                                    <Trash2 className="size-3.5" />
+                                  </button>
+                                ) : null}
                               </div>
                             </li>
                           );
@@ -1650,7 +1704,7 @@ export function AccountingPage() {
           </Card>
           <p className="mt-2 px-1 text-[10.5px] text-slate-400">
             Touchez une opération pour voir le détail. La corbeille annule l’opération et
-            recalcule stock et caisse.
+            recalcule stock et caisse sans rien effacer : un motif est demandé et l’annulation est journalisée.
           </p>
         </div>
       ) : null}
@@ -1696,19 +1750,19 @@ export function AccountingPage() {
                       <p className="shrink-0 text-[13px] font-medium tabular-nums text-red-600">
                         −{formatMoney(expense.amount)}
                       </p>
+                      <HistoryButton entity="expense" id={expense.id!} title={expense.category} size="md" />
                       <button
                         type="button"
-                        onClick={async () => {
-                          if (!window.confirm(`Supprimer : ${settings.labels.expense} ?`)) return;
-                          try {
-                            await deleteExpense(expense.id!);
-                            show(`Supprimé : ${settings.labels.expense}.`);
-                          } catch (error) {
-                            show(error instanceof Error ? error.message : 'Suppression impossible.', 'error');
-                          }
-                        }}
+                        onClick={() =>
+                          askVoid({
+                            title: `Annuler : ${settings.labels.expense}`,
+                            confirmLabel: 'Annuler l’opération',
+                            successMessage: `${settings.labels.expense} annulée.`,
+                            run: (o) => voidExpense(expense.id!, { ...o, labels: settings.labels }),
+                          })
+                        }
                         className="grid size-7 shrink-0 place-items-center rounded-md text-slate-300 transition hover:bg-red-50 hover:text-red-600"
-                        aria-label="Supprimer"
+                        aria-label="Annuler"
                       >
                         <Trash2 className="size-3.5" />
                       </button>

@@ -61,7 +61,8 @@ export type Permission =
   | 'data.reset'
   | 'demo.load'
   | 'users.manage'
-  | 'records.delete';
+  | 'records.delete'
+  | 'audit.view';
 
 const ALL: Permission[] = [
   'dashboard.view',
@@ -92,6 +93,7 @@ const ALL: Permission[] = [
   'demo.load',
   'users.manage',
   'records.delete',
+  'audit.view',
 ];
 
 export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
@@ -139,4 +141,20 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
 export function can(role: UserRole | undefined, permission: Permission): boolean {
   if (!role) return false;
   return ROLE_PERMISSIONS[role].includes(permission);
+}
+
+/**
+ * Qui peut annuler une écriture : administrateur et propriétaire à tout moment, gérant le jour même
+ * seulement, vendeur et livreur jamais.
+ */
+export function canVoidDocument(
+  role: UserRole | undefined,
+  documentDate: string | Date,
+  now: Date = new Date(),
+): boolean {
+  if (role === 'admin' || role === 'owner') return true;
+  if (role !== 'manager') return false;
+  const same = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  return same(new Date(documentDate), now);
 }

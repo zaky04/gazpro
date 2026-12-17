@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { cashTotal, db, dbm, resetDb, seedProduct } from './helpers';
+import * as voids from '../src/db/voids';
+
+const admin = { name: 'admin', role: 'admin' as const };
+const why = { reason: 'Erreur de saisie', actor: admin };
 
 // Chaque test décrit le comportement CORRECT attendu. Les bugs connus d'AUDIT.md
 // font échouer ces tests tant qu'ils ne sont pas corrigés (phases P1 à P4).
@@ -27,13 +31,15 @@ describe('B8 : chiffre d’affaires et commissions hors consigne', () => {
   });
 });
 
-describe('B9 : frais de livraison dans le chiffre d’affaires', () => {
-  it('le rapport compte les frais de livraison encaissés', async () => {
+describe('B9 : frais de livraison hors marge gaz, dans le résultat', () => {
+  it('le rapport isole les frais de livraison et les compte dans le résultat net', async () => {
     const rep = await import('../src/lib/report');
     const before = await rep.computeReport('today');
     await dbm.saveSale({ mode: 'exchange', lines: [{ productId, qty: 1 }], createdBy: 'admin', deliveryFee: 500 } as never);
     const after = await rep.computeReport('today');
-    expect(after.revenue - before.revenue).toBe(2500);
+    expect(after.revenue - before.revenue).toBe(2000); // gaz seul
+    expect(after.deliveryFees - before.deliveryFees).toBe(500);
+    expect(after.net - before.net).toBe(2000 - 1840 + 500); // marge gaz + frais
   });
 });
 
@@ -41,7 +47,7 @@ describe('B1 : annulation tracée de la caisse', () => {
   it('supprimer une vente laisse une trace en caisse (écriture inverse)', async () => {
     const before = (await db.cashMovements.toArray()).length;
     const id = await dbm.saveSale({ mode: 'exchange', lines: [{ productId, qty: 1 }], createdBy: 'admin' } as never);
-    await dbm.deleteSale(id, 'admin');
+    await voids.voidSale(id, why);
     expect((await db.cashMovements.toArray()).length).toBeGreaterThan(before);
   });
 
@@ -49,7 +55,7 @@ describe('B1 : annulation tracée de la caisse', () => {
     const day = new Date().toISOString().slice(0, 10);
     await dbm.closeDay({ day, countedCash: 0, createdBy: 'admin' } as never);
     const [closure] = await db.dayClosures.toArray();
-    await dbm.deleteDayClosure(closure.id!);
+    await voids.reopenDay(closure.id!, why);
     const tables = db.tables.map((t) => t.name);
     expect(tables).toContain('auditLog');
     expect(await (db as never as { auditLog: { count(): Promise<number> } }).auditLog.count()).toBeGreaterThan(0);
@@ -64,7 +70,7 @@ describe('B2 : cohérence des suppressions', () => {
     } as never);
     await dbm.recordCreditPayment({ customerId, amount: 3000, createdBy: 'admin' } as never);
     let refused = false;
-    try { await dbm.deleteSale(saleId, 'admin'); } catch { refused = true; }
+    try { await voids.voidSale(saleId, why); } catch { refused = true; }
     const balance = await dbm.getCustomerBalance(customerId);
     expect(refused || balance >= 0).toBe(true);
   });
@@ -75,7 +81,7 @@ describe('B2 : cohérence des suppressions', () => {
     } as never);
     const { full } = await stock();
     await dbm.saveSale({ mode: 'exchange', lines: [{ productId, qty: full - 2 }], createdBy: 'admin' } as never);
-    try { await dbm.deletePurchase(purchaseId, 'admin'); } catch { /* refus accepté */ }
+    await expect(voids.voidPurchase(purchaseId, why)).rejects.toThrow(/déjà vendues/);
     expect((await stock()).full).toBeGreaterThanOrEqual(0);
   });
 });

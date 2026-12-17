@@ -112,7 +112,7 @@ src/
   index.css                    design tokens, polices, grain papier, impression
   vite-env.d.ts
   db/
-    db.ts                      schéma Dexie v9 + toute la logique métier transactionnelle
+    db.ts                      schéma Dexie v10 + toute la logique métier transactionnelle
     types.ts                   types (produits, ventes, livraisons, réglages, libellés…)
     seed.ts                    valeurs par défaut + dépôt principal
     demo.ts                    jeu de démonstration
@@ -120,7 +120,7 @@ src/
     auth.ts                    PIN PBKDF2-SHA256, verrouillage, sessions, migration
     auth-context.tsx           provider de session, login/logout/setup, `can()`
     permissions.ts             matrice des droits + libellés de rôles
-    backup.ts                  export/import JSON v9, validation stricte
+    backup.ts                  export/import JSON v10, validation stricte
     pwa.ts                     état des mises à jour, vérification, application
     install.ts                 invite d'installation PWA
     hooks.ts                   useSettings, useStock, useCashBalance, useOnline…
@@ -163,11 +163,11 @@ Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossie
 
 ## 5. Données et sauvegarde
 
-- Base IndexedDB **`gazpro-db`**, schéma Dexie **v9**.
+- Base IndexedDB **`gazpro-db`**, schéma Dexie **v10** (annulations tracées, `auditLog`, `Sale.createdById`).
 - Les données sont **locales à l'appareil et au navigateur** : aucune synchronisation
   automatique entre téléphone et PC.
 - `navigator.storage.persist()` est demandé au démarrage pour limiter l'éviction.
-- **Sauvegarde JSON v9** : `Paramètres → Sauvegarde & données` (administrateur seulement).
+- **Sauvegarde JSON v10** : `Paramètres → Sauvegarde & données` (administrateur seulement).
   - `Exporter la sauvegarde` → `gazpro-sauvegarde-AAAA-MM-JJ.json`.
   - `Importer une sauvegarde` → validation stricte (application, version, sections)
     puis **remplacement** de toutes les données.
@@ -223,6 +223,16 @@ Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossie
 - Commission = CA × taux ; versement = store `commissionPayments` + mouvement `expense`
   (`ref: commission:<id>`) dans la même transaction, plafonné au reste dû, interdit si
   journée clôturée.
+
+### Annulations tracées (P3, conception : `DESIGN-INTEGRITE.md`)
+
+- **Aucune écriture financière n'est supprimée** : `src/db/voids.ts` (`voidSale`, `voidPurchase`, `voidExpense`, `voidCreditPayment`, `voidSupplierPayment`, `voidCommissionPayment`, `voidEmptyReturn`, `voidCashEntry`, `reopenDay`).
+- Une annulation = écritures inverses datées **du jour** (type `void`, journée d'origine intacte), document marqué `voidedAt/By/Reason`, entrée dans `auditLog` (ajout seul), le tout dans une transaction. Motif obligatoire (≥ 3 caractères).
+- Refus si le solde client/fournisseur ou un stock deviendrait négatif, ou si les bouteilles ont déjà été rendues.
+- Droits (`canVoidDocument`) : admin/propriétaire toujours, gérant le jour même, vendeur/livreur jamais. Contrôlé dans la couche données quand le rôle est transmis.
+- Les agrégats sur documents (`report.ts`, commissions, soldes fournisseur, détentions de consignes, exports) excluent les documents annulés ; caisse et crédit se compensent par leurs écritures inverses.
+- CA, marge et commissions = **gaz seul** (`gasTotal`). Frais de livraison : ligne `deliveryFees` du rapport, dans le résultat net, hors marge et hors commissions.
+- Règlements client/fournisseur plafonnés au solde dû ; reprise de vide remboursée au plus la consigne détenue.
 
 ### Stock, inventaire, dépôts
 

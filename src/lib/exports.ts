@@ -52,7 +52,7 @@ export async function exportSalesCsv(period: PeriodKey): Promise<void> {
   ]);
   const range = getPeriodRange(period);
   const rowsIn = sales
-    .filter((sale) => isInRange(sale.date, range))
+    .filter((sale) => !sale.voidedAt && isInRange(sale.date, range))
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
   const productNames = new Map(products.map((product) => [product.id!, product.name]));
   const customerPhones = new Map(customers.map((customer) => [customer.id!, customer.phone ?? '']));
@@ -146,7 +146,7 @@ export async function exportReceivablesCsv(): Promise<void> {
 
 export async function exportExpensesCsv(period: PeriodKey): Promise<void> {
   const expenses = (await db.expenses.toArray())
-    .filter((expense) => isInRange(expense.date, getPeriodRange(period)))
+    .filter((expense) => !expense.voidedAt && isInRange(expense.date, getPeriodRange(period)))
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
   const rows: (string | number)[][] = [['Date', 'Catégorie', 'Montant', 'Note', 'Enregistré par']];
   for (const expense of expenses) {

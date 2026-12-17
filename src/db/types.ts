@@ -65,7 +65,7 @@ export interface CustomerRow extends Customer {
   lastActivity?: string;
 }
 
-export type CreditMovementType = 'credit_sale' | 'payment' | 'consigne_refund';
+export type CreditMovementType = 'credit_sale' | 'payment' | 'consigne_refund' | 'void';
 
 export interface CreditMovement {
   id?: number;
@@ -80,6 +80,10 @@ export interface CreditMovement {
   saleId?: number;
   createdBy?: string;
   createdAt: string;
+  /** Annulation tracée : jamais de suppression d'une écriture financière */
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
 }
 
 export interface Supplier {
@@ -132,6 +136,10 @@ export interface Purchase {
   notes?: string;
   createdBy?: string;
   createdAt: string;
+  /** Annulation tracée : une écriture financière n'est jamais supprimée */
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
 }
 
 /** Règlement effectué à un fournisseur : réduit la dette et la caisse. */
@@ -143,6 +151,10 @@ export interface SupplierPayment {
   note?: string;
   createdBy?: string;
   createdAt: string;
+  /** Annulation tracée : une écriture financière n'est jamais supprimée */
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
 }
 
 /** Clôture de caisse d'une journée : verrouille les écritures du jour. */
@@ -202,6 +214,12 @@ export interface Sale {
   notes?: string;
   createdBy?: string;
   createdAt: string;
+  /** Annulation tracée : une écriture financière n'est jamais supprimée */
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
+  /** Auteur par identifiant : survit au renommage du compte */
+  createdById?: number;
 }
 
 export interface SaleItem {
@@ -224,6 +242,10 @@ export interface Expense {
   note?: string;
   createdBy?: string;
   createdAt: string;
+  /** Annulation tracée : une écriture financière n'est jamais supprimée */
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
 }
 
 /** Reprise d'une bouteille vide au client, avec remboursement de la consigne. */
@@ -237,6 +259,10 @@ export interface EmptyReturn {
   customerId?: number;
   createdBy?: string;
   createdAt: string;
+  /** Annulation tracée : une écriture financière n'est jamais supprimée */
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
 }
 
 export interface StockAdjustment {
@@ -455,7 +481,8 @@ export type CashMovementType =
   | 'expense'
   | 'empty_return'
   | 'cash_in'
-  | 'cash_out';
+  | 'cash_out'
+  | 'void';
 
 export interface CashMovement {
   id?: number;
@@ -467,6 +494,7 @@ export interface CashMovement {
   ref: string;
   createdBy?: string;
   createdAt: string;
+  voidedAt?: string;
 }
 
 export interface Setting {
@@ -657,6 +685,10 @@ export interface CommissionPayment {
   note?: string;
   createdBy?: string;
   createdAt: string;
+  /** Annulation tracée : une écriture financière n'est jamais supprimée */
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
 }
 
 /** Performance commerciale d'un utilisateur sur un mois. */
@@ -673,6 +705,8 @@ export interface SellerPerformance {
   commissionDue: number;
   paid: number;
   remaining: number;
+  /** Versé en trop après annulation d'une vente : à régulariser */
+  overpaid: number;
   /** Avancement vers l'objectif (0–100, plafonné pour l'affichage) */
   progress: number;
 }
@@ -686,4 +720,27 @@ export interface SupplierBalance {
   paid: number;
   /** Reste dû au fournisseur */
   balance: number;
+}
+
+/* ------------------------------ Journal d'audit ----------------------------- */
+
+export type AuditAction =
+  | 'void'
+  | 'reopen_day'
+  | 'import'
+  | 'reset';
+
+/** Journal en ajout seul : aucune fonction ne le modifie ni ne le supprime. */
+export interface AuditEntry {
+  id?: number;
+  at: string;
+  userId?: number;
+  userName?: string;
+  action: AuditAction;
+  /** Type de document : sale, purchase, expense… */
+  entity: string;
+  entityId?: number;
+  ref?: string;
+  reason?: string;
+  summary: string;
 }

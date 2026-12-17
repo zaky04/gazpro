@@ -31,6 +31,8 @@ export interface Report {
   end: Date;
   salesCount: number;
   revenue: number;
+  /** Frais de livraison facturés : produit annexe, hors marge sur le gaz */
+  deliveryFees: number;
   cost: number;
   margin: number;
   expenses: number;
@@ -66,7 +68,7 @@ export interface Report {
 }
 
 export async function computeReport(period: PeriodKey): Promise<Report> {
-  const [
+  let [
     sales,
     saleItems,
     expenses,
@@ -87,6 +89,12 @@ export async function computeReport(period: PeriodKey): Promise<Report> {
     db.cashMovements.toArray(),
     db.creditMovements.toArray(),
   ]);
+
+  // Les documents annulés sont exclus ; leurs écritures de caisse s'annulent avec leur contre-passation.
+  sales = sales.filter((s) => !s.voidedAt);
+  expenses = expenses.filter((e) => !e.voidedAt);
+  emptyReturns = emptyReturns.filter((e) => !e.voidedAt);
+  purchases = purchases.filter((p) => !p.voidedAt);
 
   const range = getPeriodRange(period);
   const salesIn = sales.filter((s) => isInRange(s.date, range));
@@ -143,19 +151,22 @@ export async function computeReport(period: PeriodKey): Promise<Report> {
     .filter((sale) => sale.paymentMode === 'credit')
     .reduce((sum, sale) => sum + sale.total, 0);
   const movementsIn = cashMovements.filter((movement) => isInRange(movement.date, range));
-  const cashSales = movementsIn
+  // Les mouvements annulés sont comptés hors catégories ; seule la contre-passation (type « void ») les compense dans le flux.
+  const live = movementsIn.filter((movement) => !movement.voidedAt);
+  const deliveryFees = salesIn.reduce((sum, s) => sum + (s.deliveryFee ?? 0), 0);
+  const cashSales = live
     .filter((movement) => movement.type === 'sale')
     .reduce((sum, movement) => sum + movement.amount, 0);
-  const creditPayments = movementsIn
+  const creditPayments = live
     .filter((movement) => movement.type === 'credit_payment')
     .reduce((sum, movement) => sum + movement.amount, 0);
   const purchasesCash = Math.abs(
-    movementsIn
+    live
       .filter((movement) => movement.type === 'purchase')
       .reduce((sum, movement) => sum + movement.amount, 0),
   );
   const supplierPayments = Math.abs(
-    movementsIn
+    live
       .filter((movement) => movement.type === 'supplier_payment')
       .reduce((sum, movement) => sum + movement.amount, 0),
   );
@@ -188,10 +199,11 @@ export async function computeReport(period: PeriodKey): Promise<Report> {
     end: range.end,
     salesCount: salesIn.length,
     revenue,
+    deliveryFees,
     cost,
     margin,
     expenses: expensesTotal,
-    net: margin - expensesTotal,
+    net: margin + deliveryFees - expensesTotal,
     purchasesTotal,
     purchasesCash,
     supplierPayments,

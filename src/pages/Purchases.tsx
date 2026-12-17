@@ -13,8 +13,6 @@ import {
 } from 'lucide-react';
 import {
   db,
-  deletePurchase,
-  deleteSupplierPayment,
   loadSupplierBalances,
   recordSupplierPayment,
   savePurchase,
@@ -39,6 +37,9 @@ import {
   textareaCls,
 } from '../components/ui';
 import { useToast } from '../components/Toast';
+import { useVoidDialog } from '../components/VoidModal';
+import { HistoryButton } from '../components/HistoryButton';
+import { voidPurchase, voidSupplierPayment } from '../db/voids';
 
 interface PurchaseLineState {
   key: number;
@@ -61,6 +62,7 @@ function SupplierAccountModal({
 }) {
   const { show } = useToast();
   const { user, can } = useAuth();
+  const { askVoid, canVoid, dialog } = useVoidDialog();
   const settings = useSettings();
   const [amount, setAmount] = useState(String(Math.max(0, balance.balance)));
   const [dateStr, setDateStr] = useState(dayKey(new Date()));
@@ -76,7 +78,7 @@ function SupplierAccountModal({
 
   const payments = useLiveQuery(
     async () =>
-      (await db.supplierPayments.where('supplierId').equals(balance.supplierId).toArray()).sort(
+      (await db.supplierPayments.where('supplierId').equals(balance.supplierId).toArray()).filter((p) => !p.voidedAt).sort(
         (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
       ),
     [balance.supplierId],
@@ -115,6 +117,8 @@ function SupplierAccountModal({
   }
 
   return (
+    <>
+    {dialog}
     <Modal
       open
       title={`Compte — ${live.supplierName}`}
@@ -209,21 +213,18 @@ function SupplierAccountModal({
                   <span className="shrink-0 text-[12.5px] font-semibold tabular-nums text-brand-700">
                     {formatMoney(payment.amount)}
                   </span>
-                  {can('records.delete') ? (
+                  <HistoryButton entity="supplierPayment" id={payment.id!} title="Règlement fournisseur" />
+                  {can('records.delete') && canVoid(payment.date) ? (
                     <button
                       type="button"
-                      onClick={async () => {
-                        if (!window.confirm(`Annuler ce règlement ${settings.labels.supplier.toLowerCase()} ?`)) return;
-                        try {
-                          await deleteSupplierPayment(payment.id!);
-                          show('Règlement annulé.');
-                        } catch (error) {
-                          show(
-                            error instanceof Error ? error.message : 'Annulation impossible.',
-                            'error',
-                          );
-                        }
-                      }}
+                      onClick={() =>
+                        askVoid({
+                          title: 'Annuler ce règlement',
+                          confirmLabel: 'Annuler l’opération',
+                          successMessage: 'Règlement annulé.',
+                          run: (o) => voidSupplierPayment(payment.id!, o),
+                        })
+                      }
                       className="grid size-7 shrink-0 place-items-center rounded-md text-slate-300 transition hover:bg-red-50 hover:text-red-600"
                       aria-label="Annuler le règlement"
                     >
@@ -242,12 +243,14 @@ function SupplierAccountModal({
         </p>
       </div>
     </Modal>
+    </>
   );
 }
 
 export function PurchasesPage() {
   const { show } = useToast();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  const { askVoid, canVoid, dialog } = useVoidDialog();
   const settings = useSettings();
   const stock = useStock();
   const suppliers = useLiveQuery(async () => db.suppliers.toArray(), [], []);
@@ -296,7 +299,7 @@ export function PurchasesPage() {
   }, [suppliers, products, searchParams]);
 
   const purchases = useLiveQuery(
-    async () => db.purchases.orderBy('date').reverse().toArray(),
+    async () => (await db.purchases.orderBy('date').reverse().toArray()).filter((p) => !p.voidedAt),
     [],
     [],
   );
@@ -432,24 +435,19 @@ export function PurchasesPage() {
     }
   }
 
-  async function removePurchase(id: number) {
-    if (
-      !window.confirm(
-        `Supprimer : ${settings.labels.purchase} ? Le stock de ${settings.labels.bottles.toLowerCase()} sera recalculé et la ${settings.labels.expense.toLowerCase()} retirée de la caisse.`,
-      )
-    ) {
-      return;
-    }
-    try {
-      await deletePurchase(id, user?.name, settings.labels);
-      show(`Supprimé : ${settings.labels.purchase}.`);
-    } catch (error) {
-      show(error instanceof Error ? error.message : 'Suppression impossible.', 'error');
-    }
+  function removePurchase(id: number) {
+    askVoid({
+      title: `Annuler : ${settings.labels.purchase}`,
+      description: `Le stock de ${settings.labels.bottles.toLowerCase()} est corrigé et la sortie de caisse contre-passée. Rien n’est effacé : l’annulation est journalisée.`,
+      confirmLabel: 'Annuler l’opération',
+      successMessage: `${settings.labels.purchase} annulé.`,
+      run: (o) => voidPurchase(id, { ...o, labels: settings.labels }),
+    });
   }
 
   return (
     <div>
+      {dialog}
       <PageHeader
         title={settings.labels.purchase}
         subtitle={`Enregistrez les entrées de gaz et reprenez les ${settings.labels.emptyBottles.toLowerCase()}.`}
@@ -777,14 +775,22 @@ export function PurchasesPage() {
                           )}
                         />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => removePurchase(purchase.id!)}
-                        className="grid size-8 shrink-0 place-items-center rounded-md text-slate-300 transition hover:bg-red-50 hover:text-red-600"
-                        aria-label={`Supprimer : ${settings.labels.purchase}`}
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
+                      <HistoryButton
+                        entity="purchase"
+                        id={purchase.id!}
+                        title={purchase.number ?? `#${purchase.id}`}
+                        size="md"
+                      />
+                      {can('records.delete') && canVoid(purchase.date) ? (
+                        <button
+                          type="button"
+                          onClick={() => removePurchase(purchase.id!)}
+                          className="grid size-8 shrink-0 place-items-center rounded-md text-slate-300 transition hover:bg-red-50 hover:text-red-600"
+                          aria-label={`Annuler : ${settings.labels.purchase}`}
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
+                      ) : null}
                     </div>
                     {expanded ? (
                       <div className="ml-12 mt-2 space-y-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5">

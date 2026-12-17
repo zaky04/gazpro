@@ -52,6 +52,7 @@ import type {
   User,
   UserRole,
   Warehouse,
+  AuditEntry,
 } from './types';
 import { dayKey } from '../lib/dates';
 import {
@@ -84,6 +85,7 @@ export const db = new Dexie('gazpro-db') as Dexie & {
   dayClosures: EntityTable<DayClosure, 'id'>;
   deliveries: EntityTable<Delivery, 'id'>;
   deliverySettlements: EntityTable<DeliverySettlement, 'id'>;
+  auditLog: EntityTable<AuditEntry, 'id'>;
   users: EntityTable<User, 'id'>;
   settings: EntityTable<Setting, 'key'>;
 };
@@ -345,6 +347,55 @@ db.version(9)
     }
   });
 
+// v10 : annulations tracées (champs voided* optionnels), journal d'audit en ajout seul,
+// auteur des ventes par identifiant. Aucune donnée n'est réécrite hormis createdById.
+db.version(10)
+  .stores({
+    suppliers: '++id, name',
+    products: '++id, supplierId, name, active',
+    purchases: '++id, date, supplierId, paymentMode',
+    purchaseItems: '++id, purchaseId, productId',
+    sales: '++id, date, mode, paymentMode, customerId, number, deliveryId',
+    saleItems: '++id, saleId, productId',
+    expenses: '++id, date, category',
+    emptyReturns: '++id, date, productId, customerId',
+    adjustments: '++id, date, productId',
+    inventories: '++id, date, status, number',
+    warehouses: '++id, name, active',
+    transfers: '++id, date, fromWarehouseId, toWarehouseId, number',
+    stockMovements: '++id, date, productId, type, ref, warehouseId',
+    cashMovements: '++id, date, type, ref',
+    customers: '++id, name, active',
+    customerPrices: '++id, customerId, productId, &[customerId+productId]',
+    creditMovements: '++id, date, customerId, type, saleId, ref',
+    creditReminders: '++id, date, customerId, channel',
+    commissionPayments: '++id, date, userId, period',
+    supplierPayments: '++id, date, supplierId',
+    dayClosures: '++id, &day',
+    deliveries: '++id, date, status, customerId, driverId, number, saleId',
+    deliverySettlements: '++id, date, driverId',
+    auditLog: '++id, at, action, entity',
+    users: '++id, name, role, active',
+    settings: 'key',
+  })
+  .upgrade(async (tx) => {
+    // Rattache les ventes existantes à leur auteur par identifiant, quand le nom est sans ambiguïté.
+    const users = (await tx.table('users').toArray()) as User[];
+    const byName = new Map<string, number[]>();
+    for (const user of users) {
+      const key = (user.name ?? '').trim().toLowerCase();
+      byName.set(key, [...(byName.get(key) ?? []), user.id!]);
+    }
+    await tx
+      .table('sales')
+      .toCollection()
+      .modify((sale: Sale) => {
+        if (sale.createdById != null) return;
+        const ids = byName.get((sale.createdBy ?? '').trim().toLowerCase());
+        if (ids && ids.length === 1) sale.createdById = ids[0];
+      });
+  });
+
 /* -------------------------------------------------------------------------- */
 /*                               Paramètres                                   */
 /* -------------------------------------------------------------------------- */
@@ -494,7 +545,7 @@ export async function isDayClosed(date: string | Date): Promise<boolean> {
 }
 
 /** Refuse toute écriture sur une journée déjà clôturée. */
-async function assertDayOpen(date: string | Date): Promise<void> {
+export async function assertDayOpen(date: string | Date): Promise<void> {
   const day = dayKey(date);
   const closure = await db.dayClosures.where('day').equals(day).first();
   if (closure) {
@@ -534,7 +585,12 @@ export async function closeDay(input: {
   const movements = await db.cashMovements.toArray();
   const bank = movements.filter((movement) => dayKey(movement.date) <= input.day);
   const expectedCash = bank.reduce((sum, movement) => sum + movement.amount, 0);
-  const today = movements.filter((movement) => dayKey(movement.date) === input.day);
+  // Les écritures annulées et leurs contre-passations (type « void ») se compensent dans la caisse
+  // attendue, mais ne doivent pas gonfler les totaux par catégorie de la journée.
+  const today = movements.filter(
+    (movement) =>
+      dayKey(movement.date) === input.day && !movement.voidedAt && movement.type !== 'void',
+  );
   const sumType = (type: CashMovementType) =>
     today.filter((movement) => movement.type === type).reduce((sum, m) => sum + Math.abs(m.amount), 0);
 
@@ -560,10 +616,6 @@ export async function closeDay(input: {
   return id;
 }
 
-export async function deleteDayClosure(id: number): Promise<void> {
-  await db.dayClosures.delete(id);
-}
-
 /* -------------------------------------------------------------------------- */
 /*                             Comptes fournisseurs                           */
 /* -------------------------------------------------------------------------- */
@@ -577,10 +629,11 @@ export async function loadSupplierBalances(): Promise<SupplierBalance[]> {
   const credit = new Map<number, number>();
   const paid = new Map<number, number>();
   for (const purchase of purchases) {
-    if (purchase.paymentMode !== 'credit') continue;
+    if (purchase.voidedAt || purchase.paymentMode !== 'credit') continue;
     credit.set(purchase.supplierId, (credit.get(purchase.supplierId) ?? 0) + purchase.total);
   }
   for (const payment of payments) {
+    if (payment.voidedAt) continue;
     paid.set(payment.supplierId, (paid.get(payment.supplierId) ?? 0) + payment.amount);
   }
   return suppliers
@@ -612,12 +665,17 @@ export async function recordSupplierPayment(input: {
   await assertDayOpen(date);
   const createdAt = new Date().toISOString();
   const amount = Math.round(input.amount);
+  if (amount <= 0) throw new Error('Indiquez un montant supérieur à zéro.');
   return db.transaction(
     'rw',
-    db.supplierPayments,
-    db.cashMovements,
-    db.products,
+    [db.supplierPayments, db.cashMovements, db.products, db.purchases, db.suppliers],
     async () => {
+      const due = (await loadSupplierBalances()).find((row) => row.supplierId === input.supplierId);
+      if (amount > (due?.balance ?? 0) + 0.5) {
+        throw new Error(
+          `Ce règlement dépasse ce que vous devez à ${supplier.name} (${Math.max(0, Math.round(due?.balance ?? 0)).toLocaleString('fr-FR')} FCFA).`,
+        );
+      }
       const id = (await db.supplierPayments.add({
         date,
         supplierId: input.supplierId,
@@ -638,16 +696,6 @@ export async function recordSupplierPayment(input: {
       return id;
     },
   );
-}
-
-export async function deleteSupplierPayment(id: number): Promise<void> {
-  const payment = await db.supplierPayments.get(id);
-  if (!payment) return;
-  await assertDayOpen(payment.date);
-  await db.transaction('rw', db.supplierPayments, db.cashMovements, async () => {
-    await db.cashMovements.where('ref').equals(`supplierpay:${id}`).delete();
-    await db.supplierPayments.delete(id);
-  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -955,7 +1003,9 @@ export async function loadCustomerCreditMovements(customerId: number): Promise<C
  * Répartit la dette d'un client par ancienneté.
  * Les règlements sont imputés d'abord sur les dettes les plus anciennes (FIFO).
  */
-export function computeAging(movements: CreditMovement[], now = new Date()): CustomerAging {
+export function computeAging(all: CreditMovement[], now = new Date()): CustomerAging {
+  // Une écriture annulée et son écriture inverse s'annulent : elles ne comptent pas dans l'ancienneté.
+  const movements = all.filter((m) => !m.voidedAt && m.type !== 'void');
   const debts: { time: number; remaining: number }[] = [];
   const sorted = [...movements].sort(
     (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
@@ -1030,7 +1080,7 @@ interface HoldingAmount {
   depositValue: number;
 }
 
-function buildHoldingsMap(
+export function buildHoldingsMap(
   sales: Sale[],
   saleItems: SaleItem[],
   emptyReturns: EmptyReturn[],
@@ -1154,7 +1204,14 @@ export async function loadHoldingsMap(now = new Date()): Promise<Map<number, Cus
     db.products.toArray(),
     db.customers.toArray(),
   ]);
-  return buildHoldingsMap(sales, saleItems, emptyReturns, products, customers, now);
+  return buildHoldingsMap(
+    sales.filter((sale) => !sale.voidedAt),
+    saleItems,
+    emptyReturns.filter((row) => !row.voidedAt),
+    products,
+    customers,
+    now,
+  );
 }
 
 export async function loadCustomerHoldings(customerId: number): Promise<CustomerHoldings> {
@@ -1232,9 +1289,10 @@ export async function deleteCreditReminder(id: number): Promise<void> {
 }
 
 /** Plus ancienne dette encore impayée (imputation FIFO des règlements). */
-function oldestRemainingDebtTime(movements: CreditMovement[]): number | undefined {
+function oldestRemainingDebtTime(all: CreditMovement[]): number | undefined {
   const debts: { time: number; remaining: number }[] = [];
-  const sorted = [...movements].sort(
+  const sorted = all
+    .filter((m) => !m.voidedAt && m.type !== 'void').sort(
     (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
   );
   for (const movement of sorted) {
@@ -1346,22 +1404,30 @@ function usernameKey(name: string | undefined): string {
   return (name ?? '').trim().toLowerCase();
 }
 
-/** Chiffre d'affaires et marge réalisés par un vendeur sur un mois. */
+/**
+ * Chiffre d'affaires et marge réalisés par un vendeur sur un mois.
+ * Base : le gaz seul (la consigne est une dette envers le client, les frais de livraison
+ * ne sont pas commissionnés). Les ventes annulées sont exclues. Attribution par identifiant,
+ * avec repli sur le nom pour les anciennes ventes.
+ */
 function salesStatsFor(
   sales: Sale[],
-  name: string,
+  user: Pick<User, 'id' | 'name'>,
   period: string,
 ): { count: number; revenue: number; margin: number } {
-  const key = usernameKey(name);
+  const key = usernameKey(user.name);
   let count = 0;
   let revenue = 0;
   let margin = 0;
   for (const sale of sales) {
+    if (sale.voidedAt) continue;
     if (dayKey(sale.date).slice(0, 7) !== period) continue;
-    if (usernameKey(sale.createdBy) !== key) continue;
+    const mine =
+      sale.createdById != null ? sale.createdById === user.id : usernameKey(sale.createdBy) === key;
+    if (!mine) continue;
     count += 1;
-    revenue += sale.total;
-    margin += sale.total - sale.costTotal;
+    revenue += sale.gasTotal;
+    margin += sale.gasTotal - sale.costTotal;
   }
   return { count, revenue, margin };
 }
@@ -1370,7 +1436,7 @@ async function commissionDueFor(user: User, period: string): Promise<number> {
   const rate = user.commissionRate ?? 0;
   if (rate <= 0) return 0;
   const sales = await db.sales.toArray();
-  const { revenue } = salesStatsFor(sales, user.name, period);
+  const { revenue } = salesStatsFor(sales, user, period);
   return Math.round((revenue * rate) / 100);
 }
 
@@ -1388,13 +1454,13 @@ export async function loadSellerPerformance(
   ]);
   const paidByUser = new Map<number, number>();
   for (const payment of payments) {
-    if (payment.period !== period) continue;
+    if (payment.voidedAt || payment.period !== period) continue;
     paidByUser.set(payment.userId, (paidByUser.get(payment.userId) ?? 0) + payment.amount);
   }
 
   const rows: SellerPerformance[] = [];
   for (const user of users) {
-    const stat = salesStatsFor(sales, user.name, period);
+    const stat = salesStatsFor(sales, user, period);
     const rate = user.commissionRate ?? 0;
     const target = user.salesTarget ?? 0;
     const commissionDue = rate > 0 ? Math.round((stat.revenue * rate) / 100) : 0;
@@ -1419,6 +1485,7 @@ export async function loadSellerPerformance(
       commissionDue,
       paid,
       remaining: Math.max(0, commissionDue - paid),
+      overpaid: Math.max(0, paid - commissionDue),
       progress: target > 0 ? Math.min(100, (stat.revenue / target) * 100) : 0,
     });
   }
@@ -1449,7 +1516,7 @@ export async function saveCommissionPayment(input: {
   }
   const due = await commissionDueFor(user, input.period);
   const alreadyPaid = (await db.commissionPayments.where('userId').equals(user.id!).toArray())
-    .filter((payment) => payment.period === input.period)
+    .filter((payment) => !payment.voidedAt && payment.period === input.period)
     .reduce((sum, payment) => sum + payment.amount, 0);
   const remaining = Math.max(0, due - alreadyPaid);
   if (amount > remaining + 0.5) {
@@ -1489,16 +1556,9 @@ export async function loadCommissionPayments(period?: string): Promise<Commissio
   const rows = period
     ? await db.commissionPayments.where('period').equals(period).toArray()
     : await db.commissionPayments.toArray();
-  return rows.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-}
-
-export async function deleteCommissionPayment(id: number): Promise<void> {
-  const payment = await db.commissionPayments.get(id);
-  if (payment) await assertDayOpen(payment.date);
-  await db.transaction('rw', [db.commissionPayments, db.cashMovements], async () => {
-    await db.cashMovements.where('ref').equals(`commission:${id}`).delete();
-    await db.commissionPayments.delete(id);
-  });
+  return rows
+    .filter((row) => !row.voidedAt)
+    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 }
 
 export async function saveCustomer(input: {
@@ -1681,13 +1741,24 @@ export async function recordCreditPayment(input: RecordCreditPaymentInput): Prom
   const createdAt = new Date().toISOString();
   const label = input.label ?? DEFAULT_LABELS.creditPayment;
   await assertDayOpen(date);
+  const amount = Math.round(input.amount);
+  if (amount <= 0) throw new Error('Inscrivez un montant supérieur à zéro.');
 
   return db.transaction('rw', db.creditMovements, db.cashMovements, async () => {
+    const owed = (await db.creditMovements.where('customerId').equals(input.customerId).toArray()).reduce(
+      (sum, movement) => sum + movement.amount,
+      0,
+    );
+    if (amount > owed + 0.5) {
+      throw new Error(
+        `Ce règlement dépasse ce que le client doit (${Math.max(0, Math.round(owed)).toLocaleString('fr-FR')} FCFA).`,
+      );
+    }
     const id = (await db.creditMovements.add({
       date,
       customerId: input.customerId,
       type: 'payment',
-      amount: -input.amount,
+      amount: -amount,
       label: input.note?.trim() || label,
       ref: '',
       createdBy: input.createdBy,
@@ -1698,23 +1769,13 @@ export async function recordCreditPayment(input: RecordCreditPaymentInput): Prom
     await db.cashMovements.add({
       date,
       type: 'credit_payment',
-      amount: input.amount,
+      amount,
       label: `${label} — ${customer.name}`,
       ref,
       createdBy: input.createdBy,
       createdAt,
     });
     return id;
-  });
-}
-
-export async function deleteCreditPayment(id: number): Promise<void> {
-  const movement = await db.creditMovements.get(id);
-  if (!movement || movement.type !== 'payment') return;
-  await assertDayOpen(movement.date);
-  await db.transaction('rw', db.creditMovements, db.cashMovements, async () => {
-    await db.cashMovements.where('ref').equals(movement.ref).delete();
-    await db.creditMovements.delete(id);
   });
 }
 
@@ -1768,6 +1829,14 @@ export async function createUser(input: {
 /* -------------------------------------------------------------------------- */
 /*                                  Ventes                                    */
 /* -------------------------------------------------------------------------- */
+
+/** Identifiant du compte portant ce nom, si un seul le porte (sinon rattachement par nom). */
+async function resolveAuthorId(name: string | undefined): Promise<number | undefined> {
+  const key = usernameKey(name);
+  if (!key) return undefined;
+  const matches = (await db.users.toArray()).filter((user) => usernameKey(user.name) === key);
+  return matches.length === 1 ? matches[0].id : undefined;
+}
 
 export interface SaveSaleInput {
   mode: SaleMode;
@@ -1846,6 +1915,7 @@ export async function saveSale(input: SaveSaleInput): Promise<number> {
       db.customers,
       db.creditMovements,
       db.settings,
+      db.users,
     ],
     async () => {
       let gasTotal = 0;
@@ -1941,6 +2011,7 @@ export async function saveSale(input: SaveSaleInput): Promise<number> {
         costTotal,
         notes: input.notes?.trim() || undefined,
         createdBy: input.createdBy,
+        createdById: await resolveAuthorId(input.createdBy),
         createdAt,
       }))!;
 
@@ -1997,56 +2068,6 @@ export async function saveSale(input: SaveSaleInput): Promise<number> {
       }
 
       return saleId;
-    },
-  );
-}
-
-export async function deleteSale(
-  saleId: number,
-  createdBy?: string,
-  labels: StoreLabels = DEFAULT_LABELS,
-): Promise<void> {
-  const sale = await db.sales.get(saleId);
-  if (!sale) return;
-  if (sale.deliveryId) {
-    throw new Error(
-      'Cette vente provient d’une livraison : elle se gère depuis la tournée, pas depuis le journal.',
-    );
-  }
-  await assertDayOpen(sale.date);
-  const fallbackWarehouseId = await resolveActiveWarehouseId();
-  await db.transaction(
-    'rw',
-    db.sales,
-    db.saleItems,
-    db.stockMovements,
-    db.cashMovements,
-    db.creditMovements,
-    async () => {
-      const items = await db.saleItems.where('saleId').equals(saleId).toArray();
-      const originals = await db.stockMovements.where('ref').equals(`sale:${saleId}`).toArray();
-      const warehouseByProduct = new Map(
-        originals.filter((m) => m.type === 'sale').map((m) => [m.productId, m.warehouseId]),
-      );
-      const date = new Date().toISOString();
-      for (const item of items) {
-        await db.stockMovements.add({
-          date,
-          productId: item.productId,
-          fullDelta: item.qty,
-          emptyDelta: sale.mode === 'exchange' ? -item.qty : 0,
-          type: 'delete_sale',
-          ref: `sale:${saleId}`,
-          note: `${labels.sale} · annulation`,
-          warehouseId: warehouseByProduct.get(item.productId) ?? fallbackWarehouseId,
-          createdBy,
-          createdAt: date,
-        });
-      }
-      await db.cashMovements.where('ref').equals(`sale:${saleId}`).delete();
-      await db.creditMovements.where('saleId').equals(saleId).delete();
-      await db.saleItems.where('saleId').equals(saleId).delete();
-      await db.sales.delete(saleId);
     },
   );
 }
@@ -2603,49 +2624,6 @@ export async function savePurchase(input: SavePurchaseInput): Promise<number> {
   );
 }
 
-export async function deletePurchase(
-  purchaseId: number,
-  createdBy?: string,
-  labels: StoreLabels = DEFAULT_LABELS,
-): Promise<void> {
-  const purchase = await db.purchases.get(purchaseId);
-  if (!purchase) return;
-  await assertDayOpen(purchase.date);
-  const fallbackWarehouseId = await resolveActiveWarehouseId();
-  await db.transaction(
-    'rw',
-    db.purchases,
-    db.purchaseItems,
-    db.stockMovements,
-    db.cashMovements,
-    async () => {
-      const items = await db.purchaseItems.where('purchaseId').equals(purchaseId).toArray();
-      const originals = await db.stockMovements.where('ref').equals(`purchase:${purchaseId}`).toArray();
-      const warehouseByProduct = new Map(
-        originals.filter((m) => m.type === 'purchase').map((m) => [m.productId, m.warehouseId]),
-      );
-      const date = new Date().toISOString();
-      for (const item of items) {
-        await db.stockMovements.add({
-          date,
-          productId: item.productId,
-          fullDelta: -item.qty,
-          emptyDelta: item.emptiesReturned,
-          type: 'delete_purchase',
-          ref: `purchase:${purchaseId}`,
-          note: `${labels.purchase} · annulation`,
-          warehouseId: warehouseByProduct.get(item.productId) ?? fallbackWarehouseId,
-          createdBy,
-          createdAt: date,
-        });
-      }
-      await db.cashMovements.where('ref').equals(`purchase:${purchaseId}`).delete();
-      await db.purchaseItems.where('purchaseId').equals(purchaseId).delete();
-      await db.purchases.delete(purchaseId);
-    },
-  );
-}
-
 /* -------------------------------------------------------------------------- */
 /*                        Reprises de vides & opérations                      */
 /* -------------------------------------------------------------------------- */
@@ -2674,6 +2652,34 @@ export async function saveEmptyReturn(input: SaveEmptyReturnInput): Promise<numb
   const createdAt = new Date().toISOString();
   await assertDayOpen(date);
   const warehouseId = await resolveActiveWarehouseId();
+
+  // Remboursement de consigne : jamais plus que ce que le client détient réellement (S9, B13).
+  if (depositRefund > 0) {
+    if (input.customerId) {
+      const holdings = await loadCustomerHoldings(input.customerId);
+      const held = holdings.rows.find((row) => row.productId === input.productId);
+      if (!held || held.qty < qty) {
+        throw new Error(
+          `Ce client ne détient que ${Math.max(0, held?.qty ?? 0)} ${labels.bottle.toLowerCase()}(s) de ce produit : ` +
+            `impossible de rembourser ${qty}. Enregistrez la reprise sans remboursement ou sans client.`,
+        );
+      }
+      // Au prorata : la consigne détenue par bouteille, pas le total de toutes les bouteilles.
+      const ceiling = Math.round((held.depositValue / held.qty) * qty);
+      if (depositRefund > ceiling + 0.5) {
+        throw new Error(
+          `Le remboursement dépasse la ${labels.deposit.toLowerCase()} détenue par ce client pour ${qty} ` +
+            `${labels.bottle.toLowerCase()}(s) (${ceiling.toLocaleString('fr-FR')} FCFA).`,
+        );
+      }
+    } else if (depositRefund > qty * product.depositPrice + 0.5) {
+      throw new Error(
+        `Le remboursement dépasse la ${labels.deposit.toLowerCase()} de ${qty} ${labels.bottle.toLowerCase()}(s) ` +
+          `(${(qty * product.depositPrice).toLocaleString('fr-FR')} FCFA).`,
+      );
+    }
+  }
+
   return db.transaction(
     'rw',
     db.emptyReturns,
@@ -2743,43 +2749,6 @@ export async function saveEmptyReturn(input: SaveEmptyReturnInput): Promise<numb
         });
       }
       return id;
-    },
-  );
-}
-
-export async function deleteEmptyReturn(
-  id: number,
-  createdBy?: string,
-  labels: StoreLabels = DEFAULT_LABELS,
-): Promise<void> {
-  const row = await db.emptyReturns.get(id);
-  if (!row) return;
-  await assertDayOpen(row.date);
-  const fallbackWarehouseId = await resolveActiveWarehouseId();
-  await db.transaction(
-    'rw',
-    db.emptyReturns,
-    db.stockMovements,
-    db.cashMovements,
-    db.creditMovements,
-    async () => {
-      const date = new Date().toISOString();
-      const original = await db.stockMovements.where('ref').equals(`empty:${id}`).first();
-      await db.stockMovements.add({
-        date,
-        productId: row.productId,
-        fullDelta: 0,
-        emptyDelta: -row.qty,
-        type: 'delete_empty_return',
-        ref: `empty:${id}`,
-        note: `${labels.emptyReturn} · annulation`,
-        warehouseId: original?.warehouseId ?? fallbackWarehouseId,
-        createdBy,
-        createdAt: date,
-      });
-      await db.cashMovements.where('ref').equals(`empty:${id}`).delete();
-      await db.creditMovements.where('ref').equals(`empty:${id}`).delete();
-      await db.emptyReturns.delete(id);
     },
   );
 }
@@ -3191,11 +3160,13 @@ export async function saveExpense(input: SaveExpenseInput): Promise<number> {
   const date = input.date ?? new Date().toISOString();
   const createdAt = new Date().toISOString();
   await assertDayOpen(date);
+  const amount = Math.round(input.amount);
+  if (amount <= 0) throw new Error('Le montant doit être supérieur à zéro.');
   return db.transaction('rw', db.expenses, db.cashMovements, async () => {
     const id = (await db.expenses.add({
       date,
       category: input.category,
-      amount: input.amount,
+      amount,
       note: input.note?.trim() || undefined,
       createdBy: input.createdBy,
       createdAt,
@@ -3203,22 +3174,13 @@ export async function saveExpense(input: SaveExpenseInput): Promise<number> {
     await db.cashMovements.add({
       date,
       type: 'expense',
-      amount: -input.amount,
+      amount: -amount,
       label: `${labels.expense} · ${input.category}`,
       ref: `expense:${id}`,
       createdBy: input.createdBy,
       createdAt,
     });
     return id;
-  });
-}
-
-export async function deleteExpense(id: number): Promise<void> {
-  const expense = await db.expenses.get(id);
-  if (expense) await assertDayOpen(expense.date);
-  await db.transaction('rw', db.expenses, db.cashMovements, async () => {
-    await db.cashMovements.where('ref').equals(`expense:${id}`).delete();
-    await db.expenses.delete(id);
   });
 }
 
@@ -3238,10 +3200,12 @@ export async function saveCashEntry(input: {
   const createdAt = new Date().toISOString();
   await assertDayOpen(date);
   const type: CashMovementType = input.direction === 'in' ? 'cash_in' : 'cash_out';
+  const cashAmount = Math.round(input.amount);
+  if (cashAmount <= 0) throw new Error('Le montant doit être supérieur à zéro.');
   const id = (await db.cashMovements.add({
     date,
     type,
-    amount: input.direction === 'in' ? input.amount : -input.amount,
+    amount: input.direction === 'in' ? cashAmount : -cashAmount,
     label:
       input.label.trim() ||
       (input.direction === 'in' ? labels.cashIn : labels.cashOut),
@@ -3251,14 +3215,6 @@ export async function saveCashEntry(input: {
   }))!;
   await db.cashMovements.update(id, { ref: `cash:${id}` });
   return id;
-}
-
-export async function deleteCashEntry(id: number): Promise<void> {
-  const movement = await db.cashMovements.get(id);
-  if (movement && (movement.type === 'cash_in' || movement.type === 'cash_out')) {
-    await assertDayOpen(movement.date);
-    await db.cashMovements.delete(id);
-  }
 }
 
 export function stockTypeLabel(

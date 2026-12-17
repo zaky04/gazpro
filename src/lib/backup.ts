@@ -1,7 +1,7 @@
 import { db } from '../db/db';
 
 const APP_ID = 'gazpro-backup';
-const BACKUP_VERSION = 9;
+const BACKUP_VERSION = 10;
 
 export interface BackupFile {
   app: string;
@@ -30,6 +30,7 @@ export interface BackupFile {
   dayClosures?: unknown[];
   deliveries?: unknown[];
   deliverySettlements?: unknown[];
+  auditLog?: unknown[];
   users: unknown[];
   settings: unknown[];
 }
@@ -59,6 +60,7 @@ export async function buildBackup(): Promise<BackupFile> {
     dayClosures,
     deliveries,
     deliverySettlements,
+    auditLog,
     users,
     settings,
   ] = await Promise.all([
@@ -85,6 +87,7 @@ export async function buildBackup(): Promise<BackupFile> {
     db.dayClosures.toArray(),
     db.deliveries.toArray(),
     db.deliverySettlements.toArray(),
+    db.auditLog.toArray(),
     db.users.toArray(),
     db.settings.toArray(),
   ]);
@@ -116,6 +119,7 @@ export async function buildBackup(): Promise<BackupFile> {
     dayClosures,
     deliveries,
     deliverySettlements,
+    auditLog,
     users,
     settings,
   };
@@ -192,6 +196,7 @@ export async function importBackup(json: string): Promise<void> {
     'dayClosures',
     'deliveries',
     'deliverySettlements',
+    'auditLog',
     'users',
   ] as const;
   for (const key of [...requiredArrays, ...optionalArrays]) {
@@ -256,6 +261,7 @@ export async function importBackup(json: string): Promise<void> {
       db.dayClosures,
       db.deliveries,
       db.deliverySettlements,
+      db.auditLog,
       db.users,
       db.settings,
     ],
@@ -282,6 +288,7 @@ export async function importBackup(json: string): Promise<void> {
         db.dayClosures.clear(),
         db.deliveries.clear(),
         db.deliverySettlements.clear(),
+        db.auditLog.clear(),
         db.settings.clear(),
       ]);
       if (hasCustomers) await db.customers.clear();
@@ -331,6 +338,13 @@ export async function importBackup(json: string): Promise<void> {
       if (Array.isArray(data.deliverySettlements)) {
         await db.deliverySettlements.bulkPut(data.deliverySettlements as never[]);
       }
+      if (Array.isArray(data.auditLog)) await db.auditLog.bulkPut(data.auditLog as never[]);
+      await db.auditLog.add({
+        at: new Date().toISOString(),
+        action: 'import',
+        entity: 'backup',
+        summary: `Sauvegarde du ${String(data.exportedAt ?? '').slice(0, 10) || 'date inconnue'} importée`,
+      });
       if (hasUsers) await db.users.bulkPut((data.users ?? []) as never[]);
       await db.settings.bulkPut(settingsRows as never[]);
       if (!settingsRows.some((s) => s.key === 'seeded')) {
@@ -407,6 +421,7 @@ export async function clearHistory(): Promise<void> {
       db.dayClosures,
       db.deliveries,
       db.deliverySettlements,
+      db.auditLog,
       db.settings,
     ],
     async () => {
@@ -430,6 +445,7 @@ export async function clearHistory(): Promise<void> {
         db.dayClosures.clear(),
         db.deliveries.clear(),
         db.deliverySettlements.clear(),
+        db.auditLog.clear(),
       ]);
       const labelsRow = await db.settings.get('labels');
       let principalName = 'Dépôt principal';
@@ -448,6 +464,12 @@ export async function clearHistory(): Promise<void> {
         createdAt: new Date().toISOString(),
       }))!;
       await db.settings.put({ key: 'activeWarehouseId', value: String(id) });
+      await db.auditLog.add({
+        at: new Date().toISOString(),
+        action: 'reset',
+        entity: 'history',
+        summary: 'Historique effacé (remise à zéro)',
+      });
     },
   );
 }

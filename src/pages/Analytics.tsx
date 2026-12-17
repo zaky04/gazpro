@@ -65,7 +65,11 @@ export function AnalyticsPage() {
     const ids = new Set<number>();
     for (const s of yearSales) if (s.id !== undefined) ids.add(s.id);
     const items = (await db.saleItems.toArray()).filter((i) => ids.has(i.saleId));
-    return { sales, yearSales, items };
+    return {
+      sales: sales.filter((s) => !s.voidedAt),
+      yearSales: yearSales.filter((s) => !s.voidedAt),
+      items,
+    };
   }, [days]);
 
   if (!data) return null;
