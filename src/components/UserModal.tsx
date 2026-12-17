@@ -81,10 +81,10 @@ export function UserModal({
           pin: pin || undefined,
           salesTarget,
           commissionRate,
-        });
+        }, currentUser?.role);
         show('Utilisateur modifié.');
       } else {
-        await addUser({ name, role, pin, active, salesTarget, commissionRate });
+        await addUser({ name, role, pin, active, salesTarget, commissionRate }, currentUser?.role);
         show('Utilisateur créé.');
       }
       onClose();

@@ -255,6 +255,7 @@ function AdjustModal({
         emptyDelta,
         reason,
         createdBy: user?.name,
+        actorRole: user?.role,
       });
       show(`Enregistré : ${settings.labels.adjustment}.`);
       onClose();

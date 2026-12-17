@@ -652,7 +652,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
   async function removeAccount(account: User) {
     if (!window.confirm(`Supprimer le compte de « ${account.name} » ?`)) return;
     try {
-      await removeUser(account.id!, currentUser?.id);
+      await removeUser(account.id!, currentUser?.id, currentUser?.role);
       show('Compte supprimé.');
     } catch (error) {
       show(error instanceof Error ? error.message : 'Suppression impossible.', 'error');
@@ -860,6 +860,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                 ['salesTarget', 'Objectif de ventes'],
                 ['cashIn', 'Entrée de caisse'],
                 ['cashOut', 'Sortie de caisse'],
+                ['driverShortfall', 'Manquant de caisse livreur'],
                 ['adjustment', 'Ajustement de stock'],
                 ['exchange', 'Mode « échange »'],
                 ['withBottle', 'Mode « avec consigne »'],

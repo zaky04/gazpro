@@ -249,6 +249,7 @@ function TransferModal({
         note,
         createdBy: user?.name,
         labels: settings.labels,
+        actorRole: user?.role,
       });
       show(`${settings.labels.transfer} enregistré : les deux ${settings.labels.warehouses.toLowerCase()} sont à jour.`);
       onClose();
@@ -396,7 +397,7 @@ function TransferModal({
 
 export function WarehousesPage() {
   const { show } = useToast();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const settings = useSettings();
   const activeId = useActiveWarehouseId();
   const [editOpen, setEditOpen] = useState(false);
@@ -428,6 +429,7 @@ export function WarehousesPage() {
   const totalFull = data.summaries.reduce((sum, summary) => sum + summary.full, 0);
   const totalEmpty = data.summaries.reduce((sum, summary) => sum + summary.empty, 0);
   const canManage = can('stock.adjust');
+  const canTransfer = can('stock.transfer');
 
   async function activate(warehouse: Warehouse) {
     try {
@@ -473,7 +475,7 @@ export function WarehousesPage() {
       return;
     }
     try {
-      await deleteTransfer(transfer.id!);
+      await deleteTransfer(transfer.id!, user?.role);
       show(`${settings.labels.transfer} annulé, stock restauré.`);
     } catch (error) {
       show(error instanceof Error ? error.message : 'Annulation impossible.', 'error');
@@ -493,11 +495,13 @@ export function WarehousesPage() {
         title={`${settings.labels.warehouses} & ${settings.labels.transfers.toLowerCase()}`}
         subtitle={`Plusieurs points de stock, un seul magasin : suivez chaque ${settings.labels.warehouse.toLowerCase()} et déplacez les ${settings.labels.bottles.toLowerCase()}.`}
         actions={
-          canManage ? (
-            <>
+          <>
+            {canTransfer ? (
               <Button variant="outline" size="sm" onClick={() => openTransfer(activeId)}>
                 <ArrowRightLeft className="size-4" /> {settings.labels.transfer}
               </Button>
+            ) : null}
+            {canManage ? (
               <Button
                 size="sm"
                 onClick={() => {
@@ -507,12 +511,8 @@ export function WarehousesPage() {
               >
                 <Plus className="size-4" /> Nouveau {settings.labels.warehouse.toLowerCase()}
               </Button>
-            </>
-          ) : (
-            <Button variant="outline" size="sm" onClick={() => openTransfer(activeId)}>
-              <ArrowRightLeft className="size-4" /> {settings.labels.transfer}
-            </Button>
-          )
+            ) : null}
+          </>
         }
       />
 
@@ -638,8 +638,11 @@ export function WarehousesPage() {
                           Rendre actif
                         </Button>
                       )}
-                      <Button variant="ghost" size="sm" onClick={() => openTransfer(warehouse.id)}>
-                        <ArrowRightLeft className="size-3.5" /> Transférer                      </Button>
+                      {canTransfer ? (
+                        <Button variant="ghost" size="sm" onClick={() => openTransfer(warehouse.id)}>
+                          <ArrowRightLeft className="size-3.5" /> Transférer
+                        </Button>
+                      ) : null}
                       {canManage ? (
                         <>
                           <Button
@@ -737,7 +740,7 @@ export function WarehousesPage() {
                           .join(' · ')}
                       </p>
                     </div>
-                    {canManage && open ? (
+                    {canTransfer && open ? (
                       <button
                         type="button"
                         onClick={() => removeTransfer(transfer)}

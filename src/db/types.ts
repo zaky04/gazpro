@@ -519,6 +519,8 @@ export interface StoreLabels {
   creditPayments: string;
   cashIn: string;
   cashOut: string;
+  /** Catégorie de dépense d'un manquant à la remise de caisse d'un livreur */
+  driverShortfall: string;
   adjustment: string;
   cash: string;
   credit: string;

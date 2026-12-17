@@ -1,4 +1,4 @@
-import { createUser, countAdmins, db } from '../db/db';
+import { assertRoleCan, createUser, countAdmins, db } from '../db/db';
 import type { User, UserRole } from '../db/types';
 
 const SESSION_KEY = 'gazpro-session-v1';
@@ -233,6 +233,14 @@ export async function hasUsers(): Promise<boolean> {
   return (await db.users.count()) > 0;
 }
 
+/** S1 / S13 : seul un administrateur crée, modifie ou supprime un compte administrateur. */
+function assertCanManageAccount(actorRole: UserRole | undefined, target: UserRole | undefined): void {
+  assertRoleCan(actorRole, 'users.manage');
+  if (actorRole !== undefined && actorRole !== 'admin' && target === 'admin') {
+    throw new Error('Seul un administrateur peut gérer un compte administrateur.');
+  }
+}
+
 export async function addUser(input: {
   name: string;
   role: UserRole;
@@ -240,7 +248,8 @@ export async function addUser(input: {
   active?: boolean;
   salesTarget?: number;
   commissionRate?: number;
-}): Promise<number> {
+}, actorRole?: UserRole): Promise<number> {
+  assertCanManageAccount(actorRole, input.role);
   if (!isValidPin(input.pin)) {
     throw new Error('Le code PIN doit contenir de 4 à 8 chiffres.');
   }
@@ -267,9 +276,12 @@ export async function updateUser(
     salesTarget?: number;
     commissionRate?: number;
   },
+  actorRole?: UserRole,
 ): Promise<void> {
   const user = await db.users.get(id);
   if (!user) throw new Error('Utilisateur introuvable.');
+  assertCanManageAccount(actorRole, user.role);
+  assertCanManageAccount(actorRole, values.role);
 
   const patch: Partial<User> = {};
   if (values.name !== undefined) {
@@ -317,10 +329,15 @@ export async function updateUser(
   await db.users.update(id, patch);
 }
 
-export async function removeUser(id: number, currentUserId?: number): Promise<void> {
+export async function removeUser(
+  id: number,
+  currentUserId?: number,
+  actorRole?: UserRole,
+): Promise<void> {
   if (id === currentUserId) throw new Error('Vous ne pouvez pas supprimer votre propre compte.');
   const user = await db.users.get(id);
   if (!user) return;
+  assertCanManageAccount(actorRole, user.role);
   if (user.role === 'admin' && user.active && (await countAdmins(id)) === 0) {
     throw new Error('Il doit rester au moins un administrateur actif.');
   }

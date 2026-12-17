@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
+import { can, type Permission } from '../lib/permissions';
 import type {
   CashMovement,
   CashMovementType,
@@ -417,6 +418,7 @@ export const DEFAULT_LABELS: StoreLabels = {
   creditPayments: 'Règlements de crédit',
   cashIn: 'Entrée de caisse',
   cashOut: 'Sortie de caisse',
+  driverShortfall: 'Écart de caisse livreur',
   adjustment: 'Ajustement de stock',
   cash: 'Espèces',
   credit: 'Crédit',
@@ -542,6 +544,17 @@ async function nextDocNumber(
 export async function isDayClosed(date: string | Date): Promise<boolean> {
   const day = dayKey(date);
   return (await db.dayClosures.where('day').equals(day).count()) > 0;
+}
+
+/**
+ * S1 / S13 : garde de rôle dans la couche données. Le rôle de l'appelant est transmis par
+ * l'interface ; s'il est fourni et n'a pas la permission, l'opération est refusée même si un
+ * écran l'a affichée par erreur. Sans rôle (import, démo, tests), aucun contrôle n'est fait.
+ */
+export function assertRoleCan(role: UserRole | undefined, permission: Permission): void {
+  if (role !== undefined && !can(role, permission)) {
+    throw new Error('Vous n’avez pas le droit d’effectuer cette opération.');
+  }
 }
 
 /** Refuse toute écriture sur une journée déjà clôturée. */
@@ -1863,7 +1876,6 @@ export interface SaveSaleInput {
 export async function saveSale(input: SaveSaleInput): Promise<number> {
   const labels = input.labels ?? DEFAULT_LABELS;
   const warehouseId = input.warehouseId ?? (await resolveActiveWarehouseId());
-  const reserved = await loadReservedStock(input.excludeDeliveryId, warehouseId);
   const consolidated = new Map<number, number>();
   for (const line of input.lines) {
     const qty = Math.round(line.qty);
@@ -1916,8 +1928,12 @@ export async function saveSale(input: SaveSaleInput): Promise<number> {
       db.creditMovements,
       db.settings,
       db.users,
+      db.deliveries,
     ],
     async () => {
+      // B3 : les réservations sont relues dans la transaction (pas avant), sinon deux
+      // enregistrements simultanés voient le même stock disponible.
+      const reserved = await loadReservedStock(input.excludeDeliveryId, warehouseId);
       let gasTotal = 0;
       let depositTotal = 0;
       let costTotal = 0;
@@ -2148,108 +2164,113 @@ export async function saveDelivery(input: SaveDeliveryInput): Promise<number> {
   await assertDayOpen(date);
   const warehouseId = input.warehouseId ?? (await resolveActiveWarehouseId());
 
-  const products = await db.products.toArray();
-  const byId = new Map(products.map((product) => [product.id!, product]));
-  const reserved = await loadReservedStock(undefined, warehouseId);
-  const stock = new Map<number, number>();
-  for (const movement of await db.stockMovements.where('warehouseId').equals(warehouseId).toArray()) {
-    stock.set(movement.productId, (stock.get(movement.productId) ?? 0) + movement.fullDelta);
-  }
-  const customPrices = customer?.id ? await loadCustomerPriceMap(customer.id) : new Map<number, number>();
-  const overridePrices = new Map<number, number>();
-  const requestedTiers = new Map<number, PriceTier>();
-  for (const line of input.items) {
-    if (line.unitPrice !== undefined && Number.isFinite(line.unitPrice) && line.unitPrice > 0) {
-      overridePrices.set(line.productId, Math.round(line.unitPrice));
-    }
-    if (line.priceTier) requestedTiers.set(line.productId, line.priceTier);
-  }
+  // B3 : stock, réservations et numérotation sont lus dans la même transaction que l'écriture.
+  return db.transaction(
+    'rw',
+    [db.deliveries, db.settings, db.cashMovements, db.products, db.stockMovements, db.customerPrices, db.users],
+    async () => {
+      const products = await db.products.toArray();
+      const byId = new Map(products.map((product) => [product.id!, product]));
+      const reserved = await loadReservedStock(undefined, warehouseId);
+      const stock = new Map<number, number>();
+      for (const movement of await db.stockMovements.where('warehouseId').equals(warehouseId).toArray()) {
+        stock.set(movement.productId, (stock.get(movement.productId) ?? 0) + movement.fullDelta);
+      }
+      const customPrices = customer?.id ? await loadCustomerPriceMap(customer.id) : new Map<number, number>();
+      const overridePrices = new Map<number, number>();
+      const requestedTiers = new Map<number, PriceTier>();
+      for (const line of input.items) {
+        if (line.unitPrice !== undefined && Number.isFinite(line.unitPrice) && line.unitPrice > 0) {
+          overridePrices.set(line.productId, Math.round(line.unitPrice));
+        }
+        if (line.priceTier) requestedTiers.set(line.productId, line.priceTier);
+      }
 
-  const items: DeliveryItem[] = [];
-  let itemsTotal = 0;
-  for (const [productId, qty] of consolidated) {
-    const product = byId.get(productId);
-    if (!product) throw new Error('Produit introuvable.');
-    const available = (stock.get(productId) ?? 0) - (reserved.get(productId) ?? 0);
-    if (available < qty) {
-      throw new Error(
-        `Stock insuffisant pour ${product.name} : ${Math.max(0, available)} ${labels.fullBottles.toLowerCase()} disponible(s)` +
-          ((reserved.get(productId) ?? 0) > 0 ? ' hors livraisons en attente.' : '.'),
-      );
-    }
-    const resolved = priceFor(product, {
-      priceLevel: customer?.priceLevel,
-      customPrice: customPrices.get(productId),
-      qty,
-    });
-    const unitPrice = overridePrices.get(productId) ?? resolved.unitPrice;
-    const priceTier: PriceTier = overridePrices.has(productId)
-      ? (requestedTiers.get(productId) ?? 'custom')
-      : resolved.tier;
-    const unitDeposit = input.mode === 'with_bottle' ? product.depositPrice : 0;
-    items.push({
-      productId,
-      qty,
-      unitPrice,
-      unitDeposit,
-      unitCost: product.purchasePrice,
-      priceTier,
-    });
-    itemsTotal += (unitPrice + unitDeposit) * qty;
-  }
+      const items: DeliveryItem[] = [];
+      let itemsTotal = 0;
+      for (const [productId, qty] of consolidated) {
+        const product = byId.get(productId);
+        if (!product) throw new Error('Produit introuvable.');
+        const available = (stock.get(productId) ?? 0) - (reserved.get(productId) ?? 0);
+        if (available < qty) {
+          throw new Error(
+            `Stock insuffisant pour ${product.name} : ${Math.max(0, available)} ${labels.fullBottles.toLowerCase()} disponible(s)` +
+              ((reserved.get(productId) ?? 0) > 0 ? ' hors livraisons en attente.' : '.'),
+          );
+        }
+        const resolved = priceFor(product, {
+          priceLevel: customer?.priceLevel,
+          customPrice: customPrices.get(productId),
+          qty,
+        });
+        const unitPrice = overridePrices.get(productId) ?? resolved.unitPrice;
+        const priceTier: PriceTier = overridePrices.has(productId)
+          ? (requestedTiers.get(productId) ?? 'custom')
+          : resolved.tier;
+        const unitDeposit = input.mode === 'with_bottle' ? product.depositPrice : 0;
+        items.push({
+          productId,
+          qty,
+          unitPrice,
+          unitDeposit,
+          unitCost: product.purchasePrice,
+          priceTier,
+        });
+        itemsTotal += (unitPrice + unitDeposit) * qty;
+      }
 
-  const fee = Math.max(0, Math.round(input.fee ?? 0));
-  const total = itemsTotal + fee;
-  const paymentTiming: DeliveryPaymentTiming =
-    paymentMode === 'credit' ? 'delivery' : (input.paymentTiming ?? 'delivery');
-  const prepaid = paymentTiming === 'order' ? total : 0;
+      const fee = Math.max(0, Math.round(input.fee ?? 0));
+      const total = itemsTotal + fee;
+      const paymentTiming: DeliveryPaymentTiming =
+        paymentMode === 'credit' ? 'delivery' : (input.paymentTiming ?? 'delivery');
+      const prepaid = paymentTiming === 'order' ? total : 0;
 
-  let driverName: string | undefined;
-  if (input.driverId) {
-    driverName = (await db.users.get(input.driverId))?.name;
-  }
+      let driverName: string | undefined;
+      if (input.driverId) {
+        driverName = (await db.users.get(input.driverId))?.name;
+      }
 
-  return db.transaction('rw', [db.deliveries, db.settings, db.cashMovements], async () => {
-    const number = await nextDocNumber('delivery', date);
-    const id = (await db.deliveries.add({
-      number,
-      date,
-      slot: input.slot ?? 'any',
-      status: 'pending',
-      customerId: customer?.id,
-      customerName,
-      warehouseId,
-      phone: input.phone?.trim() || customer?.phone,
-      area: input.area?.trim() || customer?.area,
-      address: input.address?.trim() || customer?.address,
-      landmark: input.landmark?.trim() || customer?.landmark,
-      note: input.note?.trim() || undefined,
-      mode: input.mode,
-      paymentMode,
-      paymentTiming,
-      items,
-      fee,
-      total,
-      driverId: input.driverId,
-      driverName,
-      prepaid,
-      createdBy: input.createdBy,
-      createdAt,
-    }))!;
-
-    if (prepaid > 0) {
-      await db.cashMovements.add({
+      const number = await nextDocNumber('delivery', date);
+      const id = (await db.deliveries.add({
+        number,
         date,
-        type: 'delivery_prepayment',
-        amount: prepaid,
-        label: `Acompte ${labels.delivery.toLowerCase()} ${number} — ${customerName}`,
-        ref: `delivery:${id}`,
+        slot: input.slot ?? 'any',
+        status: 'pending',
+        customerId: customer?.id,
+        customerName,
+        warehouseId,
+        phone: input.phone?.trim() || customer?.phone,
+        area: input.area?.trim() || customer?.area,
+        address: input.address?.trim() || customer?.address,
+        landmark: input.landmark?.trim() || customer?.landmark,
+        note: input.note?.trim() || undefined,
+        mode: input.mode,
+        paymentMode,
+        paymentTiming,
+        items,
+        fee,
+        total,
+        driverId: input.driverId,
+        driverName,
+        prepaid,
         createdBy: input.createdBy,
         createdAt,
-      });
-    }
-    return id;
-  });
+      }))!;
+
+      if (prepaid > 0) {
+        await db.cashMovements.add({
+          date,
+          type: 'delivery_prepayment',
+          amount: prepaid,
+          label: `Acompte ${labels.delivery.toLowerCase()} ${number} — ${customerName}`,
+          ref: `delivery:${id}`,
+          createdBy: input.createdBy,
+          createdAt,
+        });
+      }
+      return id;
+    },
+  );
 }
 
 /** Modifie l'affectation ou le créneau d'une livraison encore en attente. */
@@ -2286,63 +2307,92 @@ export async function updateDelivery(
  */
 export async function validateDelivery(
   id: number,
-  options: { createdBy?: string; labels?: StoreLabels; date?: string } = {},
+  options: { createdBy?: string; labels?: StoreLabels; date?: string; actorRole?: UserRole } = {},
 ): Promise<number> {
-  const delivery = await db.deliveries.get(id);
-  if (!delivery) throw new Error('Livraison introuvable.');
-  if (delivery.status === 'delivered') {
-    if (delivery.saleId) return delivery.saleId;
-    throw new Error('Cette livraison est déjà validée.');
-  }
-  if (delivery.status !== 'pending') {
-    throw new Error('Cette livraison a été annulée.');
-  }
-
-  // Idempotence : une vente a peut-être déjà été créée pour cette livraison.
-  const existing = await db.sales.where('deliveryId').equals(id).first();
-  if (existing) {
-    await db.deliveries.update(id, { status: 'delivered', saleId: existing.id });
-    return existing.id!;
-  }
-
+  assertRoleCan(options.actorRole, 'delivery.deliver');
   const date = options.date ?? new Date().toISOString();
-  const saleId = await saveSale({
-    mode: delivery.mode,
-    paymentMode: delivery.paymentMode,
-    customerId: delivery.customerId,
-    customer: delivery.customerName,
-    notes: delivery.number ? `${options.labels?.delivery ?? DEFAULT_LABELS.delivery} ${delivery.number}` : undefined,
-    lines: delivery.items.map((item) => ({
-      productId: item.productId,
-      qty: item.qty,
-      unitPrice: item.unitPrice,
-      priceTier: item.priceTier,
-    })),
-    date,
-    createdBy: options.createdBy,
-    labels: options.labels,
-    deliveryFee: delivery.fee,
-    deliveryId: id,
-    skipCash: delivery.paymentMode === 'cash',
-    excludeDeliveryId: id,
-    warehouseId: delivery.warehouseId,
-  });
+  // Un rejeu sur une livraison déjà validée renvoie sa vente, même journée clôturée.
+  const known = await db.deliveries.get(id);
+  if (known?.status === 'delivered' && known.saleId) return known.saleId;
+  // Refus avant d'ouvrir la transaction (règle du projet : assertDayOpen d'abord).
+  await assertDayOpen(date);
 
-  const sale = await db.sales.get(saleId);
-  const collectedCash =
-    delivery.paymentMode === 'cash' && delivery.paymentTiming === 'delivery'
-      ? (sale?.total ?? delivery.total)
-      : 0;
+  // B4 : relecture, vente et marquage « livrée » dans une seule transaction. Si une étape
+  // échoue, rien n'est écrit ; deux validations simultanées ne créent qu'une vente.
+  return db.transaction(
+    'rw',
+    [
+      db.deliveries,
+      db.sales,
+      db.saleItems,
+      db.products,
+      db.stockMovements,
+      db.cashMovements,
+      db.customers,
+      db.customerPrices,
+      db.creditMovements,
+      db.settings,
+      db.users,
+      db.warehouses,
+      db.dayClosures,
+    ],
+    async () => {
+      const delivery = await db.deliveries.get(id);
+      if (!delivery) throw new Error('Livraison introuvable.');
+      if (delivery.status === 'delivered') {
+        if (delivery.saleId) return delivery.saleId;
+        throw new Error('Cette livraison est déjà validée.');
+      }
+      if (delivery.status !== 'pending') {
+        throw new Error('Cette livraison a été annulée.');
+      }
 
-  await db.deliveries.update(id, {
-    status: 'delivered',
-    saleId,
-    total: sale?.total ?? delivery.total,
-    collectedCash,
-    deliveredAt: date,
-    deliveredBy: options.createdBy,
-  });
-  return saleId;
+      // Idempotence : une vente a peut-être déjà été créée pour cette livraison.
+      const existing = await db.sales.where('deliveryId').equals(id).first();
+      if (existing) {
+        await db.deliveries.update(id, { status: 'delivered', saleId: existing.id });
+        return existing.id!;
+      }
+
+      const saleId = await saveSale({
+        mode: delivery.mode,
+        paymentMode: delivery.paymentMode,
+        customerId: delivery.customerId,
+        customer: delivery.customerName,
+        notes: delivery.number ? `${options.labels?.delivery ?? DEFAULT_LABELS.delivery} ${delivery.number}` : undefined,
+        lines: delivery.items.map((item) => ({
+          productId: item.productId,
+          qty: item.qty,
+          unitPrice: item.unitPrice,
+          priceTier: item.priceTier,
+        })),
+        date,
+        createdBy: options.createdBy,
+        labels: options.labels,
+        deliveryFee: delivery.fee,
+        deliveryId: id,
+        skipCash: delivery.paymentMode === 'cash',
+        excludeDeliveryId: id,
+        warehouseId: delivery.warehouseId,
+      });
+
+      const sale = await db.sales.get(saleId);
+      const collectedCash =
+        delivery.paymentMode === 'cash' && delivery.paymentTiming === 'delivery'
+          ? (sale?.total ?? delivery.total)
+          : 0;
+
+      await db.deliveries.update(id, {
+        status: 'delivered',
+        saleId,
+        total: sale?.total ?? delivery.total,
+        collectedCash,
+        deliveredAt: date,
+        deliveredBy: options.createdBy,
+      });
+      return saleId;
+    },
+  );
 }
 
 /**
@@ -2418,14 +2468,17 @@ export async function settleDriverCash(input: {
   counted: number;
   note?: string;
   createdBy?: string;
+  labels?: StoreLabels;
+  actorRole?: UserRole;
 }): Promise<number> {
+  assertRoleCan(input.actorRole, 'delivery.settle');
   if (input.counted < 0) throw new Error('Le montant compté ne peut pas être négatif.');
   const now = new Date().toISOString();
   await assertDayOpen(now);
 
   // Tout est relu dans la transaction : un double clic ne peut pas créer deux
   // remises, car les livraisons sont marquées soldées par la première.
-  return db.transaction('rw', db.deliveries, db.deliverySettlements, db.cashMovements, async () => {
+  return db.transaction('rw', [db.deliveries, db.deliverySettlements, db.cashMovements, db.expenses], async () => {
     const rows = await db.deliveries
       .where('status')
       .equals('delivered')
@@ -2459,13 +2512,40 @@ export async function settleDriverCash(input: {
       createdBy: input.createdBy,
       createdAt: now,
     }))!;
-    if (input.counted > 0) {
+    // B7 : un manquant n'est plus perdu. La remise entre en caisse pour le montant attendu,
+    // puis le manquant en sort comme dépense tracée : la caisse reste égale au montant compté
+    // et le résultat net porte la perte. Un excédent entre simplement en caisse.
+    const shortfall = Math.max(0, expected - input.counted);
+    const cashIn = shortfall > 0 ? expected : input.counted;
+    if (cashIn > 0) {
       await db.cashMovements.add({
         date: now,
         type: 'cash_in',
-        amount: input.counted,
+        amount: cashIn,
         label: `Remise livreur ${driverName} — ${rows.length} livraison(s)`,
         ref: `delivery-settlement:${id}`,
+        createdBy: input.createdBy,
+        createdAt: now,
+      });
+    }
+    if (shortfall > 0) {
+      const category = (input.labels ?? DEFAULT_LABELS).driverShortfall;
+      const expenseId = (await db.expenses.add({
+        date: now,
+        category,
+        amount: shortfall,
+        note: `Remise ${driverName} : attendu ${expected}, compté ${input.counted}${
+          input.note?.trim() ? ` · ${input.note.trim()}` : ''
+        }`,
+        createdBy: input.createdBy,
+        createdAt: now,
+      }))!;
+      await db.cashMovements.add({
+        date: now,
+        type: 'expense',
+        amount: -shortfall,
+        label: `${(input.labels ?? DEFAULT_LABELS).expense} · ${category}`,
+        ref: `expense:${expenseId}`,
         createdBy: input.createdBy,
         createdAt: now,
       });
@@ -2762,9 +2842,12 @@ export interface SaveAdjustmentInput {
   createdBy?: string;
   /** Dépôt ajusté (dépôt actif par défaut) */
   warehouseId?: number;
+  /** Rôle de l'appelant (garde S13) */
+  actorRole?: UserRole;
 }
 
 export async function saveAdjustment(input: SaveAdjustmentInput): Promise<number> {
+  assertRoleCan(input.actorRole, 'stock.adjust');
   const fullDelta = Math.round(input.fullDelta);
   const emptyDelta = Math.round(input.emptyDelta);
   if (!Number.isFinite(fullDelta) || !Number.isFinite(emptyDelta)) {
@@ -3021,6 +3104,8 @@ export interface SaveTransferInput {
   note?: string;
   createdBy?: string;
   labels?: StoreLabels;
+  /** Rôle de l'appelant (garde S13) */
+  actorRole?: UserRole;
 }
 
 /**
@@ -3028,6 +3113,7 @@ export interface SaveTransferInput {
  * Deux mouvements symétriques par ligne ; le stock global reste inchangé.
  */
 export async function saveTransfer(input: SaveTransferInput): Promise<number> {
+  assertRoleCan(input.actorRole, 'stock.transfer');
   const labels = input.labels ?? DEFAULT_LABELS;
   if (input.fromWarehouseId === input.toWarehouseId) {
     throw new Error(`Choisissez deux ${labels.warehouses.toLowerCase()} différents.`);
@@ -3053,44 +3139,45 @@ export async function saveTransfer(input: SaveTransferInput): Promise<number> {
   const createdAt = new Date().toISOString();
   await assertDayOpen(date);
 
-  const products = new Map((await db.products.toArray()).map((product) => [product.id!, product]));
-  const source = new Map<number, { full: number; empty: number }>();
-  for (const movement of await db.stockMovements
-    .where('warehouseId')
-    .equals(input.fromWarehouseId)
-    .toArray()) {
-    const current = source.get(movement.productId) ?? { full: 0, empty: 0 };
-    current.full += movement.fullDelta;
-    current.empty += movement.emptyDelta;
-    source.set(movement.productId, current);
-  }
-
-  const prepared: TransferLine[] = [];
-  for (const line of lines) {
-    const product = products.get(line.productId);
-    if (!product) throw new Error('Produit introuvable.');
-    const available = source.get(line.productId) ?? { full: 0, empty: 0 };
-    if (line.qty > available.full) {
-      throw new Error(
-        `Stock insuffisant dans « ${from.name} » pour ${product.name} : ` +
-          `${Math.max(0, available.full)} ${labels.fullBottles.toLowerCase()} disponible(s).`,
-      );
+  // B3 : le stock source est relu dans la transaction qui écrit les mouvements.
+  return db.transaction('rw', [db.transfers, db.stockMovements, db.settings, db.products], async () => {
+    const products = new Map((await db.products.toArray()).map((product) => [product.id!, product]));
+    const source = new Map<number, { full: number; empty: number }>();
+    for (const movement of await db.stockMovements
+      .where('warehouseId')
+      .equals(input.fromWarehouseId)
+      .toArray()) {
+      const current = source.get(movement.productId) ?? { full: 0, empty: 0 };
+      current.full += movement.fullDelta;
+      current.empty += movement.emptyDelta;
+      source.set(movement.productId, current);
     }
-    if (line.emptyQty > available.empty) {
-      throw new Error(
-        `${labels.emptyBottles} insuffisantes dans « ${from.name} » pour ${product.name} : ` +
-          `${Math.max(0, available.empty)} disponible(s).`,
-      );
-    }
-    prepared.push({
-      productId: line.productId,
-      productName: product.name,
-      qty: line.qty,
-      emptyQty: line.emptyQty,
-    });
-  }
 
-  return db.transaction('rw', [db.transfers, db.stockMovements, db.settings], async () => {
+    const prepared: TransferLine[] = [];
+    for (const line of lines) {
+      const product = products.get(line.productId);
+      if (!product) throw new Error('Produit introuvable.');
+      const available = source.get(line.productId) ?? { full: 0, empty: 0 };
+      if (line.qty > available.full) {
+        throw new Error(
+          `Stock insuffisant dans « ${from.name} » pour ${product.name} : ` +
+            `${Math.max(0, available.full)} ${labels.fullBottles.toLowerCase()} disponible(s).`,
+        );
+      }
+      if (line.emptyQty > available.empty) {
+        throw new Error(
+          `${labels.emptyBottles} insuffisantes dans « ${from.name} » pour ${product.name} : ` +
+            `${Math.max(0, available.empty)} disponible(s).`,
+        );
+      }
+      prepared.push({
+        productId: line.productId,
+        productName: product.name,
+        qty: line.qty,
+        emptyQty: line.emptyQty,
+      });
+    }
+
     const number = await nextDocNumber('transfer', date);
     const id = (await db.transfers.add({
       number,
@@ -3133,7 +3220,8 @@ export async function saveTransfer(input: SaveTransferInput): Promise<number> {
 }
 
 /** Annule un transfert du jour : les mouvements qu'il a créés sont retirés. */
-export async function deleteTransfer(id: number): Promise<void> {
+export async function deleteTransfer(id: number, actorRole?: UserRole): Promise<void> {
+  assertRoleCan(actorRole, 'stock.transfer');
   const transfer = await db.transfers.get(id);
   if (!transfer) return;
   await assertDayOpen(transfer.date);

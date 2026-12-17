@@ -236,6 +236,7 @@ export function DeliveriesPage() {
       const saleId = await validateDelivery(delivery.id!, {
         createdBy: user?.name,
         labels: settings.labels,
+        actorRole: user?.role,
       });
       const sale = await db.sales.get(saleId);
       show(
@@ -306,6 +307,8 @@ export function DeliveriesPage() {
         counted,
         note: settleNote,
         createdBy: user?.name,
+        labels: settings.labels,
+        actorRole: user?.role,
       });
       show(
         counted === settleRow.amount

@@ -43,6 +43,7 @@ export type Permission =
   | 'delivery.settle'
   | 'stock.view'
   | 'stock.adjust'
+  | 'stock.transfer'
   | 'emptyReturn.create'
   | 'purchase.manage'
   | 'accounting.view'
@@ -74,6 +75,7 @@ const ALL: Permission[] = [
   'delivery.settle',
   'stock.view',
   'stock.adjust',
+  'stock.transfer',
   'emptyReturn.create',
   'purchase.manage',
   'accounting.view',
@@ -109,6 +111,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'delivery.settle',
     'stock.view',
     'stock.adjust',
+    'stock.transfer',
     'emptyReturn.create',
     'purchase.manage',
     'accounting.view',
