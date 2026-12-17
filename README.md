@@ -265,11 +265,12 @@ src/
     auth-context.tsx  Contexte d'authentification (AuthProvider/useAuth)
     permissions.ts    Rôles et matrice des droits
   components/     Interface partagée (boutons, cartes, modales, reçu, auth…)
-  pages/          Tableau de bord, Vente, Stock, Achats, Clients, Comptabilité, Paramètres
+  pages/          Tableau de bord, Vente, Livraisons, Clients, Stock, Dépôts, Inventaire,
+                  Achats, Comptabilité, Équipe, Paramètres
   App.tsx         Routes
   main.tsx        Point d'entrée et initialisation de la base
 public/           Icônes et favicon
-scripts/          Génération des icônes PWA
+tests/            Tests Vitest de la logique métier (base IndexedDB simulée)
 ```
 
 ---
@@ -281,7 +282,7 @@ scripts/          Génération des icônes PWA
 | `npm run dev` | Serveur de développement |
 | `npm run build` | Vérification TypeScript + build de production dans `dist/` |
 | `npm run preview` | Prévisualisation du build de production |
-| `powershell -ExecutionPolicy Bypass -File scripts/make-icons.ps1` | Régénère les icônes PWA |
+| `npm test` | Tests de non-régression (Vitest + `fake-indexeddb`) |
 
 ---
 
@@ -289,6 +290,8 @@ scripts/          Génération des icônes PWA
 
 - Application **mono-appareil** : la synchronisation multi-appareils n'est pas
   incluse. Les comptes et les données sont propres à chaque appareil.
-- Le stock et la caisse sont **recalculés** à partir des mouvements : supprimer
-  une opération inverse proprement ses effets.
-- Version `0.2.0`.
+- Le stock et la caisse sont **recalculés** à partir des mouvements. Attention :
+  supprimer une opération **efface** ses écritures de caisse sans trace et ne
+  vérifie pas les documents liés (règlements déjà reçus, bouteilles déjà vendues).
+  Une annulation tracée est prévue (voir `AUDIT.md` et `PLAN-CORRECTION.md`).
+- Version `0.3.0`.

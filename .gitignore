@@ -6,3 +6,7 @@ dist-ssr/
 Thumbs.db
 *.log
 .vite/
+coverage/
+*.tsbuildinfo
+# Sauvegardes et données locales : ne jamais versionner
+gazpro-sauvegarde-*.json

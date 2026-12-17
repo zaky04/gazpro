@@ -213,7 +213,7 @@ function TransferModal({
         return `Pas assez de ${settings.labels.emptyBottles.toLowerCase()} de ${row.name} dans ce ${settings.labels.warehouse.toLowerCase()}.`;
     }
     return null;
-  }, [filled, from, products, to]);
+  }, [filled, from, products, to, settings.labels]);
 
   function setLine(productId: number, field: 'qty' | 'emptyQty', value: string) {
     setLines((current) => {
