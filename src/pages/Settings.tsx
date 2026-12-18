@@ -47,7 +47,9 @@ import {
   selectCls,
 } from '../components/ui';
 import { useToast } from '../components/Toast';
-import { clearHistory, downloadBackup, importBackup } from '../lib/backup';
+import { clearHistory, downloadBackup, importBackup, isEncryptedBackup, readBackup } from '../lib/backup';
+import { MIN_PASSPHRASE_LENGTH } from '../lib/vault';
+import { askDialog, confirmDialog } from '../components/Dialog';
 import { loadDemoData } from '../db/demo';
 import { useInstallPrompt } from '../lib/install';
 import { usePwaUpdate, type UpdateCheckStatus } from '../lib/pwa';
@@ -442,6 +444,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
   const [phone, setPhone] = useState(settings.phone);
   const [phonePrefix, setPhonePrefix] = useState(settings.phonePrefix);
   const [address, setAddress] = useState(settings.address);
+  const [idleLock, setIdleLock] = useState(String(settings.idleLockMinutes));
   const [expenseCategories, setExpenseCategories] = useState(
     settings.expenseCategories.join(', '),
   );
@@ -490,6 +493,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
         ownerName: ownerName.trim(),
         phone: phone.trim(),
         phonePrefix: phonePrefix.replace(/[^\d]/g, '') || '225',
+        idleLockMinutes: Math.min(240, Number.parseInt(idleLock, 10) || 0),
         address: address.trim(),
         expenseCategories: categories,
         adjustmentReasons: reasons,
@@ -574,7 +578,13 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
       );
       return;
     }
-    if (!window.confirm(`Supprimer le ${settings.labels.supplier.toLowerCase()} « ${supplier.name} » ?`)) return;
+    const ok = await confirmDialog({
+      title: `Supprimer le ${settings.labels.supplier.toLowerCase()} ?`,
+      message: `« ${supplier.name} » sera supprimé.`,
+      confirmLabel: 'Supprimer',
+      danger: true,
+    });
+    if (!ok) return;
     await db.suppliers.delete(supplier.id!);
     show(`${settings.labels.supplier} supprimé.`);
   }
@@ -593,17 +603,92 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
       );
       return;
     }
-    if (!window.confirm(`Supprimer le ${settings.labels.product.toLowerCase()} « ${product.name} » ?`)) return;
+    const ok = await confirmDialog({
+      title: `Supprimer le ${settings.labels.product.toLowerCase()} ?`,
+      message: `« ${product.name} » sera supprimé.`,
+      confirmLabel: 'Supprimer',
+      danger: true,
+    });
+    if (!ok) return;
     await db.products.delete(product.id!);
     show(`${settings.labels.product} supprimé.`);
   }
 
-  async function onImport(file: File) {
-    if (!window.confirm('Importer cette sauvegarde ? Les données actuelles seront remplacées.')) {
-      return;
+  /** S4/S5 : copie de sécurité téléchargée avant toute opération qui remplace ou efface les données. */
+  async function safetyExport(prefix: string): Promise<boolean> {
+    try {
+      await downloadBackup({ prefix });
+      return true;
+    } catch {
+      show('Copie de sécurité impossible : opération annulée, rien n’a été modifié.', 'error');
+      return false;
+    }
+  }
+
+  async function onExport() {
+    const first = await askDialog({
+      title: 'Exporter la sauvegarde',
+      message:
+        'Un mot de passe chiffre le fichier (clients, ventes, comptes et codes PIN). Sans mot de passe, le fichier est en clair et ne contient pas les codes PIN.',
+      label: 'Mot de passe (facultatif)',
+      hint: '8 caractères minimum. Impossible à retrouver s’il est perdu.',
+      type: 'password',
+      confirmLabel: 'Exporter',
+    });
+    if (first === null) return;
+    let passphrase: string | undefined;
+    if (first !== '') {
+      if (first.length < MIN_PASSPHRASE_LENGTH) {
+        show(`Le mot de passe doit contenir au moins ${MIN_PASSPHRASE_LENGTH} caractères.`, 'error');
+        return;
+      }
+      const again = await askDialog({
+        title: 'Confirmer le mot de passe',
+        label: 'Saisissez-le une seconde fois',
+        type: 'password',
+        confirmLabel: 'Confirmer',
+      });
+      if (again === null) return;
+      if (again !== first) {
+        show('Les deux mots de passe ne correspondent pas.', 'error');
+        return;
+      }
+      passphrase = first;
     }
     try {
-      await importBackup(await file.text());
+      await downloadBackup({ passphrase });
+      show(passphrase ? 'Sauvegarde chiffrée exportée.' : 'Sauvegarde exportée (sans codes PIN).');
+    } catch (error) {
+      show(error instanceof Error ? error.message : 'Export impossible.', 'error');
+    }
+  }
+
+  async function onImport(file: File) {
+    const ok = await confirmDialog({
+      title: 'Importer cette sauvegarde ?',
+      message:
+        'Les données actuelles seront remplacées. Une copie de sécurité de l’état actuel est téléchargée d’abord, et le journal d’audit local est conservé.',
+      confirmLabel: 'Importer',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      const text = await file.text();
+      let passphrase: string | undefined;
+      if (isEncryptedBackup(text)) {
+        const given = await askDialog({
+          title: 'Sauvegarde chiffrée',
+          label: 'Mot de passe de la sauvegarde',
+          type: 'password',
+          confirmLabel: 'Déchiffrer',
+        });
+        if (given === null) return;
+        passphrase = given;
+      }
+      // Valide le fichier et le mot de passe avant toute copie ou écriture.
+      await readBackup(text, passphrase);
+      if (!(await safetyExport('gazpro-avant-import'))) return;
+      await importBackup(text, passphrase);
       show('Sauvegarde importée.');
       window.setTimeout(() => window.location.reload(), 800);
     } catch (error) {
@@ -612,13 +697,12 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
   }
 
   async function runDemo() {
-    if (
-      !window.confirm(
-        `Ajouter un jeu de données de démonstration (${settings.labels.purchases.toLowerCase()}, ${settings.labels.sales.toLowerCase()} et ${settings.labels.expenses.toLowerCase()} sur 7 jours) ? Vos données actuelles sont conservées.`,
-      )
-    ) {
-      return;
-    }
+    const ok = await confirmDialog({
+      title: 'Ajouter des données de démonstration ?',
+      message: `${settings.labels.purchases}, ${settings.labels.sales.toLowerCase()} et ${settings.labels.expenses.toLowerCase()} sur 7 jours. Vos données actuelles sont conservées.`,
+      confirmLabel: 'Ajouter',
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       await loadDemoData(currentUser?.name);
@@ -631,15 +715,16 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
   }
 
   async function resetHistory() {
-    if (
-      !window.confirm(
-        `Effacer tout l’historique (${settings.labels.sales.toLowerCase()}, ${settings.labels.purchases.toLowerCase()}, ${settings.labels.expenses.toLowerCase()}, stock, caisse) ? Les fournisseurs et produits seront conservés.`,
-      )
-    ) {
-      return;
-    }
+    const ok = await confirmDialog({
+      title: 'Effacer tout l’historique ?',
+      message: `${settings.labels.sales}, ${settings.labels.purchases.toLowerCase()}, ${settings.labels.expenses.toLowerCase()}, stock et caisse seront effacés. Les fournisseurs, produits et le journal d’audit sont conservés. Une copie de sécurité est téléchargée d’abord.`,
+      confirmLabel: 'Effacer',
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     try {
+      if (!(await safetyExport('gazpro-avant-effacement'))) return;
       await clearHistory();
       show('Historique effacé.');
     } catch (error) {
@@ -650,7 +735,13 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
   }
 
   async function removeAccount(account: User) {
-    if (!window.confirm(`Supprimer le compte de « ${account.name} » ?`)) return;
+    const ok = await confirmDialog({
+      title: 'Supprimer ce compte ?',
+      message: `Le compte de « ${account.name} » sera supprimé.`,
+      confirmLabel: 'Supprimer',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await removeUser(account.id!, currentUser?.id, currentUser?.role);
       show('Compte supprimé.');
@@ -721,6 +812,18 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                 placeholder="225"
                 value={phonePrefix}
                 onChange={(event) => setPhonePrefix(event.target.value)}
+              />
+            </Field>
+            <Field
+              label="Verrouillage automatique (minutes)"
+              hint="Écran verrouillé après inactivité ; 0 = jamais. Le PIN est redemandé, la saisie en cours est conservée."
+            >
+              <input
+                className={inputCls}
+                inputMode="numeric"
+                placeholder="10"
+                value={idleLock}
+                onChange={(event) => setIdleLock(event.target.value.replace(/\D/g, ''))}
               />
             </Field>
             <Field label="Adresse / quartier" className="sm:col-span-2">
@@ -1281,14 +1384,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
           {can('backup.export') ? (
             <button
               type="button"
-              onClick={async () => {
-                try {
-                  await downloadBackup();
-                  show('Sauvegarde exportée.');
-                } catch {
-                  show('Export impossible.', 'error');
-                }
-              }}
+              onClick={onExport}
               className="flex items-start gap-3 rounded-md border border-slate-200 p-3.5 text-left transition hover:border-slate-400 hover:bg-slate-50/70"
             >
               <span className="grid size-9 shrink-0 place-items-center rounded-md border border-slate-200 bg-slate-50 text-slate-500">

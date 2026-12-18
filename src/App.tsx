@@ -2,6 +2,7 @@ import { lazy, type ReactNode } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { ToastProvider } from './components/Toast';
+import { DialogProvider } from './components/Dialog';
 import { AuthGate } from './components/AuthGate';
 import { AuthProvider, useAuth } from './lib/auth-context';
 import type { Permission } from './lib/permissions';
@@ -68,6 +69,7 @@ export function App() {
     <AuthProvider>
       <HashRouter>
         <ToastProvider>
+          <DialogProvider>
           <AuthGate>
             <Routes>
               <Route element={<Layout />}>
@@ -164,6 +166,7 @@ export function App() {
               </Route>
             </Routes>
           </AuthGate>
+          </DialogProvider>
         </ToastProvider>
       </HashRouter>
     </AuthProvider>

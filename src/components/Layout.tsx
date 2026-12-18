@@ -4,6 +4,7 @@ import {
   ClipboardList,
   BarChart3,
   LayoutDashboard,
+  LockKeyhole,
   LogOut,
   MapPinned,
   MoreHorizontal,
@@ -27,6 +28,7 @@ import type { StoreLabels } from '../db/types';
 import { cx } from '../lib/cx';
 import { RoleBadge, initials } from './AuthGate';
 import { UpdateBanner } from './UpdateBanner';
+import { ErrorBoundary } from './ErrorBoundary';
 
 function buildNav(labels: StoreLabels): {
   to: string;
@@ -124,7 +126,7 @@ export function Layout() {
   const cash = useCashBalance();
   const online = useOnline();
   const location = useLocation();
-  const { user, can, logout } = useAuth();
+  const { user, can, logout, lock } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -246,6 +248,15 @@ export function Layout() {
               </div>
               <button
                 type="button"
+                onClick={lock}
+                className="grid size-7 shrink-0 place-items-center rounded-[4px] text-white/40 transition hover:bg-white/10 hover:text-paper"
+                title="Verrouiller l’écran"
+                aria-label="Verrouiller l’écran"
+              >
+                <LockKeyhole className="size-3.5" />
+              </button>
+              <button
+                type="button"
                 onClick={logout}
                 className="grid size-7 shrink-0 place-items-center rounded-[4px] text-white/40 transition hover:bg-white/10 hover:text-paper"
                 title="Changer d’utilisateur"
@@ -306,6 +317,13 @@ export function Layout() {
                 ) : null}
                 <button
                   type="button"
+                  onClick={lock}
+                  className="mt-0.5 flex w-full items-center gap-2 rounded-[3px] px-2.5 py-2 text-left text-[12px] font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  <LockKeyhole className="size-4" /> Verrouiller l’écran
+                </button>
+                <button
+                  type="button"
                   onClick={logout}
                   className="mt-0.5 flex w-full items-center gap-2 rounded-[3px] px-2.5 py-2 text-left text-[12px] font-medium text-red-600 hover:bg-red-50"
                 >
@@ -334,7 +352,9 @@ export function Layout() {
               </div>
             }
           >
-            <Outlet />
+            <ErrorBoundary scope="page" resetKey={location.pathname}>
+              <Outlet />
+            </ErrorBoundary>
           </Suspense>
         </div>
       </main>

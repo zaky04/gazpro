@@ -463,6 +463,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   labels: DEFAULT_LABELS,
   expenseCategories: DEFAULT_EXPENSE_CATEGORIES,
   adjustmentReasons: DEFAULT_ADJUSTMENT_REASONS,
+  idleLockMinutes: 10,
 };
 
 function readStringList(value: string | undefined, fallback: string[]): string[] {
@@ -500,7 +501,15 @@ export async function getSettings(): Promise<StoreSettings> {
     labels,
     expenseCategories: readStringList(map.get('expenseCategories'), DEFAULT_EXPENSE_CATEGORIES),
     adjustmentReasons: readStringList(map.get('adjustmentReasons'), DEFAULT_ADJUSTMENT_REASONS),
+    idleLockMinutes: readIdleMinutes(map.get('idleLockMinutes')),
   };
+}
+
+function readIdleMinutes(value: string | undefined): number {
+  if (value === undefined) return DEFAULT_SETTINGS.idleLockMinutes;
+  const minutes = Number.parseInt(value, 10);
+  if (!Number.isFinite(minutes) || minutes < 0) return DEFAULT_SETTINGS.idleLockMinutes;
+  return Math.min(minutes, 240);
 }
 
 export async function saveSettings(values: Partial<StoreSettings>): Promise<void> {

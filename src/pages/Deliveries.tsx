@@ -1,3 +1,4 @@
+import { askDialog, confirmDialog } from '../components/Dialog';
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useNavigate } from 'react-router-dom';
@@ -224,13 +225,12 @@ export function DeliveriesPage() {
       delivery.paymentMode === 'cash' && delivery.paymentTiming === 'delivery'
         ? ` Le livreur encaisse ${formatMoney(delivery.total)}.`
         : '';
-    if (
-      !window.confirm(
-        `Marquer la ${settings.labels.delivery.toLowerCase()} ${delivery.number ?? ''} de ${delivery.customerName} comme livrée ?${cash}`,
-      )
-    ) {
-      return;
-    }
+    const ok = await confirmDialog({
+      title: `Marquer comme livrée ?`,
+      message: `${settings.labels.delivery} ${delivery.number ?? ''} de ${delivery.customerName}.${cash}`,
+      confirmLabel: 'Marquer livrée',
+    });
+    if (!ok) return;
     setBusyId(delivery.id!);
     try {
       const saleId = await validateDelivery(delivery.id!, {
@@ -252,10 +252,13 @@ export function DeliveriesPage() {
   }
 
   async function markFailed(delivery: Delivery) {
-    const reason = window.prompt(
-      'Motif (client absent, adresse introuvable, refus…) :',
-      'Client absent',
-    );
+    const reason = await askDialog({
+      title: 'Livraison non effectuée',
+      label: 'Motif',
+      hint: 'Client absent, adresse introuvable, refus…',
+      initialValue: 'Client absent',
+      confirmLabel: 'Enregistrer',
+    });
     if (reason === null) return;
     setBusyId(delivery.id!);
     try {
@@ -273,13 +276,14 @@ export function DeliveriesPage() {
   }
 
   async function cancel(delivery: Delivery) {
-    if (
-      !window.confirm(
-        `Annuler définitivement la ${settings.labels.delivery.toLowerCase()} ${delivery.number ?? ''} ?`,
-      )
-    ) {
-      return;
-    }
+    const ok = await confirmDialog({
+      title: `Annuler la ${settings.labels.delivery.toLowerCase()} ?`,
+      message: `${delivery.number ?? ''} sera annulée définitivement.`,
+      confirmLabel: 'Annuler la livraison',
+      cancelLabel: 'Retour',
+      danger: true,
+    });
+    if (!ok) return;
     setBusyId(delivery.id!);
     try {
       await cancelDelivery(delivery.id!, { createdBy: user?.name });

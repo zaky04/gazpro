@@ -1,4 +1,20 @@
 import { db } from '../db/db';
+import type { AuditEntry, User } from '../db/types';
+import {
+  decryptText,
+  encryptText,
+  isVaultEnvelope,
+  WrongPassphraseError,
+} from './vault';
+
+export { WrongPassphraseError };
+
+export class PassphraseRequiredError extends Error {
+  constructor() {
+    super('Cette sauvegarde est chiffrée : saisissez son mot de passe.');
+    this.name = 'PassphraseRequiredError';
+  }
+}
 
 const APP_ID = 'gazpro-backup';
 const BACKUP_VERSION = 10;
@@ -35,7 +51,15 @@ export interface BackupFile {
   settings: unknown[];
 }
 
-export async function buildBackup(): Promise<BackupFile> {
+export interface BuildOptions {
+  /**
+   * Inclut les empreintes de PIN (pinHash / pinSalt). À réserver aux sauvegardes
+   * chiffrées : en clair, elles permettraient d'attaquer les PIN hors de l'appareil (S2).
+   */
+  includeSecrets?: boolean;
+}
+
+export async function buildBackup(options: BuildOptions = {}): Promise<BackupFile> {
   const [
     suppliers,
     products,
@@ -120,30 +144,60 @@ export async function buildBackup(): Promise<BackupFile> {
     deliveries,
     deliverySettlements,
     auditLog,
-    users,
+    users: options.includeSecrets
+      ? users
+      : (users as User[]).map((user) => ({ ...user, pinHash: '', pinSalt: '' })),
     settings,
   };
 }
 
-export async function downloadBackup(): Promise<void> {
-  const backup = await buildBackup();
-  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+/** Texte du fichier de sauvegarde : JSON en clair (sans PIN) ou enveloppe chiffrée. */
+export async function exportBackupText(passphrase?: string): Promise<string> {
+  if (!passphrase) return JSON.stringify(await buildBackup(), null, 2);
+  const backup = await buildBackup({ includeSecrets: true });
+  const envelope = await encryptText(JSON.stringify(backup), passphrase);
+  return JSON.stringify(envelope, null, 2);
+}
+
+export async function downloadBackup(
+  options: { passphrase?: string; prefix?: string } = {},
+): Promise<void> {
+  const text = await exportBackupText(options.passphrase);
+  const blob = new Blob([text], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
-  const date = new Date().toISOString().slice(0, 10);
+  const stamp = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', 'h');
+  const prefix = options.prefix ?? 'gazpro-sauvegarde';
   link.href = url;
-  link.download = `gazpro-sauvegarde-${date}.json`;
+  link.download = `${prefix}-${stamp}${options.passphrase ? '.chiffree' : ''}.json`;
   document.body.appendChild(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-export async function importBackup(json: string): Promise<void> {
+/** Indique si le fichier est une sauvegarde chiffrée (mot de passe à demander). */
+export function isEncryptedBackup(json: string): boolean {
+  try {
+    return isVaultEnvelope(JSON.parse(json));
+  } catch {
+    return false;
+  }
+}
+
+/** Déchiffre (si besoin), analyse et valide un fichier de sauvegarde sans rien écrire. */
+export async function readBackup(json: string, passphrase?: string) {
   let data: BackupFile;
   try {
-    data = JSON.parse(json) as BackupFile;
-  } catch {
+    let parsed: unknown = JSON.parse(json);
+    if (isVaultEnvelope(parsed)) {
+      if (!passphrase) throw new PassphraseRequiredError();
+      parsed = JSON.parse(await decryptText(parsed, passphrase));
+    }
+    data = parsed as BackupFile;
+  } catch (error) {
+    if (error instanceof PassphraseRequiredError || error instanceof WrongPassphraseError) throw error;
+    if (error instanceof Error && !(error instanceof SyntaxError)) throw error;
     throw new Error('Le fichier sélectionné n’est pas un fichier JSON valide.');
   }
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
@@ -235,6 +289,11 @@ export async function importBackup(json: string): Promise<void> {
     }
   }
 
+  return { data, settingsRows, hasCustomers, hasUsers };
+}
+
+export async function importBackup(json: string, passphrase?: string): Promise<void> {
+  const { data, settingsRows, hasCustomers, hasUsers } = await readBackup(json, passphrase);
   await db.transaction(
     'rw',
     [
@@ -266,6 +325,10 @@ export async function importBackup(json: string): Promise<void> {
       db.settings,
     ],
     async () => {
+      // S4/S5 : le journal local n'est jamais perdu ; les empreintes de PIN locales
+      // servent à compléter une sauvegarde exportée sans elles (S2).
+      const localAudit = await db.auditLog.toArray();
+      const localUsers = await db.users.toArray();
       await Promise.all([
         db.suppliers.clear(),
         db.products.clear(),
@@ -338,14 +401,33 @@ export async function importBackup(json: string): Promise<void> {
       if (Array.isArray(data.deliverySettlements)) {
         await db.deliverySettlements.bulkPut(data.deliverySettlements as never[]);
       }
-      if (Array.isArray(data.auditLog)) await db.auditLog.bulkPut(data.auditLog as never[]);
+      const importedLog = Array.isArray(data.auditLog) ? (data.auditLog as AuditEntry[]) : [];
+      if (importedLog.length > 0) await db.auditLog.bulkPut(importedLog as never[]);
+      const logKey = (entry: AuditEntry) =>
+        `${entry.at}|${entry.action}|${entry.entity}|${entry.entityId ?? ''}|${entry.summary}`;
+      const known = new Set(importedLog.map(logKey));
+      for (const entry of localAudit) {
+        if (known.has(logKey(entry))) continue;
+        const { id: _discard, ...rest } = entry;
+        void _discard;
+        await db.auditLog.add(rest as never);
+      }
       await db.auditLog.add({
         at: new Date().toISOString(),
         action: 'import',
         entity: 'backup',
         summary: `Sauvegarde du ${String(data.exportedAt ?? '').slice(0, 10) || 'date inconnue'} importée`,
       });
-      if (hasUsers) await db.users.bulkPut((data.users ?? []) as never[]);
+      if (hasUsers) {
+        const restored = (data.users as User[]).map((user) => {
+          if (user.pinHash) return user;
+          const local = localUsers.find((row) => row.id === user.id && row.name === user.name);
+          return local?.pinHash
+            ? { ...user, pinHash: local.pinHash, pinSalt: local.pinSalt }
+            : { ...user, pinHash: '', pinSalt: '' };
+        });
+        await db.users.bulkPut(restored as never[]);
+      }
       await db.settings.bulkPut(settingsRows as never[]);
       if (!settingsRows.some((s) => s.key === 'seeded')) {
         await db.settings.put({ key: 'seeded', value: '1' });
@@ -445,7 +527,7 @@ export async function clearHistory(): Promise<void> {
         db.dayClosures.clear(),
         db.deliveries.clear(),
         db.deliverySettlements.clear(),
-        db.auditLog.clear(),
+        // S4 : le journal d'audit est conservé (ajout seul) ; la remise à zéro y est tracée.
       ]);
       const labelsRow = await db.settings.get('labels');
       let principalName = 'Dépôt principal';

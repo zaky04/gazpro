@@ -1,3 +1,4 @@
+import { confirmDialog } from '../components/Dialog';
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -111,11 +112,16 @@ function CountModal({
       show(`Comptage incomplet : ${uncountedCount} ligne(s) à compter avant de clôturer.`, 'error');
       return;
     }
-    if (close && !window.confirm(
-      `Clôturer l’${settings.labels.inventory.toLowerCase()} ${inventory.number ?? ''} ?\n\n` +
-        `${changed.length} produit(s) présentent un écart. ` +
-        'Les ajustements seront enregistrés dans le stock et le journal, et la feuille deviendra non modifiable.',
-    )) {
+    if (
+      close &&
+      !(await confirmDialog({
+        title: `Clôturer l’${settings.labels.inventory.toLowerCase()} ${inventory.number ?? ''} ?`,
+        message:
+          `${changed.length} produit(s) présentent un écart. ` +
+          'Les ajustements seront enregistrés dans le stock et le journal, et la feuille deviendra non modifiable.',
+        confirmLabel: 'Clôturer',
+      }))
+    ) {
       return;
     }
     setSaving(true);
@@ -302,13 +308,13 @@ export function InventoryPage() {
   }
 
   async function remove(inventory: Inventory) {
-    if (
-      !window.confirm(
-        `Supprimer le brouillon ${inventory.number ?? ''} ? Aucun ajustement n’a encore été appliqué.`,
-      )
-    ) {
-      return;
-    }
+    const ok = await confirmDialog({
+      title: `Supprimer le brouillon ${inventory.number ?? ''} ?`,
+      message: 'Aucun ajustement n’a encore été appliqué.',
+      confirmLabel: 'Supprimer',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await deleteInventory(inventory.id!);
       show('Brouillon supprimé.');

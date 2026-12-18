@@ -1,3 +1,4 @@
+import { confirmDialog } from '../components/Dialog';
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -339,7 +340,13 @@ export function CustomersPage() {
       show(`Ce ${settings.labels.customer.toLowerCase()} a encore une dette : encaissez-la ou annulez-la d’abord.`, 'error');
       return;
     }
-    if (!window.confirm(`Supprimer le ${settings.labels.customer.toLowerCase()} « ${row.name} » ?`)) return;
+    const ok = await confirmDialog({
+      title: `Supprimer le ${settings.labels.customer.toLowerCase()} ?`,
+      message: `« ${row.name} » sera supprimé.`,
+      confirmLabel: 'Supprimer',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await deleteCustomer(row.id!, settings.labels);
       show(`${settings.labels.customer} supprimé.`);

@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
 import { ensureSeeded } from './db/seed';
 import { setupPwa } from './lib/pwa';
@@ -25,7 +26,9 @@ async function start() {
   void requestPersistentStorage();
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <App />
+      <ErrorBoundary scope="app">
+        <App />
+      </ErrorBoundary>
     </StrictMode>,
   );
   setupPwa();

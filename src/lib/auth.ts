@@ -346,7 +346,41 @@ export async function removeUser(
 }
 
 export function verifyUserPin(user: User, pin: string): Promise<boolean> {
+  if (!user.pinHash) return Promise.resolve(false);
   return verifyPinHash(pin, user.pinSalt, user.pinHash);
+}
+
+/**
+ * Comptes importés depuis une sauvegarde sans empreintes de PIN (S2) : ils n'ont
+ * pas de code tant qu'un administrateur n'en a pas défini un.
+ */
+export function hasPin(user: User): boolean {
+  return Boolean(user.pinHash);
+}
+
+/** Comptes administrateurs actifs sans aucun code : l'application serait inaccessible. */
+export async function pinlessAdmins(): Promise<User[]> {
+  const admins = (await db.users.toArray()).filter((u) => u.role === 'admin' && u.active);
+  if (admins.length === 0 || admins.some(hasPin)) return [];
+  return admins;
+}
+
+/**
+ * Récupération après import d'une sauvegarde sans PIN : n'est possible que si
+ * AUCUN administrateur actif n'a de code (sinon la connexion normale s'applique).
+ */
+export async function recoverAdminPin(userId: number, pin: string): Promise<User> {
+  const candidates = await pinlessAdmins();
+  if (!candidates.some((u) => u.id === userId)) {
+    throw new Error('Récupération impossible : un administrateur possède déjà un code PIN.');
+  }
+  if (!isValidPin(pin)) throw new Error('Le code PIN doit contenir de 4 à 8 chiffres.');
+  if (isTrivialPin(pin)) throw new Error(TRIVIAL_PIN_MESSAGE);
+  const salt = randomSalt();
+  await db.users.update(userId, { pinSalt: salt, pinHash: await hashPin(pin, salt) });
+  const user = await db.users.get(userId);
+  if (!user) throw new Error('Utilisateur introuvable.');
+  return user;
 }
 
 export async function authenticate(userId: number, pin: string): Promise<User> {
@@ -359,6 +393,11 @@ export async function authenticate(userId: number, pin: string): Promise<User> {
   const user = await db.users.get(userId);
   if (!user || !user.active) {
     throw new Error('Ce compte est introuvable ou désactivé.');
+  }
+  if (!hasPin(user)) {
+    throw new Error(
+      'Ce compte n’a pas de code PIN (sauvegarde importée sans PIN). Un administrateur doit en définir un dans Équipe.',
+    );
   }
   const valid = await verifyUserPin(user, pin);
   if (!valid) {

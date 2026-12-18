@@ -568,6 +568,8 @@ export interface StoreSettings {
   expenseCategories: string[];
   /** Motifs proposés pour les ajustements de stock. */
   adjustmentReasons: string[];
+  /** Verrouillage automatique après inactivité, en minutes (0 = jamais). */
+  idleLockMinutes: number;
 }
 
 export interface SaleLineInput {

@@ -3,9 +3,41 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+/**
+ * S6 : politique de sécurité du contenu, ajoutée au build seulement (le serveur
+ * de développement injecte des scripts en ligne pour le rechargement à chaud).
+ * Application 100 % locale : aucune ressource externe n'est autorisée.
+ * `style-src 'unsafe-inline'` reste nécessaire pour les attributs style de React.
+ */
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "manifest-src 'self'",
+  "worker-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
+
 export default defineConfig({
   base: './',
   plugins: [
+    {
+      name: 'gazpro-csp',
+      apply: 'build',
+      transformIndexHtml: {
+        order: 'post',
+        handler: (html) =>
+          html.replace(
+            '<meta charset="UTF-8" />',
+            `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />`,
+          ),
+      },
+    },
     react(),
     tailwindcss(),
     VitePWA({

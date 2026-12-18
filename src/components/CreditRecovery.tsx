@@ -1,3 +1,4 @@
+import { confirmDialog } from './Dialog';
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -138,9 +139,13 @@ export function CreditRecovery() {
   const recentReminders = reminders.slice(0, 12);
 
   async function removeReminder(reminder: CreditReminder) {
-    if (!window.confirm(`Supprimer la ${settings.labels.reminder.toLowerCase()} du ${formatDate(reminder.date)} ?`)) {
-      return;
-    }
+    const ok = await confirmDialog({
+      title: `Supprimer la ${settings.labels.reminder.toLowerCase()} ?`,
+      message: `${settings.labels.reminder} du ${formatDate(reminder.date)}.`,
+      confirmLabel: 'Supprimer',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await deleteCreditReminder(reminder.id!);
       show(`${settings.labels.reminder} supprimée.`);

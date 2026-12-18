@@ -1,3 +1,4 @@
+import { confirmDialog } from '../components/Dialog';
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -441,7 +442,13 @@ export function WarehousesPage() {
   }
 
   async function remove(warehouse: Warehouse) {
-    if (!window.confirm(`Supprimer le ${settings.labels.warehouse.toLowerCase()} « ${warehouse.name} » ?`)) return;
+    const ok = await confirmDialog({
+      title: `Supprimer le ${settings.labels.warehouse.toLowerCase()} ?`,
+      message: `« ${warehouse.name} » sera supprimé.`,
+      confirmLabel: 'Supprimer',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await deleteWarehouse(warehouse.id!);
       show(`${settings.labels.warehouse} supprimé.`);
@@ -467,13 +474,14 @@ export function WarehousesPage() {
   }
 
   async function removeTransfer(transfer: Transfer) {
-    if (
-      !window.confirm(
-        `Annuler le ${settings.labels.transfer.toLowerCase()} ${transfer.number ?? ''} ? Les quantités reviendront au ${settings.labels.warehouse.toLowerCase()} de départ.`,
-      )
-    ) {
-      return;
-    }
+    const ok = await confirmDialog({
+      title: `Annuler le ${settings.labels.transfer.toLowerCase()} ${transfer.number ?? ''} ?`,
+      message: `Les quantités reviendront au ${settings.labels.warehouse.toLowerCase()} de départ.`,
+      confirmLabel: 'Annuler le transfert',
+      cancelLabel: 'Retour',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await deleteTransfer(transfer.id!, user?.role);
       show(`${settings.labels.transfer} annulé, stock restauré.`);

@@ -106,7 +106,7 @@ function AuthShell({ children }: { children: ReactNode }) {
 }
 
 export function AuthGate({ children }: { children: ReactNode }) {
-  const { user, loading, setupRequired } = useAuth();
+  const { user, loading, setupRequired, recoveryAdmins, locked } = useAuth();
 
   if (loading) {
     return (
@@ -120,8 +120,201 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   if (setupRequired) return <SetupScreen />;
+  if (recoveryAdmins.length > 0) return <RecoveryScreen admins={recoveryAdmins} />;
   if (!user) return <LoginScreen />;
-  return <>{children}</>;
+  return (
+    <>
+      {/* Le contenu reste monté pendant le verrouillage : aucune saisie en cours n'est perdue. */}
+      <div inert={locked} aria-hidden={locked}>
+        {children}
+      </div>
+      {locked ? <LockScreen /> : null}
+    </>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                  Verrouillage après inactivité (S7)                        */
+/* -------------------------------------------------------------------------- */
+
+function LockScreen() {
+  const { user, unlock, logout } = useAuth();
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    setChecking(true);
+    try {
+      await unlock(pin);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Déverrouillage impossible.');
+      setPin('');
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[200] overflow-y-auto bg-paper" role="dialog" aria-modal="true" aria-label="Écran verrouillé">
+      <AuthShell>
+        <Card className="border-t-2 border-t-clay-500 p-6">
+          <form onSubmit={submit}>
+            <div className="flex items-center gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-[4px] bg-slate-100 text-slate-600">
+                <LockKeyhole className="size-4.5" />
+              </span>
+              <div className="min-w-0">
+                <h1 className="font-serif text-[20px] font-medium leading-tight text-slate-900">
+                  Session verrouillée
+                </h1>
+                <p className="mt-0.5 truncate text-[12px] text-slate-500">
+                  {user?.name} · saisissez votre code PIN pour reprendre.
+                </p>
+              </div>
+            </div>
+            <div className="mt-4">
+              <Field label="Code PIN">
+                <input
+                  className={cx(inputCls, 'text-center text-lg font-semibold tracking-[0.5em]')}
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="current-password"
+                  maxLength={8}
+                  value={pin}
+                  onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))}
+                  autoFocus
+                />
+              </Field>
+            </div>
+            {error ? (
+              <p className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[12px] font-medium text-red-700">
+                {error}
+              </p>
+            ) : null}
+            <Button type="submit" className="mt-4 w-full" size="lg" disabled={checking || pin.length < 4}>
+              <LockKeyhole className="size-4" />
+              {checking ? 'Vérification…' : 'Déverrouiller'}
+            </Button>
+            <button
+              type="button"
+              onClick={logout}
+              className="mt-3 w-full text-center text-[12px] font-medium text-slate-500 hover:text-slate-700"
+            >
+              Changer d’utilisateur
+            </button>
+            <p className="mt-3 text-center text-[11px] leading-snug text-slate-500">
+              Votre saisie en cours est conservée tant que vous ne changez pas d’utilisateur.
+            </p>
+          </form>
+        </Card>
+      </AuthShell>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*          Récupération : sauvegarde importée sans empreintes de PIN         */
+/* -------------------------------------------------------------------------- */
+
+function RecoveryScreen({ admins }: { admins: User[] }) {
+  const { recover } = useAuth();
+  const [selectedId, setSelectedId] = useState<number>(admins[0].id!);
+  const [pin, setPin] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    if (pin !== confirm) {
+      setError('Les deux codes PIN ne correspondent pas.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await recover(selectedId, pin);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Récupération impossible.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <AuthShell>
+      <Card className="border-t-2 border-t-clay-500 p-6">
+        <div className="flex items-center gap-2.5">
+          <span className="grid size-9 place-items-center rounded-[4px] border border-brand-100 bg-brand-50 text-brand-700">
+            <ShieldCheck className="size-4.5" />
+          </span>
+          <div>
+            <h1 className="font-serif text-[22px] font-medium leading-tight text-slate-900">
+              Définir un code PIN
+            </h1>
+            <p className="mt-0.5 text-[12px] text-slate-500">
+              La sauvegarde importée ne contient pas les codes PIN. Choisissez un administrateur et
+              son nouveau code.
+            </p>
+          </div>
+        </div>
+        <form className="mt-5 space-y-3.5" onSubmit={submit}>
+          <Field label="Administrateur">
+            <select
+              className={inputCls}
+              value={selectedId}
+              onChange={(event) => setSelectedId(Number(event.target.value))}
+            >
+              {admins.map((admin) => (
+                <option key={admin.id} value={admin.id}>
+                  {admin.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Code PIN" hint="4 à 8 chiffres">
+              <input
+                className={cx(inputCls, 'text-center tracking-[0.3em]')}
+                type="password"
+                inputMode="numeric"
+                autoComplete="new-password"
+                maxLength={8}
+                value={pin}
+                onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))}
+              />
+            </Field>
+            <Field label="Confirmer le PIN">
+              <input
+                className={cx(inputCls, 'text-center tracking-[0.3em]')}
+                type="password"
+                inputMode="numeric"
+                autoComplete="new-password"
+                maxLength={8}
+                value={confirm}
+                onChange={(event) => setConfirm(event.target.value.replace(/\D/g, ''))}
+              />
+            </Field>
+          </div>
+          {error ? (
+            <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[12px] font-medium text-red-700">
+              {error}
+            </p>
+          ) : null}
+          <Button type="submit" className="w-full" size="lg" disabled={saving}>
+            <LockKeyhole className="size-4" />
+            {saving ? 'Enregistrement…' : 'Enregistrer et entrer'}
+          </Button>
+          <p className="text-center text-[11px] leading-snug text-slate-500">
+            Ensuite, définissez les PIN des autres comptes dans Équipe.
+          </p>
+        </form>
+      </Card>
+    </AuthShell>
+  );
 }
 
 /* -------------------------------------------------------------------------- */
