@@ -50,6 +50,48 @@
   --color-clay-800: #693b1d;
   --color-clay-900: #57311a;
   --color-clay-950: #31190b;
+
+  /* Teintes d'état redéfinies : plus aucune couleur Tailwind d'origine
+     (vert émeraude, bleu ciel, violet) ne sort de la palette du carnet. */
+
+  /* Sauge : positif, livré, encaissé. */
+  --color-emerald-50: #f3f6ee;
+  --color-emerald-100: #e5ecd9;
+  --color-emerald-200: #cddbb8;
+  --color-emerald-300: #adc28d;
+  --color-emerald-400: #8aa564;
+  --color-emerald-500: #6e8a4b;
+  --color-emerald-600: #587238;
+  --color-emerald-700: #465b2e;
+  --color-emerald-800: #394a28;
+  --color-emerald-900: #2f3d23;
+  --color-emerald-950: #1a2312;
+
+  /* Ardoise : information neutre, dépôts, rôle gérant. */
+  --color-sky-50: #f1f4f6;
+  --color-sky-100: #e1e7eb;
+  --color-sky-200: #c6d1d8;
+  --color-sky-300: #a2b3bd;
+  --color-sky-400: #7b909c;
+  --color-sky-500: #5f7583;
+  --color-sky-600: #4b5f6c;
+  --color-sky-700: #3d4e59;
+  --color-sky-800: #333f48;
+  --color-sky-900: #2b343b;
+  --color-sky-950: #181e22;
+
+  /* Prune sèche : à crédit, rôle administrateur. */
+  --color-violet-50: #f8f1f2;
+  --color-violet-100: #f0e1e4;
+  --color-violet-200: #e2c6cc;
+  --color-violet-300: #cfa1ab;
+  --color-violet-400: #b87b89;
+  --color-violet-500: #9c5b6c;
+  --color-violet-600: #80465a;
+  --color-violet-700: #673849;
+  --color-violet-800: #542f3c;
+  --color-violet-900: #462933;
+  --color-violet-950: #26141b;
 }
 
 @layer base {
@@ -59,6 +101,32 @@
 
   html {
     scroll-behavior: smooth;
+    /* Pas de rebond ni de « tirer pour actualiser » : une vente en cours ne doit pas sauter. */
+    overscroll-behavior-y: none;
+    -webkit-text-size-adjust: 100%;
+    scrollbar-color: var(--color-slate-300) transparent;
+    scrollbar-width: thin;
+  }
+
+  /* Comportement d'application, pas de page web : pas de sélection ni de zoom au double-tap
+     sur les commandes. Les champs et les textes de contenu restent sélectionnables. */
+  button,
+  a,
+  [role='button'],
+  label,
+  nav,
+  summary {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  [role='button'] {
+    touch-action: manipulation;
   }
 
   body {

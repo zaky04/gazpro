@@ -274,7 +274,7 @@ export function Layout() {
       </aside>
 
       {/* En-tête mobile */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-surface/95 backdrop-blur lg:hidden">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-surface pt-[env(safe-area-inset-top)] lg:hidden">
         <div className="flex h-14 items-center gap-2.5 px-3">
           <LogoMark className="size-7 shrink-0" />
           <div className="min-w-0 flex-1 leading-tight">
@@ -360,7 +360,7 @@ export function Layout() {
       </main>
 
       {/* Navigation mobile */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
         <div className="relative mx-auto flex max-w-md items-stretch justify-around px-1">
           {mobileNav.map((item) => {
             const Icon = item.icon;

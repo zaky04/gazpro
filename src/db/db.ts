@@ -60,6 +60,7 @@ import type {
   Warehouse,
   AuditEntry,
 } from './types';
+import { LOGO_STYLES } from './types';
 import { dayKey } from '../lib/dates';
 import {
   CASH_METHOD,
@@ -585,6 +586,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   backupReminderDays: 7,
   lastBackupAt: '',
   dailySummaryEnabled: false,
+  logoStyle: 'plein',
 };
 
 function readStringList(value: string | undefined, fallback: string[]): string[] {
@@ -632,6 +634,7 @@ export async function getSettings(): Promise<StoreSettings> {
     backupReminderDays: readBackupDays(map.get('backupReminderDays')),
     lastBackupAt: map.get('lastBackupAt') || '',
     dailySummaryEnabled: map.get('dailySummaryEnabled') === 'true',
+    logoStyle: LOGO_STYLES.find((style) => style === map.get('logoStyle')) ?? DEFAULT_SETTINGS.logoStyle,
   };
 }
 

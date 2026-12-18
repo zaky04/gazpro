@@ -633,7 +633,13 @@ export interface StoreSettings {
   lastBackupAt: string;
   /** Propose d'envoyer le résumé de la journée par WhatsApp au propriétaire. */
   dailySummaryEnabled: boolean;
+  /** Style du logo (bouteille) : pleine sur fond pétrole, inversée sur fond papier, ou au trait. */
+  logoStyle: LogoStyle;
 }
+
+export type LogoStyle = 'plein' | 'inverse' | 'trait';
+
+export const LOGO_STYLES: LogoStyle[] = ['plein', 'inverse', 'trait'];
 
 export interface SaleLineInput {
   productId: number;

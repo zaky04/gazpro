@@ -1,31 +1,61 @@
 import { cx } from '../lib/cx';
+import { useSettings } from '../lib/hooks';
+import type { LogoStyle } from '../db/types';
 
-export function LogoMark({ className }: { className?: string }) {
+export const LOGO_STYLE_LABELS: Record<LogoStyle, string> = {
+  plein: 'Pleine, fond pétrole',
+  inverse: 'Inversée, fond papier',
+  trait: 'Au trait',
+};
+
+/** Bouteille de butane : collerette, vanne, épaules arrondies, bande, base. */
+export function LogoGlyph({ style, className }: { style: LogoStyle; className?: string }) {
+  if (style === 'inverse') {
+    return (
+      <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+        <rect width="40" height="40" rx="4" fill="#f1eee7" />
+        <rect x="0.5" y="0.5" width="39" height="39" rx="3.5" fill="none" stroke="#16262a" strokeOpacity="0.25" />
+        <path d="M14 12.5V8.5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4" fill="none" stroke="#16262a" strokeWidth="1.6" />
+        <rect x="18" y="8.4" width="4" height="4" fill="#b9762e" />
+        <path d="M12 20c0-4.5 3.5-7.5 8-7.5s8 3 8 7.5v11a2 2 0 0 1-2 2H14a2 2 0 0 1-2-2Z" fill="#16262a" />
+        <rect x="12" y="21.5" width="16" height="4" fill="#cd8f43" />
+        <rect x="13.5" y="33" width="13" height="2" rx="0.6" fill="#16262a" fillOpacity="0.7" />
+      </svg>
+    );
+  }
+  if (style === 'trait') {
+    return (
+      <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+        <rect width="40" height="40" rx="4" fill="#16262a" />
+        <path d="M14 12.5V8.5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4" fill="none" stroke="#f1eee7" strokeWidth="1.4" />
+        <rect x="18" y="8.4" width="4" height="4" fill="#cd8f43" />
+        <path
+          d="M12.8 20c0-4.1 3.2-6.7 7.2-6.7s7.2 2.6 7.2 6.7v11a1.4 1.4 0 0 1-1.4 1.4H14.2a1.4 1.4 0 0 1-1.4-1.4Z"
+          fill="none"
+          stroke="#f1eee7"
+          strokeWidth="1.4"
+        />
+        <path d="M12.8 22.2h14.4v3.2H12.8Z" fill="#cd8f43" />
+        <path d="M14 35h12" stroke="#f1eee7" strokeWidth="1.4" />
+      </svg>
+    );
+  }
   return (
     <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
       <rect width="40" height="40" rx="4" fill="#16262a" />
-      <rect
-        x="0.5"
-        y="0.5"
-        width="39"
-        height="39"
-        rx="3.5"
-        fill="none"
-        stroke="#f1eee7"
-        strokeOpacity="0.2"
-      />
-      <rect x="17.5" y="6.5" width="7" height="3" rx="0.8" fill="#cd8f43" />
-      <rect x="19" y="9.5" width="4" height="3" rx="0.5" fill="#eacda1" />
-      <path
-        d="M15.5 13.5h11a3.5 3.5 0 0 1 3.5 3.5v13a3.5 3.5 0 0 1-3.5 3.5h-11A3.5 3.5 0 0 1 12 30v-13a3.5 3.5 0 0 1 3.5-3.5Z"
-        fill="#f1eee7"
-      />
-      <path
-        d="M21.4 18.4c.9 1.6 2.6 2.6 2.6 4.7a3.4 3.4 0 0 1-6.8 0c0-1.2.6-2.3 1.5-3.3.2.7.5 1.2 1.1 1.5.1-1.1.6-2.1 1.6-2.9Z"
-        fill="#9e5e24"
-      />
+      <path d="M14 12.5V8.5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4" fill="none" stroke="#f1eee7" strokeWidth="1.6" />
+      <rect x="18" y="8.4" width="4" height="4" fill="#cd8f43" />
+      <path d="M12 20c0-4.5 3.5-7.5 8-7.5s8 3 8 7.5v11a2 2 0 0 1-2 2H14a2 2 0 0 1-2-2Z" fill="#f1eee7" />
+      <rect x="12" y="21.5" width="16" height="4" fill="#b9762e" />
+      <rect x="13.5" y="33" width="13" height="2" rx="0.6" fill="#f1eee7" fillOpacity="0.7" />
     </svg>
   );
+}
+
+/** Logo du magasin ; le style suit le réglage (Paramètres), sauf si on en impose un. */
+export function LogoMark({ className, style }: { className?: string; style?: LogoStyle }) {
+  const settings = useSettings();
+  return <LogoGlyph style={style ?? settings.logoStyle} className={className} />;
 }
 
 export function LogoFull({

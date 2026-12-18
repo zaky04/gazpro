@@ -31,6 +31,8 @@ import {
   saveSettings,
 } from '../db/db';
 import type { Brand, PaymentMethod, Product, StoreLabels, StoreSettings, Supplier, User } from '../db/types';
+import { LOGO_STYLES } from '../db/types';
+import { LOGO_STYLE_LABELS, LogoGlyph } from '../components/Logo';
 import { useSettings, useStock } from '../lib/hooks';
 import { useAuth } from '../lib/auth-context';
 import { isTrivialPin, isValidPin, removeUser, TRIVIAL_PIN_MESSAGE, updateUser, verifyUserPin } from '../lib/auth';
@@ -1216,6 +1218,37 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
           action={<Settings2 className="size-4 text-slate-300" />}
         />
         <div className="space-y-3.5 p-4 pt-3 sm:p-5 sm:pt-3">
+          <Field
+            label="Logo"
+            hint="Apparaît dans la barre latérale, à la connexion et sur les reçus. L’icône d’installation de l’application ne change pas."
+          >
+            <div className="grid grid-cols-3 gap-2.5">
+              {LOGO_STYLES.map((style) => {
+                const active = settings.logoStyle === style;
+                return (
+                  <button
+                    key={style}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      if (!active) void saveOption({ logoStyle: style });
+                    }}
+                    className={cx(
+                      'flex flex-col items-center gap-2 rounded-[4px] border p-2.5 text-center transition',
+                      active
+                        ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600'
+                        : 'border-slate-300 bg-surface hover:border-slate-400',
+                    )}
+                  >
+                    <LogoGlyph style={style} className="size-12" />
+                    <span className="text-[11px] font-medium leading-tight text-slate-700">
+                      {LOGO_STYLE_LABELS[style]}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </Field>
           {(
             [
               ['accessoriesEnabled', 'Vendre des accessoires', 'Détendeurs, tuyaux… : articles sans consigne ni vide à rapporter.'],
