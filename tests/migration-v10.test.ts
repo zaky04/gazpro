@@ -28,7 +28,7 @@ describe('migration v9 → v11', () => {
 
     const { db } = await import('../src/db/db');
     await db.open();
-    expect(db.verno).toBe(11);
+    expect(db.verno).toBe(12);
     const sales = await db.sales.toArray();
     expect(sales).toHaveLength(3);
     expect(sales[0].createdById).toBeTypeOf('number'); // nom unique

@@ -161,6 +161,7 @@ export async function voidSale(saleId: number, options: VoidOptions): Promise<vo
       db.emptyReturns,
       db.products,
       db.customers,
+      db.brandSwaps,
       db.auditLog,
     ],
     async () => {
@@ -186,8 +187,27 @@ export async function voidSale(saleId: number, options: VoidOptions): Promise<vo
           );
         }
       }
-      // Échange : les vides reçus ne doivent pas déjà être repartis.
-      if (sale.mode === 'exchange') {
+      const saleMoves = originals.filter((m) => m.type === 'sale');
+      // Les vides reçus (de toutes marques) ne doivent pas déjà être repartis.
+      if (saleMoves.length > 0) {
+        const emptiesIn = new Map<string, { productId: number; warehouseId: number; qty: number }>();
+        for (const m of saleMoves) {
+          if (m.emptyDelta <= 0) continue;
+          const warehouseId = m.warehouseId ?? fallbackWarehouseId;
+          const key = `${m.productId}:${warehouseId}`;
+          const entry = emptiesIn.get(key) ?? { productId: m.productId, warehouseId, qty: 0 };
+          entry.qty += m.emptyDelta;
+          emptiesIn.set(key, entry);
+        }
+        for (const entry of emptiesIn.values()) {
+          const stock = await getProductStock(entry.productId, entry.warehouseId);
+          if (stock.empty - entry.qty < 0) {
+            throw new Error(
+              `Annulation impossible : les ${labels.emptyBottles.toLowerCase()} reçus lors de cette ${labels.sale.toLowerCase()} ne sont plus en stock.`,
+            );
+          }
+        }
+      } else if (sale.mode === 'exchange') {
         for (const item of items) {
           const warehouseId = warehouseByProduct.get(item.productId) ?? fallbackWarehouseId;
           const stock = await getProductStock(item.productId, warehouseId);
@@ -221,18 +241,54 @@ export async function voidSale(saleId: number, options: VoidOptions): Promise<vo
         }
       }
 
-      for (const item of items) {
-        await db.stockMovements.add({
-          date: now,
-          productId: item.productId,
-          fullDelta: item.qty,
-          emptyDelta: sale.mode === 'exchange' ? -item.qty : 0,
-          type: 'delete_sale',
-          ref: `sale:${saleId}`,
-          note: `${labels.sale} · annulation`,
-          warehouseId: warehouseByProduct.get(item.productId) ?? fallbackWarehouseId,
-          createdBy: by,
-          createdAt: now,
+      // Échanges de marque liés : un écart déjà rétabli par une autre vente bloque l'annulation.
+      const allSwaps = await db.brandSwaps.toArray();
+      const created = allSwaps.filter((swap) => swap.saleId === saleId && !swap.voidedAt);
+      if (created.some((swap) => swap.settledQty > 0 || swap.closedAt)) {
+        throw new Error(
+          `Annulation impossible : l’${labels.exchange.toLowerCase()} de ${labels.brand.toLowerCase()} de cette ${labels.sale.toLowerCase()} a déjà été rétabli ou clôturé.`,
+        );
+      }
+
+      if (saleMoves.length > 0) {
+        for (const m of saleMoves) {
+          await db.stockMovements.add({
+            date: now,
+            productId: m.productId,
+            fullDelta: -m.fullDelta,
+            emptyDelta: -m.emptyDelta,
+            type: 'delete_sale',
+            ref: `sale:${saleId}`,
+            note: `${labels.sale} · annulation`,
+            warehouseId: m.warehouseId ?? fallbackWarehouseId,
+            createdBy: by,
+            createdAt: now,
+          });
+        }
+      } else {
+        for (const item of items) {
+          await db.stockMovements.add({
+            date: now,
+            productId: item.productId,
+            fullDelta: item.qty,
+            emptyDelta: sale.mode === 'exchange' ? -item.qty : 0,
+            type: 'delete_sale',
+            ref: `sale:${saleId}`,
+            note: `${labels.sale} · annulation`,
+            warehouseId: warehouseByProduct.get(item.productId) ?? fallbackWarehouseId,
+            createdBy: by,
+            createdAt: now,
+          });
+        }
+      }
+      for (const swap of created) await db.brandSwaps.update(swap.id!, { voidedAt: now });
+      for (const swap of allSwaps) {
+        const mine = (swap.settlements ?? []).filter((s) => s.saleId === saleId);
+        if (mine.length === 0 || swap.voidedAt) continue;
+        const undone = mine.reduce((sum, s) => sum + s.qty, 0);
+        await db.brandSwaps.update(swap.id!, {
+          settledQty: Math.max(0, swap.settledQty - undone),
+          settlements: (swap.settlements ?? []).filter((s) => s.saleId !== saleId),
         });
       }
       await reverseCash(`sale:${saleId}`, now, by, reason);

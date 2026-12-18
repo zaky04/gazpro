@@ -63,7 +63,7 @@ describe('P6a : marques indépendantes des fournisseurs', () => {
     await seedProduct(2);
     await db.users.add({ name: 'Admin', role: 'admin', pinHash: 'x', pinSalt: 'y', active: true, createdAt: new Date().toISOString() } as never);
     const backup = (await buildBackup()) as unknown as Record<string, unknown>;
-    expect(backup.version).toBe(11);
+    expect(backup.version).toBe(12);
     delete backup.brands;
     backup.version = 10;
     (backup.products as { brandId?: number }[]).forEach((p) => delete p.brandId);

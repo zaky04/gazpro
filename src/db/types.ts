@@ -590,10 +590,49 @@ export interface StoreSettings {
 export interface SaleLineInput {
   productId: number;
   qty: number;
+  /**
+   * Échange : produit (marque) du vide rapporté par le client, s'il diffère de la
+   * bouteille remise. Absent = même produit.
+   */
+  returnedProductId?: number;
   /** Prix unitaire convenu (sinon calculé selon le tarif du client et la quantité) */
   unitPrice?: number;
   /** Tarif appliqué : évite de marquer « personnalisé » un prix simplement recopié. */
   priceTier?: PriceTier;
+}
+
+/**
+ * Échange de marque : le client a rapporté un vide d'une autre marque que celle remise.
+ * Ce n'est pas un crédit : on suit seulement qui a changé de marque, pour rétablir
+ * (lui rendre sa marque au rechargement suivant).
+ */
+export interface BrandSwap {
+  id?: number;
+  date: string;
+  saleId: number;
+  customerId?: number;
+  customerName?: string;
+  /** Produit (marque) du plein remis au client. */
+  givenProductId: number;
+  /** Produit (marque) du vide rapporté, c'est-à-dire la marque d'origine du client. */
+  receivedProductId: number;
+  qty: number;
+  /** Quantité déjà rétablie (marque d'origine rendue). */
+  settledQty: number;
+  /** Rétablissements automatiques, par vente (annulables avec la vente). */
+  settlements?: { saleId: number; qty: number }[];
+  /** Clôturé à la main sans vente (motif obligatoire). */
+  closedAt?: string;
+  closedBy?: string;
+  closeReason?: string;
+  voidedAt?: string;
+}
+
+export interface BrandSwapRow extends BrandSwap {
+  customerLabel: string;
+  givenLabel: string;
+  receivedLabel: string;
+  open: number;
 }
 
 export interface PurchaseLineInput {
@@ -747,7 +786,8 @@ export type AuditAction =
   | 'void'
   | 'reopen_day'
   | 'import'
-  | 'reset';
+  | 'reset'
+  | 'brand_swap_close';
 
 /** Journal en ajout seul : aucune fonction ne le modifie ni ne le supprime. */
 export interface AuditEntry {

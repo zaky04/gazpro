@@ -17,7 +17,7 @@ export class PassphraseRequiredError extends Error {
 }
 
 const APP_ID = 'gazpro-backup';
-const BACKUP_VERSION = 11;
+const BACKUP_VERSION = 12;
 
 export interface BackupFile {
   app: string;
@@ -25,6 +25,7 @@ export interface BackupFile {
   exportedAt: string;
   suppliers: unknown[];
   brands?: unknown[];
+  brandSwaps?: unknown[];
   products: unknown[];
   purchases: unknown[];
   purchaseItems: unknown[];
@@ -64,6 +65,7 @@ export async function buildBackup(options: BuildOptions = {}): Promise<BackupFil
   const [
     suppliers,
     brands,
+    brandSwaps,
     products,
     purchases,
     purchaseItems,
@@ -92,6 +94,7 @@ export async function buildBackup(options: BuildOptions = {}): Promise<BackupFil
   ] = await Promise.all([
     db.suppliers.toArray(),
     db.brands.toArray(),
+    db.brandSwaps.toArray(),
     db.products.toArray(),
     db.purchases.toArray(),
     db.purchaseItems.toArray(),
@@ -125,6 +128,7 @@ export async function buildBackup(options: BuildOptions = {}): Promise<BackupFil
     exportedAt: new Date().toISOString(),
     suppliers,
     brands,
+    brandSwaps,
     products,
     purchases,
     purchaseItems,
@@ -243,6 +247,7 @@ export async function readBackup(json: string, passphrase?: string) {
   }
   const optionalArrays = [
     'brands',
+    'brandSwaps',
     'inventories',
     'warehouses',
     'transfers',
@@ -304,6 +309,7 @@ export async function importBackup(json: string, passphrase?: string): Promise<v
     [
       db.suppliers,
       db.brands,
+      db.brandSwaps,
       db.products,
       db.purchases,
       db.purchaseItems,
@@ -338,6 +344,7 @@ export async function importBackup(json: string, passphrase?: string): Promise<v
       await Promise.all([
         db.suppliers.clear(),
         db.brands.clear(),
+        db.brandSwaps.clear(),
         db.products.clear(),
         db.purchases.clear(),
         db.purchaseItems.clear(),
@@ -367,6 +374,7 @@ export async function importBackup(json: string, passphrase?: string): Promise<v
 
       await db.suppliers.bulkPut(data.suppliers as never[]);
       if (Array.isArray(data.brands)) await db.brands.bulkPut(data.brands as never[]);
+      if (Array.isArray(data.brandSwaps)) await db.brandSwaps.bulkPut(data.brandSwaps as never[]);
       await db.products.bulkPut(data.products as never[]);
       // Sauvegarde antérieure à la v11 : une marque est créée pour chaque fournisseur de produit.
       await ensureProductBrands(db.brands, db.products, db.suppliers);
@@ -494,6 +502,7 @@ export async function clearHistory(): Promise<void> {
   await db.transaction(
     'rw',
     [
+      db.brandSwaps,
       db.purchases,
       db.purchaseItems,
       db.sales,
@@ -518,6 +527,7 @@ export async function clearHistory(): Promise<void> {
     ],
     async () => {
       await Promise.all([
+        db.brandSwaps.clear(),
         db.purchases.clear(),
         db.purchaseItems.clear(),
         db.sales.clear(),

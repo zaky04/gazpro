@@ -42,6 +42,7 @@ import { CustomerModal } from '../components/CustomerModal';
 import { CustomerPricesModal } from '../components/CustomerPricesModal';
 import { CustomerStatementModal } from '../components/CustomerStatementModal';
 import { CreditRecovery } from '../components/CreditRecovery';
+import { BrandSwapsCard } from '../components/BrandSwapsCard';
 import { PaymentModal } from '../components/PaymentModal';
 import { useToast } from '../components/Toast';
 import { useVoidDialog } from '../components/VoidModal';
@@ -410,6 +411,8 @@ export function CustomersPage() {
           tone="brand"
         />
       </div>
+
+      <BrandSwapsCard />
 
       <Card className="mt-4">
         <CardHeader

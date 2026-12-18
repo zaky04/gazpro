@@ -47,11 +47,14 @@ import { useToast } from '../components/Toast';
 interface CartLine {
   productId: number;
   qty: number;
+  /** Échange de marque : produit du vide rapporté (absent = même marque). */
+  returnedProductId?: number;
 }
 
 interface ResolvedLine {
   productId: number;
   qty: number;
+  returnedProductId?: number;
   row: StockRow;
   unitPrice: number;
   priceTier: PriceTier;
@@ -76,6 +79,8 @@ function CartContent({
   total,
   onQty,
   onRemove,
+  onReturned,
+  brandChoices,
   onCheckout,
   saving,
   channel,
@@ -122,6 +127,8 @@ function CartContent({
   total: number;
   onQty: (productId: number, qty: number) => void;
   onRemove: (productId: number) => void;
+  onReturned: (productId: number, returnedProductId: number | undefined) => void;
+  brandChoices: StockRow[];
   onCheckout: () => void;
   saving: boolean;
   channel: SaleChannel;
@@ -276,6 +283,32 @@ function CartContent({
                   )}
                 </p>
               </div>
+              {mode === 'exchange' && channel === 'counter' && brandChoices.length > 1 ? (
+                <label className="mt-2 flex items-center gap-2 text-[10.5px] text-slate-500">
+                  <span className="shrink-0">Vide rapporté</span>
+                  <select
+                    className="min-w-0 flex-1 rounded-[4px] border border-slate-200 bg-surface px-2 py-1 text-[11.5px] text-slate-700"
+                    value={line.returnedProductId ?? line.productId}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      onReturned(line.productId, value === line.productId ? undefined : value);
+                    }}
+                  >
+                    {brandChoices.map((choice) => (
+                      <option key={choice.id} value={choice.id}>
+                        {choice.id === line.productId
+                          ? `Même ${settings.labels.brand.toLowerCase()} (${choice.brandName})`
+                          : `${choice.brandName} · ${choice.name}`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              {line.returnedProductId && line.returnedProductId !== line.productId ? (
+                <p className="mt-1 text-[10.5px] font-medium text-clay-700">
+                  {settings.labels.exchange} de {settings.labels.brand.toLowerCase()} suivi : le client sera à rétablir.
+                </p>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -770,6 +803,12 @@ export function SalePage() {
     );
   }
 
+  function setReturned(productId: number, returnedProductId: number | undefined) {
+    setCart((current) =>
+      current.map((line) => (line.productId === productId ? { ...line, returnedProductId } : line)),
+    );
+  }
+
   function removeLine(productId: number) {
     setCart((current) => current.filter((line) => line.productId !== productId));
   }
@@ -873,6 +912,7 @@ export function SalePage() {
         lines: cart.map((line) => ({
           productId: line.productId,
           qty: line.qty,
+          returnedProductId: line.returnedProductId,
           unitPrice: lines.find((item) => item.productId === line.productId)?.unitPrice,
           priceTier: lines.find((item) => item.productId === line.productId)?.priceTier,
         })),
@@ -946,6 +986,8 @@ export function SalePage() {
     total,
     onQty: setQuantity,
     onRemove: removeLine,
+    onReturned: setReturned,
+    brandChoices: stock.filter((row) => row.active),
     onCheckout: checkout,
     saving,
     channel,

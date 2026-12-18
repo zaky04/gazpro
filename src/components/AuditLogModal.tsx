@@ -10,6 +10,7 @@ const ACTION_LABELS: Record<AuditEntry['action'], string> = {
   reopen_day: 'Journée rouverte',
   import: 'Import',
   reset: 'Remise à zéro',
+  brand_swap_close: 'Échange de marque clôturé',
 };
 
 /** Lecture seule du journal d'audit : qui a annulé quoi, quand et pourquoi. */

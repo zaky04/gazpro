@@ -2,6 +2,8 @@ import Dexie, { type EntityTable } from 'dexie';
 import { can, type Permission } from '../lib/permissions';
 import type {
   Brand,
+  BrandSwap,
+  BrandSwapRow,
   CashMovement,
   CashMovementType,
   CommissionPayment,
@@ -66,6 +68,7 @@ import {
 export const db = new Dexie('gazpro-db') as Dexie & {
   suppliers: EntityTable<Supplier, 'id'>;
   brands: EntityTable<Brand, 'id'>;
+  brandSwaps: EntityTable<BrandSwap, 'id'>;
   products: EntityTable<Product, 'id'>;
   purchases: EntityTable<Purchase, 'id'>;
   purchaseItems: EntityTable<PurchaseItem, 'id'>;
@@ -437,6 +440,39 @@ db.version(11)
       tx.table('products') as never,
       tx.table('suppliers') as never,
     );
+  });
+
+// v12 : suivi des échanges de marque (store `brandSwaps`), aucune donnée réécrite.
+db.version(12)
+  .stores({
+    suppliers: '++id, name',
+    brands: '++id, name, active',
+    brandSwaps: '++id, date, saleId, customerId',
+    products: '++id, supplierId, brandId, name, active',
+    purchases: '++id, date, supplierId, paymentMode',
+    purchaseItems: '++id, purchaseId, productId',
+    sales: '++id, date, mode, paymentMode, customerId, number, deliveryId',
+    saleItems: '++id, saleId, productId',
+    expenses: '++id, date, category',
+    emptyReturns: '++id, date, productId, customerId',
+    adjustments: '++id, date, productId',
+    inventories: '++id, date, status, number',
+    warehouses: '++id, name, active',
+    transfers: '++id, date, fromWarehouseId, toWarehouseId, number',
+    stockMovements: '++id, date, productId, type, ref, warehouseId',
+    cashMovements: '++id, date, type, ref',
+    customers: '++id, name, active',
+    customerPrices: '++id, customerId, productId, &[customerId+productId]',
+    creditMovements: '++id, date, customerId, type, saleId, ref',
+    creditReminders: '++id, date, customerId, channel',
+    commissionPayments: '++id, date, userId, period',
+    supplierPayments: '++id, date, supplierId',
+    dayClosures: '++id, &day',
+    deliveries: '++id, date, status, customerId, driverId, number, saleId',
+    deliverySettlements: '++id, date, driverId',
+    auditLog: '++id, at, action, entity',
+    users: '++id, name, role, active',
+    settings: 'key',
   });
 
 /**
@@ -1967,10 +2003,16 @@ export async function saveSale(input: SaveSaleInput): Promise<number> {
   const labels = input.labels ?? DEFAULT_LABELS;
   const warehouseId = input.warehouseId ?? (await resolveActiveWarehouseId());
   const consolidated = new Map<number, number>();
+  // Échange de marque : pour chaque produit remis, quantités de vides rapportés par marque.
+  const returnedBy = new Map<number, Map<number, number>>();
   for (const line of input.lines) {
     const qty = Math.round(line.qty);
     if (Number.isFinite(qty) && qty > 0) {
       consolidated.set(line.productId, (consolidated.get(line.productId) ?? 0) + qty);
+      const returnedId = input.mode === 'exchange' ? (line.returnedProductId ?? line.productId) : line.productId;
+      const byBrand = returnedBy.get(line.productId) ?? new Map<number, number>();
+      byBrand.set(returnedId, (byBrand.get(returnedId) ?? 0) + qty);
+      returnedBy.set(line.productId, byBrand);
     }
   }
   if (consolidated.size === 0) throw new Error(`Ajoutez au moins un article : ${labels.sale.toLowerCase()}.`);
@@ -2019,6 +2061,7 @@ export async function saveSale(input: SaveSaleInput): Promise<number> {
       db.settings,
       db.users,
       db.deliveries,
+      db.brandSwaps,
     ],
     async () => {
       // B3 : les réservations sont relues dans la transaction (pas avant), sinon deux
@@ -2131,11 +2174,13 @@ export async function saveSale(input: SaveSaleInput): Promise<number> {
           unitCost: row.unitCost,
           priceTier: row.priceTier,
         });
+        const returns = returnedBy.get(row.product.id!) ?? new Map<number, number>();
+        const sameBrandQty = input.mode === 'exchange' ? (returns.get(row.product.id!) ?? 0) : 0;
         await db.stockMovements.add({
           date,
           productId: row.product.id!,
           fullDelta: -row.qty,
-          emptyDelta: input.mode === 'exchange' ? row.qty : 0,
+          emptyDelta: sameBrandQty,
           type: 'sale',
           ref: `sale:${saleId}`,
           note: `${input.mode === 'exchange' ? labels.exchange : labels.withBottle}${
@@ -2145,6 +2190,33 @@ export async function saveSale(input: SaveSaleInput): Promise<number> {
           createdBy: input.createdBy,
           createdAt,
         });
+        // Vides d'une autre marque : ils entrent en stock sous leur propre marque.
+        for (const [returnedId, returnedQty] of returns) {
+          if (returnedId === row.product.id! || input.mode !== 'exchange') continue;
+          const returnedProduct = await db.products.get(returnedId);
+          if (!returnedProduct) throw new Error('Produit du vide rapporté introuvable.');
+          await db.stockMovements.add({
+            date,
+            productId: returnedId,
+            fullDelta: 0,
+            emptyDelta: returnedQty,
+            type: 'sale',
+            ref: `sale:${saleId}`,
+            note: `${labels.exchange} de ${labels.brand.toLowerCase()} · contre ${row.product.name}`,
+            warehouseId,
+            createdBy: input.createdBy,
+            createdAt,
+          });
+          await recordBrandSwap({
+            saleId,
+            date,
+            customer: consignee ?? customer,
+            customerName,
+            givenProductId: row.product.id!,
+            receivedProductId: returnedId,
+            qty: returnedQty,
+          });
+        }
       }
 
       if (paymentMode === 'credit' && customer) {
@@ -2176,6 +2248,126 @@ export async function saveSale(input: SaveSaleInput): Promise<number> {
       return saleId;
     },
   );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                          Échanges de marque (P6b)                          */
+/* -------------------------------------------------------------------------- */
+
+/** Même client : par fiche si connue, sinon par nom saisi (insensible à la casse). */
+function sameSwapCustomer(swap: BrandSwap, customerId: number | undefined, customerName: string): boolean {
+  if (customerId != null && swap.customerId != null) return swap.customerId === customerId;
+  const name = customerName.trim().toLowerCase();
+  return Boolean(name) && (swap.customerName ?? '').trim().toLowerCase() === name;
+}
+
+/**
+ * Enregistre un échange de marque, ou rétablit un échange ouvert : si le client rapporte la
+ * marque que nous lui avions remise (`given`) et reçoit sa marque d'origine (`received`),
+ * la ligne rembourse l'écart ouvert au lieu d'en créer un nouveau. À appeler dans la
+ * transaction de la vente.
+ */
+async function recordBrandSwap(input: {
+  saleId: number;
+  date: string;
+  customer?: Customer;
+  customerName: string;
+  /** Produit remis au client dans cette vente. */
+  givenProductId: number;
+  /** Produit du vide rapporté dans cette vente. */
+  receivedProductId: number;
+  qty: number;
+}): Promise<void> {
+  let remaining = input.qty;
+  // Rétablissement : un écart ouvert où le client avait reçu la marque qu'il rapporte
+  // aujourd'hui, et dont la marque d'origine est celle qu'on lui remet aujourd'hui.
+  const open = (await db.brandSwaps.toArray())
+    .filter(
+      (swap) =>
+        !swap.voidedAt &&
+        !swap.closedAt &&
+        swap.settledQty < swap.qty &&
+        swap.givenProductId === input.receivedProductId &&
+        swap.receivedProductId === input.givenProductId &&
+        sameSwapCustomer(swap, input.customer?.id, input.customerName),
+    )
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id! - b.id!);
+  for (const swap of open) {
+    if (remaining <= 0) break;
+    const take = Math.min(remaining, swap.qty - swap.settledQty);
+    await db.brandSwaps.update(swap.id!, {
+      settledQty: swap.settledQty + take,
+      settlements: [...(swap.settlements ?? []), { saleId: input.saleId, qty: take }],
+    });
+    remaining -= take;
+  }
+  if (remaining > 0) {
+    await db.brandSwaps.add({
+      date: input.date,
+      saleId: input.saleId,
+      customerId: input.customer?.id,
+      customerName: input.customer?.name ?? (input.customerName || undefined),
+      givenProductId: input.givenProductId,
+      receivedProductId: input.receivedProductId,
+      qty: remaining,
+      settledQty: 0,
+    });
+  }
+}
+
+/** Échanges de marque à rétablir (ouverts), avec libellés prêts à afficher. */
+export async function loadBrandSwaps(options: { includeClosed?: boolean } = {}): Promise<BrandSwapRow[]> {
+  const [swaps, products, brands, customers] = await Promise.all([
+    db.brandSwaps.toArray(),
+    db.products.toArray(),
+    db.brands.toArray(),
+    db.customers.toArray(),
+  ]);
+  const brandName = new Map(brands.map((b) => [b.id!, b.name]));
+  const productLabel = new Map(
+    products.map((p) => [p.id!, `${p.brandId != null ? (brandName.get(p.brandId) ?? '—') : '—'} ${p.name}`.trim()]),
+  );
+  const customerName = new Map(customers.map((c) => [c.id!, c.name]));
+  return swaps
+    .filter((swap) => !swap.voidedAt)
+    .map((swap) => ({
+      ...swap,
+      customerLabel:
+        (swap.customerId != null ? customerName.get(swap.customerId) : undefined) ??
+        swap.customerName ??
+        'Client de passage',
+      givenLabel: productLabel.get(swap.givenProductId) ?? '—',
+      receivedLabel: productLabel.get(swap.receivedProductId) ?? '—',
+      open: swap.closedAt ? 0 : swap.qty - swap.settledQty,
+    }))
+    .filter((row) => options.includeClosed || row.open > 0)
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Clôture à la main un échange de marque (rétabli hors de l'application, abandonné…). */
+export async function closeBrandSwap(
+  id: number,
+  input: { reason: string; closedBy?: string; actorRole?: UserRole },
+): Promise<void> {
+  assertRoleCan(input.actorRole, 'customer.manage');
+  const reason = input.reason.trim();
+  if (reason.length < 3) throw new Error('Indiquez un motif (3 caractères minimum).');
+  await db.transaction('rw', [db.brandSwaps, db.auditLog], async () => {
+    const swap = await db.brandSwaps.get(id);
+    if (!swap || swap.voidedAt) throw new Error('Échange de marque introuvable.');
+    if (swap.closedAt || swap.settledQty >= swap.qty) throw new Error('Cet échange est déjà rétabli.');
+    const now = new Date().toISOString();
+    await db.brandSwaps.update(id, { closedAt: now, closedBy: input.closedBy, closeReason: reason });
+    await db.auditLog.add({
+      at: now,
+      userName: input.closedBy,
+      action: 'brand_swap_close',
+      entity: 'brandSwap',
+      entityId: id,
+      reason,
+      summary: `Échange de marque clôturé à la main (${swap.qty - swap.settledQty} restant)`,
+    });
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -2425,6 +2617,7 @@ export async function validateDelivery(
       db.users,
       db.warehouses,
       db.dayClosures,
+      db.brandSwaps,
     ],
     async () => {
       const delivery = await db.deliveries.get(id);

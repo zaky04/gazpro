@@ -163,12 +163,13 @@ Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossie
 
 ## 5. Données et sauvegarde
 
-- Base IndexedDB **`gazpro-db`**, schéma Dexie **v11** (annulations tracées, `auditLog`, `Sale.createdById`, `brands`).
+- Base IndexedDB **`gazpro-db`**, schéma Dexie **v12** (annulations tracées, `auditLog`, `Sale.createdById`, `brands`, `brandSwaps`).
+- **Échange de marque (v12)** : en échange au comptoir, une ligne peut porter `returnedProductId` (vide d'une autre marque). Le vide entre en stock sous sa propre marque et un `BrandSwap` suit le client (aucune dette d'argent, caisse inchangée). Un échange inverse du même client rétablit automatiquement l'écart ; `closeBrandSwap` clôture à la main avec motif. L'annulation d'une vente est refusée si son écart est déjà rétabli.
 - **Marques (v11)** : `Product.brandId` identifie la marque de la bouteille ; `Product.supplierId` n'est plus qu'un fournisseur habituel facultatif. Le fournisseur se choisit à chaque approvisionnement (`Purchase.supplierId`). `ensureProductBrands` migre/importe les anciennes données (une marque par fournisseur).
 - Les données sont **locales à l'appareil et au navigateur** : aucune synchronisation
   automatique entre téléphone et PC.
 - `navigator.storage.persist()` est demandé au démarrage pour limiter l'éviction.
-- **Sauvegarde JSON v11** : `Paramètres → Sauvegarde & données` (administrateur seulement).
+- **Sauvegarde JSON v12** : `Paramètres → Sauvegarde & données` (administrateur seulement).
   - `Exporter la sauvegarde` → `gazpro-sauvegarde-AAAA-MM-JJ.json`.
   - `Importer une sauvegarde` → validation stricte (application, version, sections)
     puis **remplacement** de toutes les données.
