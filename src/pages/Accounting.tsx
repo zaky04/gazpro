@@ -1370,10 +1370,12 @@ export function AccountingPage() {
                   ? (report?.methods ?? [])
                       .map((row) => `${row.label} ${formatMoney(row.balance)}`)
                       .join(' · ')
-                  : `Solde global de la ${settings.labels.cash.toLowerCase()}`
+                  : (report?.cashBalance ?? 0) < 0
+                    ? 'Négatif : fonds de départ non enregistré (voir l’onglet Trésorerie)'
+                    : `${settings.labels.cash} actuellement en caisse`
               }
               icon={<Wallet className="size-4" />}
-              tone="amber"
+              tone={(report?.cashBalance ?? 0) < 0 ? 'rose' : 'amber'}
             />
             <Kpi
               label={`Créances (${settings.labels.credit.toLowerCase()})`}

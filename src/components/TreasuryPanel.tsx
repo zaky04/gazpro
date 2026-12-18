@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowDownToLine, ArrowUpFromLine, Landmark, Lock, Unlock, Wallet } from 'lucide-react';
-import { db, isCashMovement, loadMethodBalances } from '../db/db';
+import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Landmark, Lock, Unlock, Wallet } from 'lucide-react';
+import { db, isCashMovement, loadMethodBalances, saveCashEntry } from '../db/db';
 import type { BankEntry, CashPeriod } from '../db/types';
 import {
   bankBalanceOf,
@@ -350,12 +350,83 @@ function ClosePeriodModal({ start, onClose }: { start: string; onClose: () => vo
   );
 }
 
+function FundsModal({ onClose }: { onClose: () => void }) {
+  const { show } = useToast();
+  const { user } = useAuth();
+  const settings = useSettings();
+  const [amount, setAmount] = useState('');
+  const [label, setLabel] = useState('Fonds de départ');
+  const [date, setDate] = useState(dayKey(new Date()));
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  async function submit() {
+    setSaving(true);
+    setError('');
+    try {
+      await saveCashEntry({
+        direction: 'in',
+        amount: Number.parseInt(amount, 10) || 0,
+        label,
+        date: new Date(`${date}T08:00:00`).toISOString(),
+        createdBy: user?.name,
+        labels: settings.labels,
+      });
+      show('Apport enregistré dans la caisse.');
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Opération impossible.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Apport en caisse"
+      subtitle="Argent mis dans la caisse : fonds de départ, apport du propriétaire. Ce n’est pas une vente."
+      footer={
+        <div className="flex gap-2">
+          <Button variant="outline" className="flex-1" onClick={onClose}>
+            Annuler
+          </Button>
+          <Button className="flex-1" onClick={submit} disabled={saving}>
+            {saving ? 'Enregistrement…' : 'Enregistrer'}
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Montant (FCFA)">
+            <input type="number" min={0} inputMode="numeric" className={inputCls} value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
+          </Field>
+          <Field label="Date" hint="Avant le premier achat, si possible.">
+            <input type="date" className={inputCls} value={date} max={dayKey(new Date())} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+        </div>
+        <Field label="Nature">
+          <select className={inputCls} value={label} onChange={(e) => setLabel(e.target.value)}>
+            <option>Fonds de départ</option>
+            <option>Apport du propriétaire</option>
+            <option>Autre apport</option>
+          </select>
+        </Field>
+        {error ? <p className="rounded-md bg-red-50 px-3 py-2 text-[12px] text-red-700">{error}</p> : null}
+      </div>
+    </Modal>
+  );
+}
+
 export function TreasuryPanel() {
   const { can, user } = useAuth();
   const settings = useSettings();
   const { askVoid, dialog: voidDialog } = useVoidDialog();
   const [bankModal, setBankModal] = useState<'deposit' | 'withdrawal' | null>(null);
   const [closeOpen, setCloseOpen] = useState(false);
+  const [fundsOpen, setFundsOpen] = useState(false);
 
   const periods = useLiveQuery(async () => loadCashPeriods(), [], [] as CashPeriod[]);
   const entries = useLiveQuery(async () => loadBankEntries(), [], [] as BankEntry[]);
@@ -382,6 +453,20 @@ export function TreasuryPanel() {
   return (
     <div className="space-y-4">
       {voidDialog}
+
+      {cash < 0 ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3">
+          <AlertTriangle className="size-4 shrink-0 text-red-600" />
+          <p className="min-w-0 flex-1 text-[12.5px] leading-snug text-red-800">
+            La caisse est négative ({formatMoney(cash)}) : des achats ou dépenses ont été payés en espèces
+            sans que l’argent ait été enregistré dans la caisse. Il manque probablement le fonds de départ
+            ou un apport du propriétaire.
+          </p>
+          <Button size="sm" onClick={() => setFundsOpen(true)} disabled={!allowed}>
+            Enregistrer un apport
+          </Button>
+        </div>
+      ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Tile label={`${settings.labels.cash} (espèces)`} value={formatMoney(cash)} hint="Argent présent dans la caisse" tone="brand" />
@@ -410,6 +495,9 @@ export function TreasuryPanel() {
           <Tile label="Versé en banque" value={formatMoney(current.bankDeposited)} />
         </div>
         <div className="flex flex-wrap gap-2 px-4 pb-4 sm:px-5 sm:pb-5">
+          <Button variant="outline" onClick={() => setFundsOpen(true)} disabled={!allowed}>
+            <Wallet className="size-4" /> Apport en caisse
+          </Button>
           <Button variant="outline" onClick={() => setBankModal('deposit')} disabled={!allowed}>
             <ArrowUpFromLine className="size-4" /> Verser en banque
           </Button>
@@ -552,6 +640,7 @@ export function TreasuryPanel() {
       </Card>
 
       {bankModal ? <BankModal initialKind={bankModal} onClose={() => setBankModal(null)} /> : null}
+      {fundsOpen ? <FundsModal onClose={() => setFundsOpen(false)} /> : null}
       {closeOpen ? <ClosePeriodModal start={start} onClose={() => setCloseOpen(false)} /> : null}
     </div>
   );
