@@ -61,6 +61,7 @@ import {
 import { useToast } from '../components/Toast';
 import { useVoidDialog } from '../components/VoidModal';
 import { AuditLogModal } from '../components/AuditLogModal';
+import { TreasuryPanel } from '../components/TreasuryPanel';
 import { HistoryButton } from '../components/HistoryButton';
 import type { HistoryEntity } from '../db/history';
 import {
@@ -75,7 +76,7 @@ import {
   voidSupplierPayment,
 } from '../db/voids';
 
-type Tab = 'resume' | 'journal' | 'depenses' | 'cloture' | 'exports';
+type Tab = 'resume' | 'journal' | 'depenses' | 'tresorerie' | 'cloture' | 'exports';
 
 interface JournalEntry {
   key: string;
@@ -962,7 +963,11 @@ export function AccountingPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab');
   const tab: Tab =
-    rawTab === 'journal' || rawTab === 'depenses' || rawTab === 'cloture' || rawTab === 'exports'
+    rawTab === 'journal' ||
+    rawTab === 'depenses' ||
+    rawTab === 'tresorerie' ||
+    rawTab === 'cloture' ||
+    rawTab === 'exports'
       ? rawTab
       : 'resume';
   const [period, setPeriod] = useState<PeriodKey>('month');
@@ -1301,6 +1306,7 @@ export function AccountingPage() {
             { value: 'resume', label: 'Résumé' },
             { value: 'journal', label: 'Journal' },
             { value: 'depenses', label: settings.labels.expenses },
+            { value: 'tresorerie', label: 'Trésorerie' },
             { value: 'cloture', label: 'Clôture' },
             { value: 'exports', label: 'Exports' },
           ]}
@@ -1819,6 +1825,8 @@ export function AccountingPage() {
           </Card>
         </div>
       ) : null}
+
+      {tab === 'tresorerie' ? <TreasuryPanel /> : null}
 
       {tab === 'cloture' ? <ClosurePanel /> : null}
 

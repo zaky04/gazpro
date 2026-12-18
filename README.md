@@ -85,6 +85,20 @@ l'appareil.
 - Graphiques : ventes des 7 derniers jours, évolution des ventes, performance
   par produit.
 
+### Trésorerie, banque et résultats
+
+- **Trésorerie** (Comptabilité → onglet *Trésorerie*) : l'argent réellement présent. Vous choisissez la durée d'une
+  période comptable (semaine, quinzaine, mois ou nombre de jours, dans *Paramètres*). En fin de période, on
+  verse les espèces en banque, on compte la caisse et on clôture : le comptage est reporté sur la période suivante
+  et l'écart est tracé. Une période clôturée est verrouillée ; l'administrateur ou le propriétaire peut la rouvrir
+  (motif obligatoire, inscrit au journal d'audit).
+- **Banque** : chaque versement (ou retrait) sort les espèces de la caisse et alimente le solde bancaire. On ne peut
+  pas verser plus que les espèces en caisse. Un versement se corrige par une annulation, jamais par suppression.
+- **Résultats** (menu *Résultats*) : le dépôt gagne-t-il de l'argent ? Compte de résultat (chiffre d'affaires, coût
+  d'achat, marge brute, charges par catégorie, commissions, résultat net), comparaison avec la période précédente,
+  six derniers mois, seuil de rentabilité, et situation à ce jour (caisse, banque, stock, créances, dettes).
+  Cette page est distincte de la trésorerie : une vente à crédit compte dans le résultat mais pas dans la caisse.
+
 ### Paramètres
 
 - Informations du dépôt (nom, gérant, téléphone, adresse) affichées sur les reçus.

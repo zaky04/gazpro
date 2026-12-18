@@ -31,7 +31,7 @@ import {
   saveSettings,
 } from '../db/db';
 import type { Brand, PaymentMethod, Product, StoreLabels, StoreSettings, Supplier, User } from '../db/types';
-import { LOGO_STYLES } from '../db/types';
+import { CASH_PERIOD_MODES, LOGO_STYLES } from '../db/types';
 import { LOGO_STYLE_LABELS, LogoGlyph } from '../components/Logo';
 import { useSettings, useStock } from '../lib/hooks';
 import { useAuth } from '../lib/auth-context';
@@ -509,6 +509,8 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
   const [nif, setNif] = useState(settings.nif);
   const [rccm, setRccm] = useState(settings.rccm);
   const [backupDays, setBackupDays] = useState(String(settings.backupReminderDays));
+  const [periodDays, setPeriodDays] = useState(String(settings.cashPeriodDays));
+  const [bankName, setBankName] = useState(settings.bankAccountName);
   const [newSupplierName, setNewSupplierName] = useState('');
   const [newSupplierPhone, setNewSupplierPhone] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1309,6 +1311,54 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                   backupReminderDays: Math.min(365, Math.max(0, Number.parseInt(backupDays, 10) || 0)),
                 })
               }
+            />
+          </Field>
+          <Field
+            label="Période comptable de caisse"
+            hint="Durée entre deux clôtures de trésorerie : la caisse est comptée, puis versée en banque. Le comptage est reporté sur la période suivante."
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                className={cx(inputCls, 'max-w-[200px]')}
+                value={settings.cashPeriodMode}
+                onChange={(event) =>
+                  saveOption({ cashPeriodMode: event.target.value as StoreSettings['cashPeriodMode'] })
+                }
+              >
+                {CASH_PERIOD_MODES.map((mode) => (
+                  <option key={mode.key} value={mode.key}>
+                    {mode.label}
+                  </option>
+                ))}
+              </select>
+              {settings.cashPeriodMode === 'custom' ? (
+                <>
+                  <input
+                    type="number"
+                    min={1}
+                    max={366}
+                    inputMode="numeric"
+                    className={cx(inputCls, 'max-w-[100px]')}
+                    value={periodDays}
+                    onChange={(event) => setPeriodDays(event.target.value)}
+                    onBlur={() =>
+                      saveOption({
+                        cashPeriodDays: Math.min(366, Math.max(1, Number.parseInt(periodDays, 10) || 7)),
+                      })
+                    }
+                  />
+                  <span className="text-[12px] text-slate-500">jours</span>
+                </>
+              ) : null}
+            </div>
+          </Field>
+          <Field label="Compte bancaire par défaut" hint="Proposé lors des versements en banque.">
+            <input
+              className={cx(inputCls, 'max-w-[320px]')}
+              value={bankName}
+              onChange={(event) => setBankName(event.target.value)}
+              onBlur={() => saveOption({ bankAccountName: bankName.trim() })}
+              placeholder="Ex. Compte courant Ecobank"
             />
           </Field>
         </div>

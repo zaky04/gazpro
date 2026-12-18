@@ -9,6 +9,7 @@ import {
   IconLedger,
   IconMore,
   IconPurchase,
+  IconResults,
   IconRound,
   IconSale,
   IconSettings,
@@ -93,6 +94,13 @@ function buildNav(labels: StoreLabels): {
       label: 'Analyses',
       short: 'Analyses',
       icon: IconAnalytics,
+      permission: 'finance.view',
+    },
+    {
+      to: '/resultats',
+      label: 'Résultats',
+      short: 'Résultats',
+      icon: IconResults,
       permission: 'finance.view',
     },
     {

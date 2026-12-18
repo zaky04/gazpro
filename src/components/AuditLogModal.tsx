@@ -8,6 +8,8 @@ import { ShieldCheck } from 'lucide-react';
 const ACTION_LABELS: Record<AuditEntry['action'], string> = {
   void: 'Annulation',
   reopen_day: 'Journée rouverte',
+  close_period: 'Période clôturée',
+  reopen_period: 'Période rouverte',
   import: 'Import',
   reset: 'Remise à zéro',
   brand_swap_close: 'Échange de marque clôturé',

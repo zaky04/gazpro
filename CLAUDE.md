@@ -2,7 +2,7 @@
 
 > Fichier de reprise destiné à Claude Code ou à tout assistant qui poursuit le projet.
 > À lire avec `README.md` (guide utilisateur) et `ROADMAP.md` (feuille de route détaillée).
-> Dernière mise à jour : **17 décembre 2026**.
+> Dernière mise à jour : **18 décembre 2026**.
 
 ---
 
@@ -153,7 +153,7 @@ CLAUDE.md                      ce fichier
 ### Routage (HashRouter)
 
 `/#/` tableau de bord, `/#/vente`, `/#/livraisons`, `/#/clients`, `/#/stock`,
-`/#/depots`, `/#/inventaire`, `/#/achats`, `/#/analyses`, `/#/comptabilite`, `/#/equipe`,
+`/#/depots`, `/#/inventaire`, `/#/achats`, `/#/analyses`, `/#/resultats`, `/#/comptabilite`, `/#/equipe`,
 `/#/parametres`. Les pages sont chargées en lazy et précachées par le service worker.
 
 Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossier
@@ -163,7 +163,8 @@ Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossie
 
 ## 5. Données et sauvegarde
 
-- Base IndexedDB **`gazpro-db`**, schéma Dexie **v12** (annulations tracées, `auditLog`, `Sale.createdById`, `brands`, `brandSwaps`).
+- Base IndexedDB **`gazpro-db`**, schéma Dexie **v13** (annulations tracées, `auditLog`, `Sale.createdById`, `brands`, `brandSwaps`, `cashPeriods`, `bankEntries`).
+- **Trésorerie, banque et résultats (v13)** : `src/db/treasury.ts`. La **période comptable de caisse** (`settings.cashPeriodMode` semaine/quinzaine/mois/personnalisée, `cashPeriodDays`) se clôture dans Comptabilité → onglet **Trésorerie** (`closeCashPeriod`) : ouverture = comptage de la période précédente, entrées/sorties, versement en banque, théorique, comptage, écart. Une période clôturée **verrouille tous ses jours** (`assertDayOpen` → `findClosedPeriod`) ; seule la dernière se rouvre (`reopenCashPeriod`, admin/propriétaire, motif, audit). Un **versement en banque** (`saveBankEntry`, store `bankEntries`) = écriture `cash_out` de ref `bank:<id>` + ligne bancaire dans la même transaction ; refusé au-delà des espèces en caisse ; s'annule par `voidBankEntry` (jamais par `voidCashEntry`, qui le refuse). Le solde bancaire est la somme des `bankEntries` non annulées. La page **Résultats** (`/#/resultats`, `src/lib/results.ts`, permission `finance.view`) est **séparée de la trésorerie** : compte de résultat (CA gaz, coût, marge brute, frais de livraison, charges par catégorie + commissions versées, écarts de caisse, net), comparaison avec la période de même durée, six derniers mois, seuil de rentabilité, et situation (caisse, banque, mobile money, stock plein au prix d'achat, créances − dettes fournisseurs − consignes dues).
 - **Échange de marque (v12)** : en échange au comptoir, une ligne peut porter `returnedProductId` (vide d'une autre marque). Le vide entre en stock sous sa propre marque et un `BrandSwap` suit le client (aucune dette d'argent, caisse inchangée). Un échange inverse du même client rétablit automatiquement l'écart ; `closeBrandSwap` clôture à la main avec motif. L'annulation d'une vente est refusée si son écart est déjà rétabli.
 - **Modes de paiement (P6c, sans changement de schéma)** : `settings.paymentMethods` (espèces toujours actif ; Wave, Orange Money, MTN MoMo, Moov Money activables ; modes personnalisés possibles ; référence de transaction exigée ou non). `CashMovement.method` / `reference` (absent = espèces) et `Sale.paymentMethod` / `paymentRef`. **La caisse comptée = espèces seules** (`isCashMovement`, `loadCashBalance`, `closeDay`) ; chaque autre mode a son solde (`loadMethodBalances`, `Report.methods`) et son total de journée figé dans `DayClosure.methodTotals`. Les contre-passations d'annulation gardent le mode d'origine. Un retrait mobile money vers la caisse = deux écritures manuelles (sortie du mode, entrée en espèces).
 - **Options activables (P6d, sans changement de schéma, toutes désactivées par défaut)** : `settings.accessoriesEnabled` (produits `kind:'accessory'` : jamais de consigne ni de vide, ni en échange ni avec consigne), `officialPriceAlert` (+ `Product.officialPrice`, alerte seulement, jamais bloquante), `showLegalIds` + `nif` / `rccm` (reçu, partage WhatsApp, relevé client ; composant `LegalIds`), `dailySummaryEnabled` (bouton « Résumé WhatsApp » du tableau de bord, vers `settings.phone`), `backupReminderDays` (7 par défaut, 0 = off) avec `lastBackupAt` mis à jour par `downloadBackup` (hors copies de sécurité). Les accessoires comptent dans le CA « produits » comme les bouteilles.
@@ -171,7 +172,7 @@ Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossie
 - Les données sont **locales à l'appareil et au navigateur** : aucune synchronisation
   automatique entre téléphone et PC.
 - `navigator.storage.persist()` est demandé au démarrage pour limiter l'éviction.
-- **Sauvegarde JSON v12** : `Paramètres → Sauvegarde & données` (administrateur seulement).
+- **Sauvegarde JSON v13** : `Paramètres → Sauvegarde & données` (administrateur seulement).
   - `Exporter la sauvegarde` → `gazpro-sauvegarde-AAAA-MM-JJ.json`.
   - `Importer une sauvegarde` → validation stricte (application, version, sections)
     puis **remplacement** de toutes les données.
@@ -179,7 +180,7 @@ Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossie
   `purchaseItems`, `sales`, `saleItems`, `expenses`, `emptyReturns`, `adjustments`,
   `inventories`, `warehouses`, `transfers`, `stockMovements`, `cashMovements`,
   `customers`, `customerPrices`, `creditMovements`, `creditReminders`,
-  `commissionPayments`, `supplierPayments`, `dayClosures`, `deliveries`,
+  `commissionPayments`, `supplierPayments`, `dayClosures`, `cashPeriods`, `bankEntries`, `deliveries`,
   `deliverySettlements`.
 - **Limite de sécurité connue** : IndexedDB n'est pas chiffrée au repos. Le PIN protège
   l'interface, pas les fichiers du navigateur. Sauvegardes régulières recommandées.

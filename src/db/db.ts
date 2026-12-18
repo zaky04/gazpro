@@ -17,6 +17,8 @@ import type {
   CustomerPrice,
   CustomerRow,
   DayClosure,
+  BankEntry,
+  CashPeriod,
   Delivery,
   DeliveryItem,
   DeliveryPaymentTiming,
@@ -60,7 +62,7 @@ import type {
   Warehouse,
   AuditEntry,
 } from './types';
-import { LOGO_STYLES } from './types';
+import { CASH_PERIOD_MODES, LOGO_STYLES } from './types';
 import { dayKey } from '../lib/dates';
 import {
   CASH_METHOD,
@@ -94,6 +96,8 @@ export const db = new Dexie('gazpro-db') as Dexie & {
   commissionPayments: EntityTable<CommissionPayment, 'id'>;
   supplierPayments: EntityTable<SupplierPayment, 'id'>;
   dayClosures: EntityTable<DayClosure, 'id'>;
+  cashPeriods: EntityTable<CashPeriod, 'id'>;
+  bankEntries: EntityTable<BankEntry, 'id'>;
   deliveries: EntityTable<Delivery, 'id'>;
   deliverySettlements: EntityTable<DeliverySettlement, 'id'>;
   auditLog: EntityTable<AuditEntry, 'id'>;
@@ -480,6 +484,41 @@ db.version(12)
     settings: 'key',
   });
 
+// v13 : périodes comptables de caisse (`cashPeriods`) et versements en banque (`bankEntries`).
+// Aucune donnée existante n'est réécrite.
+db.version(13).stores({
+  suppliers: '++id, name',
+  brands: '++id, name, active',
+  brandSwaps: '++id, date, saleId, customerId',
+  products: '++id, supplierId, brandId, name, active',
+  purchases: '++id, date, supplierId, paymentMode',
+  purchaseItems: '++id, purchaseId, productId',
+  sales: '++id, date, mode, paymentMode, customerId, number, deliveryId',
+  saleItems: '++id, saleId, productId',
+  expenses: '++id, date, category',
+  emptyReturns: '++id, date, productId, customerId',
+  adjustments: '++id, date, productId',
+  inventories: '++id, date, status, number',
+  warehouses: '++id, name, active',
+  transfers: '++id, date, fromWarehouseId, toWarehouseId, number',
+  stockMovements: '++id, date, productId, type, ref, warehouseId',
+  cashMovements: '++id, date, type, ref',
+  customers: '++id, name, active',
+  customerPrices: '++id, customerId, productId, &[customerId+productId]',
+  creditMovements: '++id, date, customerId, type, saleId, ref',
+  creditReminders: '++id, date, customerId, channel',
+  commissionPayments: '++id, date, userId, period',
+  supplierPayments: '++id, date, supplierId',
+  dayClosures: '++id, &day',
+  cashPeriods: '++id, &start, end',
+  bankEntries: '++id, date, kind',
+  deliveries: '++id, date, status, customerId, driverId, number, saleId',
+  deliverySettlements: '++id, date, driverId',
+  auditLog: '++id, at, action, entity',
+  users: '++id, name, role, active',
+  settings: 'key',
+});
+
 /**
  * Rattache à une marque tout produit qui n'en a pas. Jusqu'à la v10, la « marque »
  * d'un produit était le nom de son fournisseur : une marque du même nom est créée
@@ -587,6 +626,9 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   lastBackupAt: '',
   dailySummaryEnabled: false,
   logoStyle: 'plein',
+  cashPeriodMode: 'month',
+  cashPeriodDays: 7,
+  bankAccountName: '',
 };
 
 function readStringList(value: string | undefined, fallback: string[]): string[] {
@@ -635,6 +677,14 @@ export async function getSettings(): Promise<StoreSettings> {
     lastBackupAt: map.get('lastBackupAt') || '',
     dailySummaryEnabled: map.get('dailySummaryEnabled') === 'true',
     logoStyle: LOGO_STYLES.find((style) => style === map.get('logoStyle')) ?? DEFAULT_SETTINGS.logoStyle,
+    cashPeriodMode:
+      CASH_PERIOD_MODES.find((mode) => mode.key === map.get('cashPeriodMode'))?.key ??
+      DEFAULT_SETTINGS.cashPeriodMode,
+    cashPeriodDays: (() => {
+      const days = Number.parseInt(map.get('cashPeriodDays') ?? '', 10);
+      return Number.isFinite(days) && days >= 1 ? Math.min(366, days) : DEFAULT_SETTINGS.cashPeriodDays;
+    })(),
+    bankAccountName: map.get('bankAccountName') || '',
   };
 }
 
@@ -765,9 +815,16 @@ async function nextDocNumber(
   return `${DOC_PREFIX[kind]}-${year}-${String(next).padStart(4, '0')}`;
 }
 
+/** Période comptable de caisse clôturée qui contient ce jour, s'il y en a une. */
+export async function findClosedPeriod(day: string): Promise<CashPeriod | undefined> {
+  const candidate = await db.cashPeriods.where('start').belowOrEqual(day).reverse().first();
+  return candidate && candidate.end >= day ? candidate : undefined;
+}
+
 export async function isDayClosed(date: string | Date): Promise<boolean> {
   const day = dayKey(date);
-  return (await db.dayClosures.where('day').equals(day).count()) > 0;
+  if ((await db.dayClosures.where('day').equals(day).count()) > 0) return true;
+  return Boolean(await findClosedPeriod(day));
 }
 
 /**
@@ -794,6 +851,12 @@ export async function assertDayOpen(date: string | Date): Promise<void> {
     });
     throw new Error(
       `La journée du ${label} est clôturée. Rouvrez-la dans la comptabilité avant toute modification.`,
+    );
+  }
+  const period = await findClosedPeriod(day);
+  if (period) {
+    throw new Error(
+      `Cette date appartient à la période comptable du ${period.start} au ${period.end}, déjà clôturée. Rouvrez la période dans la comptabilité (onglet Trésorerie) avant toute modification.`,
     );
   }
 }

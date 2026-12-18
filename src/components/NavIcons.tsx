@@ -66,6 +66,9 @@ export const IconPurchase = ({ className }: NavIconProps) =>
 export const IconAnalytics = ({ className }: NavIconProps) =>
   base(<path d="M3 20h18M6 20v-7M11 20V6M16 20v-9M21 20v-5" />, className, 2);
 
+export const IconResults = ({ className }: NavIconProps) =>
+  base(<path d="M12 3v18M4 7h16M4 7l-2 7h6zM20 7l-2 7h6zM8 21h8" />, className);
+
 export const IconLedger = ({ className }: NavIconProps) =>
   base(<path d="M4 5h16v14H4zM4 9.5h16M9.5 9.5V19M4 14.2h16" />, className);
 

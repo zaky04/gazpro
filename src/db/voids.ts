@@ -484,6 +484,9 @@ export async function voidCashEntry(id: number, options: VoidOptions): Promise<v
   const movement = await db.cashMovements.get(id);
   if (!movement || (movement.type !== 'cash_in' && movement.type !== 'cash_out')) return;
   if (movement.voidedAt) throw new Error('Cette opération est déjà annulée.');
+  if (movement.ref?.startsWith('bank:')) {
+    throw new Error('Ce mouvement est un versement en banque : annulez-le depuis l’onglet Trésorerie.');
+  }
   if (movement.ref?.startsWith('delivery-settlement:')) {
     throw new Error(
       'Cette remise est la trace de la caisse livreur : elle ne s’annule pas. Les livraisons restent soldées.',
@@ -505,6 +508,77 @@ export async function voidCashEntry(id: number, options: VoidOptions): Promise<v
       ref: movement.ref,
       reason,
       summary: `Mouvement de caisse « ${movement.label} » annulé (${Math.round(movement.amount)} FCFA)`,
+    });
+  });
+}
+
+export async function voidBankEntry(id: number, options: VoidOptions): Promise<void> {
+  const entry = await db.bankEntries.get(id);
+  if (!entry) return;
+  if (entry.voidedAt) throw new Error('Cette opération est déjà annulée.');
+  const { reason, by } = prepare(options, entry.date);
+  const now = new Date().toISOString();
+  await assertDayOpen(now);
+  await db.transaction('rw', [db.bankEntries, db.cashMovements, db.auditLog], async () => {
+    const fresh = await db.bankEntries.get(id);
+    if (!fresh || fresh.voidedAt) throw new Error('Cette opération est déjà annulée.');
+    const all = await db.bankEntries.toArray();
+    const bank = all
+      .filter((row) => !row.voidedAt)
+      .reduce((sum, row) => sum + (row.kind === 'deposit' ? row.amount : -row.amount), 0);
+    if (entry.kind === 'deposit' && bank - entry.amount < -0.5) {
+      throw new Error('Annulation impossible : le solde bancaire deviendrait négatif (des retraits ont été faits depuis).');
+    }
+    if (entry.kind === 'withdrawal') {
+      const cash = (await db.cashMovements.toArray())
+        .filter((m) => !m.method || m.method === 'cash')
+        .reduce((sum, m) => sum + m.amount, 0);
+      if (cash - entry.amount < -0.5) {
+        throw new Error('Annulation impossible : la caisse deviendrait négative.');
+      }
+    }
+    await reverseCash(`bank:${id}`, now, by, reason);
+    await db.bankEntries.update(id, mark(now, by, reason));
+    await audit({
+      at: now,
+      actor: options.actor,
+      action: 'void',
+      entity: 'bankEntry',
+      entityId: id,
+      reason,
+      summary: `${entry.kind === 'deposit' ? 'Versement en banque' : 'Retrait de la banque'} #${id} annulé (${Math.round(entry.amount)} FCFA)`,
+    });
+  });
+}
+
+/** Rouvre la dernière période comptable clôturée (administrateur ou propriétaire, motif obligatoire). */
+export async function reopenCashPeriod(periodId: number, options: VoidOptions): Promise<void> {
+  const period = await db.cashPeriods.get(periodId);
+  if (!period) return;
+  const reason = options.reason?.trim() ?? '';
+  if (reason.length < MIN_REASON) {
+    throw new Error('Indiquez le motif de la réouverture (au moins 3 caractères).');
+  }
+  const role = requireActor(options.actor);
+  if (role !== 'admin' && role !== 'owner') {
+    throw new Error('Seuls l’administrateur et le propriétaire peuvent rouvrir une période.');
+  }
+  const now = new Date().toISOString();
+  await db.transaction('rw', [db.cashPeriods, db.auditLog], async () => {
+    const last = await db.cashPeriods.orderBy('start').last();
+    if (last?.id !== periodId) {
+      throw new Error('Seule la dernière période clôturée peut être rouverte.');
+    }
+    await db.cashPeriods.delete(periodId);
+    await audit({
+      at: now,
+      actor: options.actor,
+      action: 'reopen_period',
+      entity: 'cashPeriod',
+      entityId: periodId,
+      ref: `${period.start}/${period.end}`,
+      reason,
+      summary: `Période du ${period.start} au ${period.end} rouverte`,
     });
   });
 }

@@ -635,6 +635,69 @@ export interface StoreSettings {
   dailySummaryEnabled: boolean;
   /** Style du logo (bouteille) : pleine sur fond pétrole, inversée sur fond papier, ou au trait. */
   logoStyle: LogoStyle;
+  /** Durée d'une période comptable de caisse (clôture, report, versement en banque). */
+  cashPeriodMode: CashPeriodMode;
+  /** Nombre de jours quand la période est « personnalisée ». */
+  cashPeriodDays: number;
+  /** Nom du compte bancaire proposé par défaut pour les versements. */
+  bankAccountName: string;
+}
+
+export type CashPeriodMode = 'week' | 'fortnight' | 'month' | 'custom';
+
+export const CASH_PERIOD_MODES: { key: CashPeriodMode; label: string }[] = [
+  { key: 'week', label: 'Semaine' },
+  { key: 'fortnight', label: 'Quinzaine' },
+  { key: 'month', label: 'Mois' },
+  { key: 'custom', label: 'Personnalisée' },
+];
+
+/**
+ * Période comptable de caisse clôturée : solde d'ouverture reporté, flux, comptage physique,
+ * écart. Le comptage devient le solde d'ouverture de la période suivante.
+ */
+export interface CashPeriod {
+  id?: number;
+  /** Premier jour (YYYY-MM-DD) */
+  start: string;
+  /** Dernier jour inclus (YYYY-MM-DD) */
+  end: string;
+  closedAt: string;
+  closedBy?: string;
+  /** Espèces en caisse à l'ouverture (comptage de la période précédente) */
+  openingCash: number;
+  /** Entrées d'espèces de la période (hors versements en banque) */
+  inflows: number;
+  /** Sorties d'espèces de la période (hors versements en banque) */
+  outflows: number;
+  /** Espèces versées en banque pendant la période (net des retraits) */
+  bankDeposited: number;
+  expectedCash: number;
+  countedCash: number;
+  difference: number;
+  methodTotals?: MethodTotal[];
+  note?: string;
+}
+
+export type BankEntryKind = 'deposit' | 'withdrawal';
+
+/** Versement des espèces en banque (ou retrait de la banque vers la caisse). */
+export interface BankEntry {
+  id?: number;
+  date: string;
+  kind: BankEntryKind;
+  /** Montant positif ; le sens est donné par `kind` */
+  amount: number;
+  /** Compte ou établissement (texte libre) */
+  account: string;
+  /** Numéro de bordereau / référence */
+  reference?: string;
+  note?: string;
+  createdBy?: string;
+  createdAt: string;
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
 }
 
 export type LogoStyle = 'plein' | 'inverse' | 'trait';
@@ -839,6 +902,8 @@ export interface SupplierBalance {
 export type AuditAction =
   | 'void'
   | 'reopen_day'
+  | 'close_period'
+  | 'reopen_period'
   | 'import'
   | 'reset'
   | 'brand_swap_close';

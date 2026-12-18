@@ -15,6 +15,9 @@ import type { Permission } from './lib/permissions';
 const DashboardPage = lazy(() =>
   import('./pages/Dashboard').then((m) => ({ default: m.DashboardPage })),
 );
+const ResultsPage = lazy(() =>
+  import('./pages/Results').then((m) => ({ default: m.ResultsPage })),
+);
 const SalePage = lazy(() => import('./pages/Sale').then((m) => ({ default: m.SalePage })));
 const DeliveriesPage = lazy(() =>
   import('./pages/Deliveries').then((m) => ({ default: m.DeliveriesPage })),
@@ -135,6 +138,14 @@ export function App() {
                   element={
                     <RequirePermission permission="finance.view">
                       <AnalyticsPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="resultats"
+                  element={
+                    <RequirePermission permission="finance.view">
+                      <ResultsPage />
                     </RequirePermission>
                   }
                 />
