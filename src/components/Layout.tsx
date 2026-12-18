@@ -1,24 +1,22 @@
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { LockKeyhole, LogOut, WifiOff, Wifi } from 'lucide-react';
 import {
-  ClipboardList,
-  BarChart3,
-  LayoutDashboard,
-  LockKeyhole,
-  LogOut,
-  MapPinned,
-  MoreHorizontal,
-  Package,
-  Settings,
-  ShoppingCart,
-  Target,
-  Truck,
-  Users,
-  Wallet,
-  Warehouse,
-  WifiOff,
-  Wifi,
-} from 'lucide-react';
+  IconAnalytics,
+  IconCount,
+  IconCustomers,
+  IconHome,
+  IconLedger,
+  IconMore,
+  IconPurchase,
+  IconRound,
+  IconSale,
+  IconSettings,
+  IconStock,
+  IconTeam,
+  IconWarehouse,
+  type NavIconProps,
+} from './NavIcons';
 import { LogoFull, LogoMark } from './Logo';
 import { useCashBalance, useOnline, useSettings } from '../lib/hooks';
 import { useAuth } from '../lib/auth-context';
@@ -34,7 +32,7 @@ function buildNav(labels: StoreLabels): {
   to: string;
   label: string;
   short: string;
-  icon: typeof LayoutDashboard;
+  icon: (props: NavIconProps) => ReactNode;
   permission: Permission;
   end?: boolean;
 }[] {
@@ -43,7 +41,7 @@ function buildNav(labels: StoreLabels): {
       to: '/',
       label: 'Tableau de bord',
       short: 'Accueil',
-      icon: LayoutDashboard,
+      icon: IconHome,
       permission: 'dashboard.view',
       end: true,
     },
@@ -51,71 +49,71 @@ function buildNav(labels: StoreLabels): {
       to: '/vente',
       label: `Nouvelle ${labels.sale.toLowerCase()}`,
       short: labels.sale,
-      icon: ShoppingCart,
+      icon: IconSale,
       permission: 'sale.create',
     },
     {
       to: '/livraisons',
       label: labels.deliveries,
       short: 'Tournée',
-      icon: MapPinned,
+      icon: IconRound,
       permission: 'delivery.view',
     },
     {
       to: '/clients',
       label: `${labels.customers} & ${labels.credit.toLowerCase()}`,
       short: labels.customers,
-      icon: Users,
+      icon: IconCustomers,
       permission: 'customer.view',
     },
-    { to: '/stock', label: 'Stock', short: 'Stock', icon: Package, permission: 'stock.view' },
+    { to: '/stock', label: 'Stock', short: 'Stock', icon: IconStock, permission: 'stock.view' },
     {
       to: '/depots',
       label: `${labels.warehouses} & ${labels.transfers.toLowerCase()}`,
       short: labels.warehouses,
-      icon: Warehouse,
+      icon: IconWarehouse,
       permission: 'stock.view',
     },
     {
       to: '/inventaire',
       label: labels.inventory,
       short: 'Comptage',
-      icon: ClipboardList,
+      icon: IconCount,
       permission: 'stock.adjust',
     },
     {
       to: '/achats',
       label: labels.purchase,
       short: labels.purchase,
-      icon: Truck,
+      icon: IconPurchase,
       permission: 'purchase.manage',
     },
     {
       to: '/analyses',
       label: 'Analyses',
       short: 'Analyses',
-      icon: BarChart3,
+      icon: IconAnalytics,
       permission: 'finance.view',
     },
     {
       to: '/comptabilite',
       label: 'Comptabilité',
       short: 'Compta',
-      icon: Wallet,
+      icon: IconLedger,
       permission: 'accounting.view',
     },
     {
       to: '/equipe',
       label: `Équipe & ${labels.commissions.toLowerCase()}`,
       short: 'Équipe',
-      icon: Target,
+      icon: IconTeam,
       permission: 'users.manage',
     },
     {
       to: '/parametres',
       label: 'Paramètres',
       short: 'Réglages',
-      icon: Settings,
+      icon: IconSettings,
       permission: 'settings.view',
     },
   ];
@@ -312,7 +310,7 @@ export function Layout() {
                     to="/parametres"
                     className="mt-1 flex items-center gap-2 rounded-[3px] px-2.5 py-2 text-[12px] font-medium text-slate-600 hover:bg-slate-100"
                   >
-                    <Settings className="size-4" /> Paramètres
+                    <IconSettings className="size-4" /> Paramètres
                   </NavLink>
                 ) : null}
                 <button
@@ -410,7 +408,7 @@ export function Layout() {
                     : 'text-slate-500',
                 )}
               >
-                <MoreHorizontal className="size-[18px]" />
+                <IconMore className="size-[20px]" />
                 Plus
               </button>
               {moreOpen ? (
