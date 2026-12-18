@@ -1,6 +1,19 @@
-export type PeriodKey = 'today' | '7d' | '30d' | 'month' | 'all';
+export type PresetPeriod = 'today' | '7d' | '30d' | 'month' | 'all';
+/** Période libre : `range:AAAA-MM-JJ:AAAA-MM-JJ` (un seul jour si les deux dates sont égales). */
+export type PeriodKey = PresetPeriod | `range:${string}`;
 
-export const PERIODS: { key: PeriodKey; label: string }[] = [
+export function rangeKey(from: string, to: string): PeriodKey {
+  return to < from ? `range:${to}:${from}` : `range:${from}:${to}`;
+}
+
+export function parseRangeKey(key: PeriodKey): { from: string; to: string } | null {
+  if (!key.startsWith('range:')) return null;
+  const [, from, to] = key.split(':');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from ?? '') || !/^\d{4}-\d{2}-\d{2}$/.test(to ?? '')) return null;
+  return { from, to };
+}
+
+export const PERIODS: { key: PresetPeriod; label: string }[] = [
   { key: 'today', label: "Aujourd'hui" },
   { key: '7d', label: '7 jours' },
   { key: '30d', label: '30 jours' },
@@ -41,6 +54,17 @@ export function dayKey(date: Date | string): string {
 export function getPeriodRange(key: PeriodKey): DateRange {
   const now = new Date();
   const end = endOfDay(now);
+  const custom = parseRangeKey(key);
+  if (custom) {
+    const start = startOfDay(new Date(`${custom.from}T12:00:00`));
+    const stop = endOfDay(new Date(`${custom.to}T12:00:00`));
+    const fmt = (d: Date) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+    return {
+      start,
+      end: stop,
+      label: custom.from === custom.to ? fmt(start) : `Du ${fmt(start)} au ${fmt(stop)}`,
+    };
+  }
   switch (key) {
     case 'today':
       return { start: startOfDay(now), end, label: "Aujourd'hui" };

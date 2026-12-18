@@ -263,6 +263,10 @@ function buildDaily(
   const today = startOfDay();
   let start = startOfDay(range.start);
   if (period === 'all') start = startOfDay(addDays(today, -29));
+  // Longue période libre : le graphique ne garde que les 60 derniers jours de la plage.
+  if (period.startsWith('range:') && range.end.getTime() - start.getTime() > 60 * 86_400_000) {
+    start = startOfDay(addDays(range.end, -59));
+  }
   if (period === 'today') start = today;
 
   const byDay = new Map<string, DailyPoint>();

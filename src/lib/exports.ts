@@ -32,7 +32,7 @@ export function downloadCsv(filename: string, rows: (string | number | undefined
 }
 
 function periodSuffix(period: PeriodKey): string {
-  return period === 'all' ? 'tout' : period;
+  return period === 'all' ? 'tout' : period.replace(/:/g, '_');
 }
 
 function periodFile(period: PeriodKey): string {

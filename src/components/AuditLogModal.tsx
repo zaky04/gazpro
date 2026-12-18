@@ -1,8 +1,11 @@
+import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import type { AuditEntry } from '../db/types';
 import { Badge, EmptyState, Modal } from './ui';
 import { formatDateTime } from '../lib/format';
+import { getPeriodRange, isInRange, type PeriodKey } from '../lib/dates';
+import { PeriodPicker } from './PeriodPicker';
 import { ShieldCheck } from 'lucide-react';
 
 const ACTION_LABELS: Record<AuditEntry['action'], string> = {
@@ -16,10 +19,16 @@ const ACTION_LABELS: Record<AuditEntry['action'], string> = {
 };
 
 /** Lecture seule du journal d'audit : qui a annulé quoi, quand et pourquoi. */
-export function AuditLogModal({ onClose }: { onClose: () => void }) {
+export function AuditLogModal({ onClose, initialPeriod = 'all' }: { onClose: () => void; initialPeriod?: PeriodKey }) {
+  const [period, setPeriod] = useState<PeriodKey>(initialPeriod);
   const entries = useLiveQuery(
-    async () => (await db.auditLog.toArray()).sort((a, b) => b.at.localeCompare(a.at)),
-    [],
+    async () => {
+      const range = getPeriodRange(period);
+      return (await db.auditLog.toArray())
+        .filter((entry) => period === 'all' || isInRange(entry.at, range))
+        .sort((a, b) => b.at.localeCompare(a.at));
+    },
+    [period],
     [] as AuditEntry[],
   );
   return (
@@ -30,11 +39,14 @@ export function AuditLogModal({ onClose }: { onClose: () => void }) {
       subtitle="Annulations, réouvertures de journée, imports et remises à zéro. Ce journal ne peut pas être modifié."
       width="lg"
     >
+      <div className="mb-3">
+        <PeriodPicker value={period} onChange={setPeriod} />
+      </div>
       {entries.length === 0 ? (
         <EmptyState
           icon={<ShieldCheck className="size-5" />}
           title="Aucune entrée"
-          description="Les annulations apparaîtront ici avec leur motif."
+          description="Aucune action tracée sur cette période."
         />
       ) : (
         <ul className="divide-y divide-slate-100 rounded-md border border-slate-200">

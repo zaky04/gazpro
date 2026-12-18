@@ -21,7 +21,9 @@ import type { PurchasePaymentMode, SupplierBalance, SupplierPayment } from '../d
 import { useStock, useSettings } from '../lib/hooks';
 import { CASH_VALUE, PaymentMethodField, type PaymentMethodValue } from '../components/PaymentMethodField';
 import { useAuth } from '../lib/auth-context';
-import { dayKey } from '../lib/dates';
+import { dayKey, getPeriodRange, isInRange, type PeriodKey } from '../lib/dates';
+import { PeriodPicker } from '../components/PeriodPicker';
+import { PointCard } from '../components/PeriodSummary';
 import { formatDate, formatMoney } from '../lib/format';
 import { cx } from '../lib/cx';
 import {
@@ -316,6 +318,12 @@ export function PurchasesPage() {
     [],
   );
   const purchaseItems = useLiveQuery(async () => db.purchaseItems.toArray(), [], []);
+  const [historyPeriod, setHistoryPeriod] = useState<PeriodKey>('all');
+  const historyRange = useMemo(() => getPeriodRange(historyPeriod), [historyPeriod]);
+  const shownPurchases = useMemo(
+    () => purchases.filter((purchase) => isInRange(purchase.date, historyRange)),
+    [purchases, historyRange],
+  );
 
   const suppliersById = useMemo(
     () => new Map(suppliers.map((supplier) => [supplier.id!, supplier.name])),
@@ -729,10 +737,40 @@ export function PurchasesPage() {
       <Card className="mt-4">
         <CardHeader
           title={`Historique — ${settings.labels.purchases}`}
-          subtitle="Les dernières réceptions de gaz"
+          subtitle={`${historyRange.label} · ${shownPurchases.length} réception(s)`}
         />
         <div className="px-4 pb-3 sm:px-5">
-          {purchases.length === 0 ? (
+          <div className="mb-3">
+            <PeriodPicker value={historyPeriod} onChange={setHistoryPeriod} />
+          </div>
+          {historyPeriod !== 'all' ? (
+            <div className="mb-3">
+              <PointCard
+                title="Le point"
+                range={historyRange.label}
+                lines={[
+                  {
+                    label: 'Réceptions payées comptant',
+                    count: shownPurchases.filter((p) => p.paymentMode !== 'credit').length,
+                    amount: shownPurchases.filter((p) => p.paymentMode !== 'credit').reduce((sum, p) => sum + p.total, 0),
+                  },
+                  {
+                    label: 'Réceptions à crédit',
+                    count: shownPurchases.filter((p) => p.paymentMode === 'credit').length,
+                    amount: shownPurchases.filter((p) => p.paymentMode === 'credit').reduce((sum, p) => sum + p.total, 0),
+                  },
+                  {
+                    label: `${settings.labels.bottles} reçues`,
+                    count: purchaseItems
+                      .filter((item) => shownPurchases.some((p) => p.id === item.purchaseId))
+                      .reduce((sum, item) => sum + item.qty, 0),
+                    amount: shownPurchases.reduce((sum, p) => sum + p.total, 0),
+                  },
+                ]}
+              />
+            </div>
+          ) : null}
+          {shownPurchases.length === 0 ? (
             <EmptyState
               icon={<Truck className="size-5" />}
               title="Aucun enregistrement"
@@ -740,7 +778,7 @@ export function PurchasesPage() {
             />
           ) : (
             <ul className="divide-y divide-slate-100">
-              {purchases.map((purchase) => {
+              {shownPurchases.map((purchase) => {
                 const items = purchaseItems.filter((item) => item.purchaseId === purchase.id);
                 const expanded = expandedId === purchase.id;
                 return (

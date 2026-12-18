@@ -348,7 +348,7 @@ export function DashboardPage() {
             action={
               can('accounting.view') ? (
                 <Link
-                  to="/comptabilite?tab=journal"
+                  to="/comptabilite?tab=journal&kind=sale"
                   className="inline-flex items-center gap-1 text-[12px] font-medium text-brand-700 hover:text-brand-800"
                 >
                   Journal <ArrowRight className="size-3.5" />

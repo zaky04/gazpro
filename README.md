@@ -98,6 +98,7 @@ l'appareil.
   d'achat, marge brute, charges par catégorie, commissions, résultat net), comparaison avec la période précédente,
   six derniers mois, seuil de rentabilité, et situation à ce jour (caisse, banque, stock, créances, dettes).
   Cette page est distincte de la trésorerie : une vente à crédit compte dans le résultat mais pas dans la caisse.
+- **Choisir une date** : la comptabilité (résumé, journal, exports), l'historique des approvisionnements et le journal d'audit proposent un sélecteur *Date…* : un jour ou une plage quelconque, avec des flèches pour passer au jour précédent ou suivant. Le journal affiche « Le point » (une ligne par type d'opération), les actions tracées de la période et un filtre par type (ventes, achats, dépenses…).
 - **Liquidité** : une sortie d'argent est refusée si le portefeuille ne contient pas assez : la caisse ne peut jamais être négative. Sans argent disponible, on enregistre un apport ou on passe à crédit.
 - **Dettes & créances** (Comptabilité → onglet *Dettes & créances*) : ce qu'on vous doit (clients à crédit, avances) et ce que vous devez (fournisseurs, salaires, loyer, factures, emprunts), chaque ligne avec son motif et l'action qui l'a engendrée. Rien ne touche la trésorerie avant un règlement, qui entre ou sort par le portefeuille choisi.
 - **Bénéfice réalisé** : deux chiffres sont affichés, le résultat calculé à la vente et le bénéfice réalisé. Une

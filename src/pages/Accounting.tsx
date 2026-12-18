@@ -61,6 +61,8 @@ import {
 import { useToast } from '../components/Toast';
 import { useVoidDialog } from '../components/VoidModal';
 import { AuditLogModal } from '../components/AuditLogModal';
+import { PeriodPicker } from '../components/PeriodPicker';
+import { AuditActions, PointCard, type SummaryLine } from '../components/PeriodSummary';
 import { TreasuryPanel } from '../components/TreasuryPanel';
 import { DebtsPanel } from '../components/DebtsPanel';
 import { HistoryButton } from '../components/HistoryButton';
@@ -980,6 +982,9 @@ export function AccountingPage() {
   const [detail, setDetail] = useState<{ type: 'sale' | 'purchase'; id: number } | null>(null);
   const [cashModal, setCashModal] = useState<'in' | 'out' | null>(null);
   const [expandedEntry, setExpandedEntry] = useState<string | null>(null);
+  const [kindFilter, setKindFilter] = useState<'all' | JournalEntry['kind']>(
+    searchParams.get('kind') === 'sale' ? 'sale' : 'all',
+  );
   const kindMetaMap = useMemo(() => kindMeta(settings.labels), [settings.labels]);
 
   function changeTab(next: Tab) {
@@ -1192,8 +1197,11 @@ export function AccountingPage() {
 
   const range = getPeriodRange(period);
   const filteredEntries = useMemo(
-    () => data.entries.filter((entry) => isInRange(entry.date, range)),
-    [data.entries, range],
+    () =>
+      data.entries.filter(
+        (entry) => isInRange(entry.date, range) && (kindFilter === 'all' || entry.kind === kindFilter),
+      ),
+    [data.entries, range, kindFilter],
   );
   const filteredExpenses = useMemo(
     () => data.expenses.filter((expense) => isInRange(expense.date, range)),
@@ -1212,6 +1220,17 @@ export function AccountingPage() {
   }, [filteredEntries]);
 
   const daily = report?.daily ?? [];
+  const journalPoint = useMemo<SummaryLine[]>(() => {
+    const lines = new Map<string, SummaryLine>();
+    for (const entry of filteredEntries) {
+      const label = kindMetaMap[entry.kind].label;
+      const line = lines.get(label) ?? { label, count: 0, amount: 0 };
+      line.count += 1;
+      line.amount += entry.amount;
+      lines.set(label, line);
+    }
+    return [...lines.values()].sort((a, b) => b.count - a.count);
+  }, [filteredEntries, kindMetaMap]);
   const maxDaily = Math.max(...daily.map((day) => day.revenue), 1);
   const totalExpenses = filteredExpenses.reduce((sum, expense) => sum + expense.amount, 0);
   const periodCommissions = filteredEntries
@@ -1282,7 +1301,7 @@ export function AccountingPage() {
   return (
     <div>
       {voidDialog}
-      {auditOpen ? <AuditLogModal onClose={() => setAuditOpen(false)} /> : null}
+      {auditOpen ? <AuditLogModal onClose={() => setAuditOpen(false)} initialPeriod={period} /> : null}
       <PageHeader
         title="Comptabilité"
         subtitle={`${report?.rangeLabel ?? 'Période'} · ${report?.salesCount ?? 0} ${settings.labels.sales.toLowerCase()}`}
@@ -1314,11 +1333,7 @@ export function AccountingPage() {
             { value: 'exports', label: 'Exports' },
           ]}
         />
-        <Segmented
-          value={period}
-          onChange={(value) => setPeriod(value as PeriodKey)}
-          options={PERIODS.map((item) => ({ value: item.key, label: item.label }))}
-        />
+        <PeriodPicker value={period} onChange={setPeriod} />
       </div>
 
       {tab === 'resume' ? (
@@ -1612,10 +1627,29 @@ export function AccountingPage() {
 
       {tab === 'journal' ? (
         <div>
+          <div className="mb-4 space-y-4">
+            <PointCard title="Le point" range={getPeriodRange(period).label} lines={journalPoint} />
+            <AuditActions period={period} />
+          </div>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[12px] text-slate-500">
-              {filteredEntries.length} opération(s) · {formatMoney(report?.cashFlow ?? 0)} de flux net
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                className={`${inputCls} !w-auto !py-1.5`}
+                value={kindFilter}
+                onChange={(event) => setKindFilter(event.target.value as typeof kindFilter)}
+                aria-label="Type d’opération"
+              >
+                <option value="all">Toutes les opérations</option>
+                {(Object.keys(kindMetaMap) as JournalEntry['kind'][]).map((kind) => (
+                  <option key={kind} value={kind}>
+                    {kindMetaMap[kind].label}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[12px] text-slate-500">
+                {filteredEntries.length} opération(s) · {formatMoney(report?.cashFlow ?? 0)} de flux net
+              </p>
+            </div>
             <div className="flex gap-2">
               <Button variant="outline" size="sm" onClick={() => setCashModal('in')}>
                 <ArrowDownLeft className="size-3.5 text-brand-600" /> {settings.labels.cashIn}
