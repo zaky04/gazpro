@@ -1,4 +1,4 @@
-import { db } from '../db/db';
+import { db, isCashMovement, readPaymentMethods } from '../db/db';
 import type { Product } from '../db/types';
 import { addDays, dayKey, getPeriodRange, isInRange, startOfDay, type PeriodKey } from './dates';
 
@@ -23,6 +23,15 @@ export interface DailyPoint {
   revenue: number;
   margin: number;
   salesCount: number;
+}
+
+export interface MethodReportRow {
+  code: string;
+  label: string;
+  /** Flux net de la période sur ce mode */
+  flow: number;
+  /** Solde cumulé de ce mode (espèces = caisse comptée) */
+  balance: number;
 }
 
 export interface Report {
@@ -61,7 +70,10 @@ export interface Report {
   /** Nombre de clients débiteurs */
   debtorCount: number;
   cashFlow: number;
+  /** Solde de la caisse en espèces */
   cashBalance: number;
+  /** Flux et soldes par mode d'encaissement */
+  methods: MethodReportRow[];
   productRows: ProductReportRow[];
   expenseRows: ExpenseCategoryRow[];
   daily: DailyPoint[];
@@ -220,7 +232,23 @@ export async function computeReport(period: PeriodKey): Promise<Report> {
     receivables,
     debtorCount,
     cashFlow: movementsIn.reduce((sum, movement) => sum + movement.amount, 0),
-    cashBalance: cashMovements.reduce((sum, m) => sum + m.amount, 0),
+    cashBalance: cashMovements.filter(isCashMovement).reduce((sum, m) => sum + m.amount, 0),
+    methods: await (async () => {
+      const methodRows = readPaymentMethods((await db.settings.get('paymentMethods'))?.value);
+      const codes = new Set<string>(methodRows.filter((m) => m.enabled).map((m) => m.code));
+      for (const movement of cashMovements) codes.add(movement.method || 'cash');
+      return [...codes]
+        .map((code) => {
+          const own = (movement: { method?: string }) => (movement.method || 'cash') === code;
+          return {
+            code,
+            label: methodRows.find((m) => m.code === code)?.label ?? code,
+            flow: movementsIn.filter(own).reduce((sum, m) => sum + m.amount, 0),
+            balance: cashMovements.filter(own).reduce((sum, m) => sum + m.amount, 0),
+          };
+        })
+        .sort((a, b) => (a.code === 'cash' ? -1 : b.code === 'cash' ? 1 : a.label.localeCompare(b.label)));
+    })(),
     productRows,
     expenseRows,
     daily,

@@ -22,6 +22,9 @@ export interface ReceiptData {
   date: string;
   mode: SaleMode;
   paymentMode?: PaymentMode;
+  /** Mode d'encaissement non espèces (Wave, Orange Money…) et sa référence */
+  paymentMethodLabel?: string;
+  paymentRef?: string;
   customer?: string;
   customerPhone?: string;
   /** Dette cumulée du client après cette vente (crédit uniquement) */
@@ -68,7 +71,9 @@ export function ReceiptModal({ data, onClose }: { data: ReceiptData | null; onCl
       ? `À ${data.store.labels.credit.toLowerCase()} — dette après opération : ${formatMoney(
           data.remainingDue ?? data.total,
         )}`
-      : `Payé en ${data.store.labels.cash.toLowerCase()}`,
+      : data.paymentMethodLabel
+        ? `Payé par ${data.paymentMethodLabel}${data.paymentRef ? ` (réf. ${data.paymentRef})` : ''}`
+        : `Payé en ${data.store.labels.cash.toLowerCase()}`,
   ].join('\n');
   const phone = toWhatsAppNumber(data.customerPhone, data.store.phonePrefix);
   const waUrl = `https://wa.me/${phone}?text=${encodeURIComponent(shareText)}`;
@@ -126,7 +131,7 @@ export function ReceiptModal({ data, onClose }: { data: ReceiptData | null; onCl
                 >
                   {data.paymentMode === 'credit'
                     ? `À ${data.store.labels.credit.toLowerCase()}`
-                    : data.store.labels.cash}
+                    : (data.paymentMethodLabel ?? data.store.labels.cash)}
                 </span>
               </span>
             </div>

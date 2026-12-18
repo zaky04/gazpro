@@ -42,6 +42,7 @@ import {
 } from '../components/ui';
 import { ReceiptModal, type ReceiptData } from '../components/ReceiptModal';
 import { CustomerModal } from '../components/CustomerModal';
+import { CASH_VALUE, PaymentMethodField, type PaymentMethodValue } from '../components/PaymentMethodField';
 import { useToast } from '../components/Toast';
 
 interface CartLine {
@@ -67,6 +68,8 @@ function CartContent({
   mode,
   paymentMode,
   setPaymentMode,
+  pay,
+  setPay,
   customer,
   setCustomer,
   customerId,
@@ -104,6 +107,8 @@ function CartContent({
   mode: SaleMode;
   paymentMode: PaymentMode;
   setPaymentMode: (value: PaymentMode) => void;
+  pay: PaymentMethodValue;
+  setPay: (value: PaymentMethodValue) => void;
   customer: string;
   setCustomer: (value: string) => void;
   customerId: number | null;
@@ -347,6 +352,10 @@ function CartContent({
             </p>
           )}
         </div>
+
+        {channel === 'counter' && paymentMode === 'cash' ? (
+          <PaymentMethodField value={pay} onChange={setPay} />
+        ) : null}
 
         {channel === 'delivery' ? (
           <div className="space-y-2.5">
@@ -689,6 +698,7 @@ export function SalePage() {
 
   const [mode, setMode] = useState<SaleMode>('exchange');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('cash');
+  const [pay, setPay] = useState<PaymentMethodValue>(CASH_VALUE);
   const [channel, setChannel] = useState<SaleChannel>(
     (location.state as { channel?: SaleChannel } | null)?.channel === 'delivery'
       ? 'delivery'
@@ -907,6 +917,8 @@ export function SalePage() {
       const saleId = await saveSale({
         mode,
         paymentMode,
+        paymentMethod: pay.method,
+        paymentRef: pay.reference,
         customer: paymentMode === 'credit' ? selected?.name : customer,
         customerId: paymentMode === 'credit' ? (customerId ?? undefined) : undefined,
         lines: cart.map((line) => ({
@@ -927,6 +939,11 @@ export function SalePage() {
         date,
         mode,
         paymentMode,
+        paymentMethodLabel:
+          paymentMode === 'cash' && pay.method !== 'cash'
+            ? settings.paymentMethods.find((m) => m.code === pay.method)?.label
+            : undefined,
+        paymentRef: paymentMode === 'cash' && pay.method !== 'cash' ? pay.reference.trim() || undefined : undefined,
         customer:
           paymentMode === 'credit' ? selected?.name : customer.trim() || undefined,
         customerPhone: paymentMode === 'credit' ? selected?.phone : undefined,
@@ -951,6 +968,7 @@ export function SalePage() {
       setCustomer('');
       setCustomerId(null);
       setPaymentMode('cash');
+      setPay(CASH_VALUE);
       setCartOpen(false);
       show(
         paymentMode === 'credit'
@@ -974,6 +992,8 @@ export function SalePage() {
     mode,
     paymentMode,
     setPaymentMode,
+    pay,
+    setPay,
     customer,
     setCustomer,
     customerId,

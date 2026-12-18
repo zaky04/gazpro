@@ -97,6 +97,8 @@ async function reverseCash(ref: string, now: string, by: string | undefined, rea
       amount: -m.amount,
       label: `Annulation — ${m.label}`,
       ref: `void:${ref}`,
+      method: m.method,
+      reference: m.reference,
       createdBy: by,
       createdAt: now,
     });

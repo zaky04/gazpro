@@ -1,6 +1,8 @@
 import Dexie, { type EntityTable } from 'dexie';
 import { can, type Permission } from '../lib/permissions';
 import type {
+  MethodTotal,
+  PaymentMethod,
   Brand,
   BrandSwap,
   BrandSwapRow,
@@ -60,6 +62,8 @@ import type {
 } from './types';
 import { dayKey } from '../lib/dates';
 import {
+  CASH_METHOD,
+  DEFAULT_PAYMENT_METHODS,
   DEFAULT_ADJUSTMENT_REASONS,
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_PHONE_PREFIX,
@@ -571,6 +575,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   labels: DEFAULT_LABELS,
   expenseCategories: DEFAULT_EXPENSE_CATEGORIES,
   adjustmentReasons: DEFAULT_ADJUSTMENT_REASONS,
+  paymentMethods: DEFAULT_PAYMENT_METHODS,
   idleLockMinutes: 10,
 };
 
@@ -609,8 +614,85 @@ export async function getSettings(): Promise<StoreSettings> {
     labels,
     expenseCategories: readStringList(map.get('expenseCategories'), DEFAULT_EXPENSE_CATEGORIES),
     adjustmentReasons: readStringList(map.get('adjustmentReasons'), DEFAULT_ADJUSTMENT_REASONS),
+    paymentMethods: readPaymentMethods(map.get('paymentMethods')),
     idleLockMinutes: readIdleMinutes(map.get('idleLockMinutes')),
   };
+}
+
+/** Lit la liste des modes ; les modes fournis manquants sont ajoutés, les espèces restent actives. */
+export function readPaymentMethods(value: string | undefined): PaymentMethod[] {
+  let stored: PaymentMethod[] = [];
+  if (value) {
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      if (Array.isArray(parsed)) {
+        stored = parsed.filter(
+          (item): item is PaymentMethod =>
+            Boolean(item) &&
+            typeof item === 'object' &&
+            typeof (item as PaymentMethod).code === 'string' &&
+            typeof (item as PaymentMethod).label === 'string' &&
+            (item as PaymentMethod).code.trim() !== '',
+        );
+      }
+    } catch {
+      stored = [];
+    }
+  }
+  const byCode = new Map(stored.map((method) => [method.code, method]));
+  const merged: PaymentMethod[] = DEFAULT_PAYMENT_METHODS.map((base) => ({
+    ...base,
+    ...(byCode.get(base.code) ?? {}),
+    code: base.code,
+  }));
+  for (const method of stored) {
+    if (!DEFAULT_PAYMENT_METHODS.some((base) => base.code === method.code)) merged.push(method);
+  }
+  return merged.map((method) =>
+    method.code === CASH_METHOD
+      ? { ...method, enabled: true, label: method.label.trim() || 'Espèces', requireRef: false }
+      : { ...method, enabled: Boolean(method.enabled), label: method.label.trim() || method.code },
+  );
+}
+
+/** Mode d'encaissement valide pour une écriture (activé, référence fournie si exigée). */
+export async function resolvePaymentMethod(
+  code: string | undefined,
+  reference: string | undefined,
+): Promise<{ code: string; label: string; reference?: string }> {
+  const methods = readPaymentMethods((await db.settings.get('paymentMethods'))?.value);
+  const wanted = code && code !== '' ? code : CASH_METHOD;
+  const method = methods.find((row) => row.code === wanted);
+  if (!method || !method.enabled) throw new Error('Ce mode de paiement n’est pas activé.');
+  const ref = reference?.trim() || undefined;
+  if (method.code !== CASH_METHOD && method.requireRef && !ref) {
+    throw new Error(`Indiquez la référence de la transaction ${method.label}.`);
+  }
+  return { code: method.code, label: method.label, reference: method.code === CASH_METHOD ? undefined : ref };
+}
+
+export const isCashMovement = (movement: { method?: string }): boolean =>
+  !movement.method || movement.method === CASH_METHOD;
+
+/** Soldes par mode : espèces (caisse) et modes numériques, annulations comprises. */
+export async function loadMethodBalances(): Promise<MethodTotal[]> {
+  const [movements, settings] = await Promise.all([
+    db.cashMovements.toArray(),
+    db.settings.get('paymentMethods'),
+  ]);
+  const methods = readPaymentMethods(settings?.value);
+  const sums = new Map<string, number>();
+  for (const movement of movements) {
+    const code = movement.method || CASH_METHOD;
+    sums.set(code, (sums.get(code) ?? 0) + movement.amount);
+  }
+  const rows: MethodTotal[] = methods
+    .filter((method) => method.enabled || (sums.get(method.code) ?? 0) !== 0)
+    .map((method) => ({ code: method.code, label: method.label, amount: sums.get(method.code) ?? 0 }));
+  for (const [code, amount] of sums) {
+    if (!rows.some((row) => row.code === code)) rows.push({ code, label: code, amount });
+  }
+  return rows;
 }
 
 function readIdleMinutes(value: string | undefined): number {
@@ -700,6 +782,27 @@ export async function loadDayClosures(): Promise<DayClosure[]> {
   return rows.sort((a, b) => b.day.localeCompare(a.day));
 }
 
+/** Encaissements nets (annulations comprises) de la journée pour chaque mode non espèces. */
+export async function dayMethodTotals(
+  movements: { date: string; method?: string; amount: number; type: string; voidedAt?: string }[],
+  day: string,
+): Promise<MethodTotal[]> {
+  const methods = readPaymentMethods((await db.settings.get('paymentMethods'))?.value);
+  const sums = new Map<string, number>();
+  for (const movement of movements) {
+    if (dayKey(movement.date) !== day || isCashMovement(movement)) continue;
+    const code = movement.method as string;
+    sums.set(code, (sums.get(code) ?? 0) + movement.amount);
+  }
+  return [...sums.entries()]
+    .filter(([, amount]) => amount !== 0)
+    .map(([code, amount]) => ({
+      code,
+      label: methods.find((method) => method.code === code)?.label ?? code,
+      amount,
+    }));
+}
+
 export async function closeDay(input: {
   day: string;
   countedCash: number;
@@ -713,7 +816,10 @@ export async function closeDay(input: {
   }
 
   const movements = await db.cashMovements.toArray();
-  const bank = movements.filter((movement) => dayKey(movement.date) <= input.day);
+  // La caisse comptée ne contient que les espèces ; les autres modes sont totalisés à part.
+  const bank = movements.filter(
+    (movement) => dayKey(movement.date) <= input.day && isCashMovement(movement),
+  );
   const expectedCash = bank.reduce((sum, movement) => sum + movement.amount, 0);
   // Les écritures annulées et leurs contre-passations (type « void ») se compensent dans la caisse
   // attendue, mais ne doivent pas gonfler les totaux par catégorie de la journée.
@@ -741,6 +847,7 @@ export async function closeDay(input: {
     deliveryPrepaymentsTotal: today
       .filter((movement) => movement.type === 'delivery_prepayment')
       .reduce((sum, movement) => sum + movement.amount, 0),
+    methodTotals: await dayMethodTotals(movements, input.day),
     note: input.note?.trim() || undefined,
   }))!;
   return id;
@@ -1001,9 +1108,10 @@ export async function getProductStock(
   );
 }
 
+/** Solde de la caisse en espèces (les encaissements numériques sont suivis à part). */
 export async function loadCashBalance(): Promise<number> {
   const movements = await db.cashMovements.toArray();
-  return movements.reduce((sum, m) => sum + m.amount, 0);
+  return movements.filter(isCashMovement).reduce((sum, m) => sum + m.amount, 0);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1863,6 +1971,9 @@ export async function findSupplierReferences(supplierId: number): Promise<string
 export interface RecordCreditPaymentInput {
   customerId: number;
   amount: number;
+  /** Mode d'encaissement (espèces par défaut) et référence de transaction */
+  method?: string;
+  reference?: string;
   note?: string;
   label?: string;
   date?: string;
@@ -1882,6 +1993,7 @@ export async function recordCreditPayment(input: RecordCreditPaymentInput): Prom
   await assertDayOpen(date);
   const amount = Math.round(input.amount);
   if (amount <= 0) throw new Error('Inscrivez un montant supérieur à zéro.');
+  const method = await resolvePaymentMethod(input.method, input.reference);
 
   return db.transaction('rw', db.creditMovements, db.cashMovements, async () => {
     const owed = (await db.creditMovements.where('customerId').equals(input.customerId).toArray()).reduce(
@@ -1909,8 +2021,10 @@ export async function recordCreditPayment(input: RecordCreditPaymentInput): Prom
       date,
       type: 'credit_payment',
       amount,
-      label: `${label} — ${customer.name}`,
+      label: `${label} — ${customer.name}${method.code !== CASH_METHOD ? ` · ${method.label}` : ''}`,
       ref,
+      method: method.code !== CASH_METHOD ? method.code : undefined,
+      reference: method.reference,
       createdBy: input.createdBy,
       createdAt,
     });
@@ -1997,6 +2111,9 @@ export interface SaveSaleInput {
   excludeDeliveryId?: number;
   /** Dépôt d'où sort la marchandise (dépôt actif par défaut) */
   warehouseId?: number;
+  /** Mode d'encaissement d'une vente payée (espèces par défaut) et sa référence de transaction */
+  paymentMethod?: string;
+  paymentRef?: string;
 }
 
 export async function saveSale(input: SaveSaleInput): Promise<number> {
@@ -2047,6 +2164,9 @@ export async function saveSale(input: SaveSaleInput): Promise<number> {
   const date = input.date ?? new Date().toISOString();
   const createdAt = new Date().toISOString();
   await assertDayOpen(date);
+  // Le mode d'encaissement ne concerne qu'une vente payée ; le crédit n'encaisse rien.
+  const method =
+    paymentMode === 'credit' ? undefined : await resolvePaymentMethod(input.paymentMethod, input.paymentRef);
 
   return db.transaction(
     'rw',
@@ -2162,6 +2282,8 @@ export async function saveSale(input: SaveSaleInput): Promise<number> {
         createdBy: input.createdBy,
         createdById: await resolveAuthorId(input.createdBy),
         createdAt,
+        paymentMethod: method && method.code !== CASH_METHOD ? method.code : undefined,
+        paymentRef: method?.reference,
       }))!;
 
       for (const row of prepared) {
@@ -2238,8 +2360,10 @@ export async function saveSale(input: SaveSaleInput): Promise<number> {
           amount: total,
           label: `${labels.sale} ${number} · ${
             input.mode === 'exchange' ? labels.exchange.toLowerCase() : labels.withBottle.toLowerCase()
-          } — ${prepared.length} article(s)`,
+          } — ${prepared.length} article(s)${method && method.code !== CASH_METHOD ? ` · ${method.label}` : ''}`,
           ref: `sale:${saleId}`,
+          method: method && method.code !== CASH_METHOD ? method.code : undefined,
+          reference: method?.reference,
           createdBy: input.createdBy,
           createdAt,
         });
@@ -3559,6 +3683,9 @@ export async function saveCashEntry(input: {
   direction: 'in' | 'out';
   amount: number;
   label: string;
+  /** Mode concerné (espèces par défaut) : utile pour un retrait ou un dépôt de mobile money. */
+  method?: string;
+  reference?: string;
   date?: string;
   createdBy?: string;
   labels?: StoreLabels;
@@ -3571,6 +3698,7 @@ export async function saveCashEntry(input: {
   const createdAt = new Date().toISOString();
   await assertDayOpen(date);
   const type: CashMovementType = input.direction === 'in' ? 'cash_in' : 'cash_out';
+  const method = await resolvePaymentMethod(input.method, input.reference);
   const cashAmount = Math.round(input.amount);
   if (cashAmount <= 0) throw new Error('Le montant doit être supérieur à zéro.');
   const id = (await db.cashMovements.add({
@@ -3581,6 +3709,8 @@ export async function saveCashEntry(input: {
       input.label.trim() ||
       (input.direction === 'in' ? labels.cashIn : labels.cashOut),
     ref: '',
+    method: method.code !== CASH_METHOD ? method.code : undefined,
+    reference: method.reference,
     createdBy: input.createdBy,
     createdAt,
   }))!;

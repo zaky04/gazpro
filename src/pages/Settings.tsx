@@ -6,6 +6,7 @@ import {
   Download,
   Info,
   Package,
+  Wallet,
   Pencil,
   Plus,
   RefreshCw,
@@ -28,7 +29,7 @@ import {
   getSettings,
   saveSettings,
 } from '../db/db';
-import type { Brand, Product, StoreLabels, StoreSettings, Supplier, User } from '../db/types';
+import type { Brand, PaymentMethod, Product, StoreLabels, StoreSettings, Supplier, User } from '../db/types';
 import { useSettings, useStock } from '../lib/hooks';
 import { useAuth } from '../lib/auth-context';
 import { isTrivialPin, isValidPin, removeUser, TRIVIAL_PIN_MESSAGE, updateUser, verifyUserPin } from '../lib/auth';
@@ -462,6 +463,8 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
   const [productModal, setProductModal] = useState<Product | null | undefined>(undefined);
   const [userModal, setUserModal] = useState<User | null | undefined>(undefined);
   const [newBrandName, setNewBrandName] = useState('');
+  const [methods, setMethods] = useState<PaymentMethod[]>(settings.paymentMethods);
+  const [newMethod, setNewMethod] = useState('');
   const [newSupplierName, setNewSupplierName] = useState('');
   const [newSupplierPhone, setNewSupplierPhone] = useState('');
   const [busy, setBusy] = useState(false);
@@ -570,6 +573,24 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
     setNewSupplierName('');
     setNewSupplierPhone('');
     show(`${settings.labels.supplier} ajouté.`);
+  }
+
+  async function saveMethods(next: PaymentMethod[]) {
+    setMethods(next);
+    await saveSettings({ paymentMethods: next });
+    show('Modes de paiement enregistrés.');
+  }
+
+  async function addMethod() {
+    const label = newMethod.trim();
+    if (!label) return;
+    if (methods.some((method) => method.label.toLowerCase() === label.toLowerCase())) {
+      show('Ce mode existe déjà.', 'error');
+      return;
+    }
+    const code = `custom_${Date.now().toString(36)}`;
+    setNewMethod('');
+    await saveMethods([...methods, { code, label, enabled: true, requireRef: false }]);
   }
 
   async function addBrand() {
@@ -1136,6 +1157,87 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
               disabled={savingPin || !currentPin || !newPin || !confirmPin}
             >
               <Save className="size-4" /> {savingPin ? 'Modification…' : 'Modifier mon PIN'}
+            </Button>
+          </div>
+        </div>
+      </Card>
+
+      <Card className="mt-4">
+        <CardHeader
+          title="Modes de paiement"
+          subtitle={`Les ${settings.labels.cash.toLowerCase()} forment la caisse comptée. Chaque autre mode a son propre total, à la clôture et en comptabilité.`}
+          action={<Wallet className="size-4 text-slate-300" />}
+        />
+        <div className="p-4 pt-3 sm:p-5 sm:pt-3">
+          <ul className="divide-y divide-slate-100">
+            {methods.map((method) => {
+              const isCash = method.code === 'cash';
+              return (
+                <li key={method.code} className="flex flex-wrap items-center gap-3 py-2.5">
+                  <label className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <input
+                      type="checkbox"
+                      checked={method.enabled}
+                      disabled={isCash}
+                      onChange={(event) =>
+                        saveMethods(
+                          methods.map((row) =>
+                            row.code === method.code ? { ...row, enabled: event.target.checked } : row,
+                          ),
+                        )
+                      }
+                    />
+                    <input
+                      className={cx(inputCls, 'flex-1')}
+                      value={method.label}
+                      maxLength={30}
+                      onChange={(event) =>
+                        setMethods(
+                          methods.map((row) =>
+                            row.code === method.code ? { ...row, label: event.target.value } : row,
+                          ),
+                        )
+                      }
+                      onBlur={() => {
+                        if (method.label.trim()) saveMethods(methods);
+                      }}
+                    />
+                  </label>
+                  {isCash ? (
+                    <span className="text-[10.5px] text-slate-400">Toujours actif</span>
+                  ) : (
+                    <label className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(method.requireRef)}
+                        onChange={(event) =>
+                          saveMethods(
+                            methods.map((row) =>
+                              row.code === method.code ? { ...row, requireRef: event.target.checked } : row,
+                            ),
+                          )
+                        }
+                      />
+                      Référence obligatoire
+                    </label>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <input
+              className={cx(inputCls, 'flex-1')}
+              placeholder="Autre mode (chèque, virement…)"
+              value={newMethod}
+              maxLength={30}
+              onChange={(event) => setNewMethod(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') addMethod();
+              }}
+            />
+            <Button onClick={addMethod}>
+              <Plus className="size-4" /> Ajouter
             </Button>
           </div>
         </div>

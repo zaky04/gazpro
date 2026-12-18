@@ -24,4 +24,16 @@ export const DEFAULT_ADJUSTMENT_REASONS = [
 
 export const DEFAULT_PHONE_PREFIX = '225';
 
+/** Code du mode espèces : la caisse comptée ne contient que ce mode. */
+export const CASH_METHOD = 'cash';
+
+/** Modes d'encaissement fournis ; seul « espèces » est actif au départ. */
+export const DEFAULT_PAYMENT_METHODS = [
+  { code: 'cash', label: 'Espèces', enabled: true },
+  { code: 'wave', label: 'Wave', enabled: false, requireRef: true },
+  { code: 'orange_money', label: 'Orange Money', enabled: false, requireRef: true },
+  { code: 'mtn_momo', label: 'MTN MoMo', enabled: false, requireRef: true },
+  { code: 'moov_money', label: 'Moov Money', enabled: false, requireRef: true },
+];
+
 export const CUSTOMER_PLACEHOLDER = 'Nom du client (facultatif)';

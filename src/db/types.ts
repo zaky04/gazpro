@@ -189,6 +189,8 @@ export interface DayClosure {
   depositRefundTotal: number;
   /** Acomptes de livraison encaissés (net des remboursements) */
   deliveryPrepaymentsTotal?: number;
+  /** Encaissements nets de la journée par mode non espèces (Wave, Orange Money…) */
+  methodTotals?: MethodTotal[];
   note?: string;
 }
 
@@ -204,6 +206,9 @@ export interface PurchaseItem {
 
 export interface Sale {
   id?: number;
+  /** Mode d'encaissement quand la vente est payée (absent = espèces) */
+  paymentMethod?: string;
+  paymentRef?: string;
   /** Numéro de document, ex. « VTE-2026-0001 » */
   number?: string;
   date: string;
@@ -497,8 +502,31 @@ export type CashMovementType =
   | 'cash_out'
   | 'void';
 
+/**
+ * Mode d'encaissement configurable (espèces, Wave, Orange Money, MTN MoMo, Moov Money…).
+ * Les espèces sont toujours présentes ; les autres s'activent dans les paramètres.
+ */
+export interface PaymentMethod {
+  /** Code interne stable (jamais réutilisé) */
+  code: string;
+  label: string;
+  enabled: boolean;
+  /** Exiger la référence de transaction à l'encaissement */
+  requireRef?: boolean;
+}
+
+export interface MethodTotal {
+  code: string;
+  label: string;
+  amount: number;
+}
+
 export interface CashMovement {
   id?: number;
+  /** Mode d'encaissement (absent = espèces). Seules les espèces forment la caisse comptée. */
+  method?: string;
+  /** Référence de transaction (mobile money) */
+  reference?: string;
   date: string;
   type: CashMovementType;
   /** Montant signé : positif = encaissement, négatif = décaissement */
@@ -583,6 +611,8 @@ export interface StoreSettings {
   expenseCategories: string[];
   /** Motifs proposés pour les ajustements de stock. */
   adjustmentReasons: string[];
+  /** Modes d'encaissement proposés (espèces toujours actif). */
+  paymentMethods: PaymentMethod[];
   /** Verrouillage automatique après inactivité, en minutes (0 = jamais). */
   idleLockMinutes: number;
 }

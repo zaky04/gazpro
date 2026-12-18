@@ -4,6 +4,7 @@ import { useAuth } from '../lib/auth-context';
 import { dayKey } from '../lib/dates';
 import { formatMoney } from '../lib/format';
 import { useSettings } from '../lib/hooks';
+import { CASH_VALUE, PaymentMethodField, type PaymentMethodValue } from './PaymentMethodField';
 import { Button, Field, inputCls, Modal, textareaCls } from './ui';
 import { useToast } from './Toast';
 
@@ -29,6 +30,7 @@ export function PaymentModal({
   const [note, setNote] = useState('');
   const [dateStr, setDateStr] = useState(dayKey(new Date()));
   const [saving, setSaving] = useState(false);
+  const [pay, setPay] = useState<PaymentMethodValue>(CASH_VALUE);
 
   const value = Number.parseInt(amount, 10) || 0;
   const remaining = Math.max(0, due - value);
@@ -48,6 +50,8 @@ export function PaymentModal({
         customerId: customer.id!,
         amount: value,
         note,
+        method: pay.method,
+        reference: pay.reference,
         date: dateStr ? new Date(`${dateStr}T12:00:00`).toISOString() : undefined,
         createdBy: user?.name,
         label: settings.labels.creditPayment,
@@ -118,6 +122,7 @@ export function PaymentModal({
             Moitié
           </Button>
         </div>
+        <PaymentMethodField value={pay} onChange={setPay} />
         <Field label="Date">
           <input
             type="date"

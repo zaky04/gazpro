@@ -25,11 +25,14 @@ import {
 import {
   closeDay,
   db,
+  dayMethodTotals,
+  isCashMovement,
   loadDayClosures,
   saveCashEntry,
   saveExpense,
 } from '../db/db';
-import type { DayClosure, Product, StoreLabels } from '../db/types';
+import type { DayClosure, MethodTotal, Product, StoreLabels } from '../db/types';
+import { CASH_VALUE, PaymentMethodField, type PaymentMethodValue } from '../components/PaymentMethodField';
 import { useReport, useSettings } from '../lib/hooks';
 import { useAuth } from '../lib/auth-context';
 import { dayKey, getPeriodRange, isInRange, PERIODS, type PeriodKey } from '../lib/dates';
@@ -382,6 +385,7 @@ function CashEntryModal({
   const settings = useSettings();
   const [amount, setAmount] = useState('');
   const [label, setLabel] = useState('');
+  const [pay, setPay] = useState<PaymentMethodValue>(CASH_VALUE);
   const [dateStr, setDateStr] = useState(dayKey(new Date()));
   const [saving, setSaving] = useState(false);
 
@@ -397,6 +401,8 @@ function CashEntryModal({
         direction,
         amount: value,
         label,
+        method: pay.method,
+        reference: pay.reference,
         date: dateStr ? new Date(`${dateStr}T12:00:00`).toISOString() : undefined,
         createdBy: user?.name,
         labels: settings.labels,
@@ -448,6 +454,7 @@ function CashEntryModal({
             autoFocus
           />
         </Field>
+        <PaymentMethodField value={pay} onChange={setPay} label="Compte concerné" />
         <Field label="Libellé">
           <input
             className={inputCls}
@@ -480,7 +487,8 @@ function ClosureModal({ onClose }: { onClose: () => void }) {
 
   const summary = useLiveQuery(
     async () => {
-      const movements = await db.cashMovements.toArray();
+      const all = await db.cashMovements.toArray();
+      const movements = all.filter(isCashMovement);
       const upTo = movements.filter((movement) => dayKey(movement.date) <= day);
       const onDay = movements.filter((movement) => dayKey(movement.date) === day);
       const sumType = (type: string) =>
@@ -498,6 +506,7 @@ function ClosureModal({ onClose }: { onClose: () => void }) {
         depositRefunds: sumType('empty_return'),
         cashIn: sumType('cash_in'),
         cashOut: sumType('cash_out'),
+        methods: await dayMethodTotals(all, day),
       };
     },
     [day],
@@ -512,6 +521,7 @@ function ClosureModal({ onClose }: { onClose: () => void }) {
       depositRefunds: 0,
       cashIn: 0,
       cashOut: 0,
+      methods: [] as MethodTotal[],
     },
   );
 
@@ -642,6 +652,28 @@ function ClosureModal({ onClose }: { onClose: () => void }) {
           </div>
         </div>
 
+        {summary.methods.length > 0 ? (
+          <div className="rounded-md border border-clay-200 bg-clay-50/50 px-3 py-2.5">
+            <p className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-clay-700">
+              Encaissements hors {settings.labels.cash.toLowerCase()}
+            </p>
+            <p className="mb-1.5 text-[10.5px] text-slate-500">
+              Ils ne sont pas dans la caisse à compter : vérifiez-les sur le téléphone de chaque service.
+            </p>
+            <div className="space-y-1 text-[11px]">
+              {summary.methods.map((row) => (
+                <div key={row.code} className="flex justify-between gap-2">
+                  <span className="text-slate-600">{row.label}</span>
+                  <span className="font-medium tabular-nums text-slate-800">
+                    {row.amount > 0 ? '+' : ''}
+                    {formatMoney(row.amount)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
         <Field label="Note (facultatif)">
           <textarea
             className={textareaCls}
@@ -691,7 +723,9 @@ function ClosurePanel() {
   const closures = useLiveQuery(async () => loadDayClosures(), [], [] as DayClosure[]);
   const cashBalance = useLiveQuery(
     async () =>
-      (await db.cashMovements.toArray()).reduce((sum, movement) => sum + movement.amount, 0),
+      (await db.cashMovements.toArray())
+        .filter(isCashMovement)
+        .reduce((sum, movement) => sum + movement.amount, 0),
     [],
     0,
   );
@@ -814,6 +848,11 @@ function ClosurePanel() {
                       <span>{settings.labels.purchases} : {formatMoney(closure.purchasesCashTotal)}</span>
                       <span>{settings.labels.cashIn} : {formatMoney(closure.cashInTotal)}</span>
                       <span>{settings.labels.cashOut} : {formatMoney(closure.cashOutTotal)}</span>
+                      {(closure.methodTotals ?? []).map((row) => (
+                        <span key={row.code} className="font-semibold text-clay-700">
+                          {row.label} : {formatMoney(row.amount)}
+                        </span>
+                      ))}
                     </div>
                   </li>
                 );
@@ -1320,7 +1359,13 @@ export function AccountingPage() {
             <Kpi
               label="Trésorerie"
               value={formatMoney(report?.cashBalance ?? 0)}
-              hint={`Solde global de la ${settings.labels.cash.toLowerCase()}`}
+              hint={
+                (report?.methods.length ?? 0) > 1
+                  ? (report?.methods ?? [])
+                      .map((row) => `${row.label} ${formatMoney(row.balance)}`)
+                      .join(' · ')
+                  : `Solde global de la ${settings.labels.cash.toLowerCase()}`
+              }
               icon={<Wallet className="size-4" />}
               tone="amber"
             />
