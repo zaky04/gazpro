@@ -28,45 +28,28 @@ import {
   percent,
 } from '../lib/format';
 import { dayKey } from '../lib/dates';
-import { Button, Card, CardHeader, EmptyState, PageHeader } from '../components/ui';
+import { Button, Card, CardHeader, EmptyState, PageHeader, statBandCls } from '../components/ui';
 import { cx } from '../lib/cx';
 
 function KpiCard({
   label,
   value,
   hint,
-  icon,
   tone = 'slate',
 }: {
   label: string;
   value: string;
   hint?: React.ReactNode;
-  icon: React.ReactNode;
+  icon?: React.ReactNode;
   tone?: 'brand' | 'emerald' | 'amber' | 'slate';
 }) {
-  const accents = {
-    brand: 'border-t-brand-600',
-    emerald: 'border-t-emerald-600',
-    amber: 'border-t-clay-500',
-    slate: 'border-t-slate-300',
-  };
-  const tones = {
-    brand: 'text-brand-600',
-    emerald: 'text-emerald-600',
-    amber: 'text-clay-600',
-    slate: 'text-slate-400',
-  };
+  const valueTone = tone === 'amber' ? 'text-clay-700' : 'text-slate-900';
   return (
-    <Card className={cx('border-t-2 p-4', accents[tone])}>
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-          {label}
-        </p>
-        <span className={cx('shrink-0', tones[tone])}>{icon}</span>
-      </div>
-      <p className="figure mt-3 text-[27px] leading-none text-slate-900">{value}</p>
-      {hint ? <p className="mt-2.5 text-[11px] leading-relaxed text-slate-500">{hint}</p> : null}
-    </Card>
+    <div className="bg-surface p-4">
+      <p className="text-[12px] font-medium text-slate-500">{label}</p>
+      <p className={cx('figure mt-2 text-[27px] leading-none', valueTone)}>{value}</p>
+      {hint ? <p className="mt-2 text-[11.5px] leading-relaxed text-slate-500">{hint}</p> : null}
+    </div>
   );
 }
 
@@ -103,6 +86,10 @@ export function DashboardPage() {
     .sort((a, b) => a.full - b.full)
     .slice(0, 5);
 
+  const hasGoal = Boolean(myStats && (myStats.salesTarget || myStats.commissionRate));
+  const kpiCount =
+    2 + (hasGoal ? 1 : 0) + (can('finance.view') ? 1 : 0) + (can('customer.view') ? 1 : 0);
+
   const daily = week?.daily ?? [];
   const maxRevenue = Math.max(...daily.map((day) => day.revenue), 1);
   const todayKey = daily[daily.length - 1]?.key;
@@ -137,7 +124,10 @@ export function DashboardPage() {
 
       <BackupReminder />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div
+        className={`${statBandCls} grid-cols-2 [&>*:last-child:nth-child(odd)]:col-span-2 lg:grid-cols-[repeat(var(--n),minmax(0,1fr))] lg:[&>*:last-child:nth-child(odd)]:col-span-1`}
+        style={{ '--n': kpiCount } as React.CSSProperties}
+      >
         <KpiCard
           label={`${settings.labels.sales} du jour`}
           value={formatMoney(today?.revenue ?? 0)}
@@ -158,16 +148,13 @@ export function DashboardPage() {
           tone="brand"
         />
         {myStats && (myStats.salesTarget || myStats.commissionRate) ? (
-          <Card className="flex flex-col justify-between border-t-2 border-t-brand-600 p-4">
+          <div className="bg-surface p-4">
             <div className="flex items-start justify-between gap-2">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+              <p className="text-[12px] font-medium text-slate-500">
                 {myStats.salesTarget
                   ? `Mon ${settings.labels.salesTarget.toLowerCase()}`
                   : `Ma ${settings.labels.commission.toLowerCase()}`}
               </p>
-              <span className="shrink-0 text-brand-600">
-                <Target className="size-4" />
-              </span>
             </div>
             <div className="mt-3">
               <p className="figure text-[27px] leading-none text-slate-900">
@@ -193,7 +180,7 @@ export function DashboardPage() {
                 </p>
               ) : null}
             </div>
-          </Card>
+          </div>
         ) : null}
         {can('finance.view') ? (
           <KpiCard

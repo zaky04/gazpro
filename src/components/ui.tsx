@@ -137,27 +137,28 @@ export function CardHeader({
 
 type StatTone = 'brand' | 'emerald' | 'amber' | 'rose' | 'slate';
 
-const statAccents: Record<StatTone, string> = {
-  brand: 'border-t-brand-600',
-  emerald: 'border-t-emerald-600',
-  amber: 'border-t-clay-500',
-  rose: 'border-t-red-500',
-  slate: 'border-t-slate-300',
+/** Couleur du chiffre : seules les alertes et les montants dus se distinguent. */
+const statValueTones: Record<StatTone, string> = {
+  brand: 'text-slate-900',
+  emerald: 'text-slate-900',
+  amber: 'text-clay-700',
+  rose: 'text-red-700',
+  slate: 'text-slate-900',
 };
 
-const statIcons: Record<StatTone, string> = {
-  brand: 'text-brand-600',
-  emerald: 'text-emerald-600',
-  amber: 'text-clay-600',
-  rose: 'text-red-600',
-  slate: 'text-slate-400',
-};
+/**
+ * Bandeau de totaux : une seule feuille ruled, les chiffres séparés par des filets,
+ * comme la ligne de totaux d'un registre. À poser sur le conteneur des `Stat`,
+ * avec le nombre de colonnes voulu (`grid-cols-2 lg:grid-cols-4`).
+ */
+export const statBandCls =
+  'grid gap-px overflow-hidden rounded-[5px] border border-slate-200 bg-slate-200';
 
+/** Une case du bandeau de totaux. `icon` est accepté pour compatibilité mais n'est plus affiché. */
 export function Stat({
   label,
   value,
   hint,
-  icon,
   tone = 'slate',
   className,
 }: {
@@ -169,24 +170,11 @@ export function Stat({
   className?: string;
 }) {
   return (
-    <Card
-      className={cx(
-        'flex flex-col justify-between border-t-2 p-4',
-        statAccents[tone],
-        className,
-      )}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-          {label}
-        </p>
-        {icon ? <span className={cx('shrink-0', statIcons[tone])}>{icon}</span> : null}
-      </div>
-      <div className="mt-3">
-        <p className="figure text-[25px] leading-none text-slate-900">{value}</p>
-        {hint ? <p className="mt-2.5 text-[11px] leading-relaxed text-slate-500">{hint}</p> : null}
-      </div>
-    </Card>
+    <div className={cx('bg-surface p-4', className)}>
+      <p className="text-[12px] font-medium text-slate-500">{label}</p>
+      <p className={cx('figure mt-2 text-[26px] leading-none', statValueTones[tone])}>{value}</p>
+      {hint ? <p className="mt-2 text-[11.5px] leading-relaxed text-slate-500">{hint}</p> : null}
+    </div>
   );
 }
 

@@ -37,6 +37,7 @@ import {
   PageHeader,
   Segmented,
   Stat,
+  statBandCls,
 } from '../components/ui';
 import { CustomerModal } from '../components/CustomerModal';
 import { CustomerPricesModal } from '../components/CustomerPricesModal';
@@ -388,7 +389,7 @@ export function CustomersPage() {
         <CreditRecovery />
       ) : (
         <>
-      <div className="grid grid-cols-2 gap-3">
+      <div className={`${statBandCls} grid-cols-2`}>
         <Stat
           label="Créances clients"
           value={formatMoney(totalDue)}

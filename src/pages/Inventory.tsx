@@ -33,6 +33,7 @@ import {
   Modal,
   PageHeader,
   Stat,
+  statBandCls,
 } from '../components/ui';
 import { InventorySheetModal } from '../components/InventorySheetModal';
 import { useToast } from '../components/Toast';
@@ -335,7 +336,7 @@ export function InventoryPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className={`${statBandCls} grid-cols-2 lg:grid-cols-4`}>
         <Stat
           label="Brouillons"
           value={drafts.length}

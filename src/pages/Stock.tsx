@@ -31,6 +31,7 @@ import {
   PageHeader,
   selectCls,
   Stat,
+  statBandCls,
 } from '../components/ui';
 import { useToast } from '../components/Toast';
 
@@ -480,7 +481,7 @@ export function StockPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className={`${statBandCls} grid-cols-2 lg:grid-cols-4`}>
         <Stat
           label="Pleines"
           value={totalFull}
@@ -508,7 +509,6 @@ export function StockPage() {
           hint="produit(s) sous le seuil"
           icon={<AlertTriangle className="size-4" />}
           tone={alertsCount > 0 ? 'amber' : 'emerald'}
-          className={alertsCount > 0 ? 'bg-clay-50/60' : undefined}
         />
       </div>
 

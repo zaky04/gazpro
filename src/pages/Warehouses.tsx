@@ -39,6 +39,7 @@ import {
   PageHeader,
   selectCls,
   Stat,
+  statBandCls,
   textareaCls,
 } from '../components/ui';
 import { useToast } from '../components/Toast';
@@ -524,7 +525,7 @@ export function WarehousesPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className={`${statBandCls} grid-cols-2 lg:grid-cols-4`}>
         <Stat
           label={settings.labels.warehouses}
           value={data.summaries.length}

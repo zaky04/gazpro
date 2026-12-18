@@ -55,6 +55,7 @@ import {
   Segmented,
   selectCls,
   Stat,
+  statBandCls,
 } from '../components/ui';
 import { RouteSheetModal } from '../components/RouteSheetModal';
 import { useToast } from '../components/Toast';
@@ -526,7 +527,7 @@ export function DeliveriesPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className={`${statBandCls} grid-cols-2 lg:grid-cols-4`}>
         <Stat
           label="À livrer"
           value={pending.length}
