@@ -163,11 +163,12 @@ Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossie
 
 ## 5. Données et sauvegarde
 
-- Base IndexedDB **`gazpro-db`**, schéma Dexie **v10** (annulations tracées, `auditLog`, `Sale.createdById`).
+- Base IndexedDB **`gazpro-db`**, schéma Dexie **v11** (annulations tracées, `auditLog`, `Sale.createdById`, `brands`).
+- **Marques (v11)** : `Product.brandId` identifie la marque de la bouteille ; `Product.supplierId` n'est plus qu'un fournisseur habituel facultatif. Le fournisseur se choisit à chaque approvisionnement (`Purchase.supplierId`). `ensureProductBrands` migre/importe les anciennes données (une marque par fournisseur).
 - Les données sont **locales à l'appareil et au navigateur** : aucune synchronisation
   automatique entre téléphone et PC.
 - `navigator.storage.persist()` est demandé au démarrage pour limiter l'éviction.
-- **Sauvegarde JSON v10** : `Paramètres → Sauvegarde & données` (administrateur seulement).
+- **Sauvegarde JSON v11** : `Paramètres → Sauvegarde & données` (administrateur seulement).
   - `Exporter la sauvegarde` → `gazpro-sauvegarde-AAAA-MM-JJ.json`.
   - `Importer une sauvegarde` → validation stricte (application, version, sections)
     puis **remplacement** de toutes les données.

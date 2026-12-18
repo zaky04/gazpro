@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from 'dexie';
 import { can, type Permission } from '../lib/permissions';
 import type {
+  Brand,
   CashMovement,
   CashMovementType,
   CommissionPayment,
@@ -64,6 +65,7 @@ import {
 
 export const db = new Dexie('gazpro-db') as Dexie & {
   suppliers: EntityTable<Supplier, 'id'>;
+  brands: EntityTable<Brand, 'id'>;
   products: EntityTable<Product, 'id'>;
   purchases: EntityTable<Purchase, 'id'>;
   purchaseItems: EntityTable<PurchaseItem, 'id'>;
@@ -397,6 +399,74 @@ db.version(10)
       });
   });
 
+// v11 : marques de bouteilles, indépendantes des fournisseurs. Le fournisseur se choisit
+// à chaque approvisionnement ; `Product.supplierId` ne reste qu'un fournisseur habituel.
+db.version(11)
+  .stores({
+    suppliers: '++id, name',
+    brands: '++id, name, active',
+    products: '++id, supplierId, brandId, name, active',
+    purchases: '++id, date, supplierId, paymentMode',
+    purchaseItems: '++id, purchaseId, productId',
+    sales: '++id, date, mode, paymentMode, customerId, number, deliveryId',
+    saleItems: '++id, saleId, productId',
+    expenses: '++id, date, category',
+    emptyReturns: '++id, date, productId, customerId',
+    adjustments: '++id, date, productId',
+    inventories: '++id, date, status, number',
+    warehouses: '++id, name, active',
+    transfers: '++id, date, fromWarehouseId, toWarehouseId, number',
+    stockMovements: '++id, date, productId, type, ref, warehouseId',
+    cashMovements: '++id, date, type, ref',
+    customers: '++id, name, active',
+    customerPrices: '++id, customerId, productId, &[customerId+productId]',
+    creditMovements: '++id, date, customerId, type, saleId, ref',
+    creditReminders: '++id, date, customerId, channel',
+    commissionPayments: '++id, date, userId, period',
+    supplierPayments: '++id, date, supplierId',
+    dayClosures: '++id, &day',
+    deliveries: '++id, date, status, customerId, driverId, number, saleId',
+    deliverySettlements: '++id, date, driverId',
+    auditLog: '++id, at, action, entity',
+    users: '++id, name, role, active',
+    settings: 'key',
+  })
+  .upgrade(async (tx) => {
+    await ensureProductBrands(
+      tx.table('brands') as never,
+      tx.table('products') as never,
+      tx.table('suppliers') as never,
+    );
+  });
+
+/**
+ * Rattache à une marque tout produit qui n'en a pas. Jusqu'à la v10, la « marque »
+ * d'un produit était le nom de son fournisseur : une marque du même nom est créée
+ * pour chaque fournisseur concerné. Idempotent ; sert à la migration et à l'import
+ * d'une ancienne sauvegarde.
+ */
+export async function ensureProductBrands(
+  brands: EntityTable<Brand, 'id'>,
+  products: EntityTable<Product, 'id'>,
+  suppliers: EntityTable<Supplier, 'id'>,
+): Promise<void> {
+  const orphans = await products.filter((product) => product.brandId == null).toArray();
+  if (orphans.length === 0) return;
+  const supplierNames = new Map((await suppliers.toArray()).map((s) => [s.id!, s.name]));
+  const byName = new Map<string, number>();
+  for (const brand of await brands.toArray()) byName.set(brand.name.trim().toLowerCase(), brand.id!);
+  for (const product of orphans) {
+    const name = (product.supplierId != null ? supplierNames.get(product.supplierId) : undefined)?.trim() || 'Sans marque';
+    const key = name.toLowerCase();
+    let brandId = byName.get(key);
+    if (brandId == null) {
+      brandId = (await brands.add({ name, active: true, createdAt: new Date().toISOString() })) as number;
+      byName.set(key, brandId);
+    }
+    await products.update(product.id!, { brandId });
+  }
+}
+
 /* -------------------------------------------------------------------------- */
 /*                               Paramètres                                   */
 /* -------------------------------------------------------------------------- */
@@ -452,6 +522,8 @@ export const DEFAULT_LABELS: StoreLabels = {
   emptyBottles: 'Bouteilles vides',
   deliveryFee: 'Frais de livraison',
   unassigned: 'Non affecté',
+  brand: 'Marque',
+  brands: 'Marques',
 };
 
 export const DEFAULT_SETTINGS: StoreSettings = {
@@ -842,9 +914,10 @@ export async function deleteWarehouse(id: number): Promise<void> {
 
 export async function loadStock(warehouseId?: number): Promise<StockRow[]> {
   const targetId = warehouseId ?? (await resolveActiveWarehouseId());
-  const [products, suppliers, movements, pending] = await Promise.all([
+  const [products, suppliers, brands, movements, pending] = await Promise.all([
     db.products.toArray(),
     db.suppliers.toArray(),
+    db.brands.toArray(),
     db.stockMovements.where('warehouseId').equals(targetId).toArray(),
     db.deliveries.where('status').equals('pending').toArray(),
   ]);
@@ -863,15 +936,17 @@ export async function loadStock(warehouseId?: number): Promise<StockRow[]> {
     }
   }
   const supplierNames = new Map(suppliers.map((s) => [s.id!, s.name]));
+  const brandNames = new Map(brands.map((b) => [b.id!, b.name]));
   return products
     .map((p) => ({
       ...p,
-      supplierName: supplierNames.get(p.supplierId) ?? '—',
+      brandName: (p.brandId != null ? brandNames.get(p.brandId) : undefined) ?? '—',
+      supplierName: (p.supplierId != null ? supplierNames.get(p.supplierId) : undefined) ?? '—',
       full: totals.get(p.id!)?.full ?? 0,
       empty: totals.get(p.id!)?.empty ?? 0,
       reserved: reserved.get(p.id!) ?? 0,
     }))
-    .sort((a, b) => a.supplierName.localeCompare(b.supplierName) || a.name.localeCompare(b.name));
+    .sort((a, b) => a.brandName.localeCompare(b.brandName) || a.name.localeCompare(b.name));
 }
 
 export async function getProductStock(
@@ -1727,6 +1802,12 @@ export async function findProductReferences(productId: number): Promise<string[]
   if (transfers > 0) references.push('transferts');
   if (prices > 0) references.push('prix négociés');
   return references;
+}
+
+/** Inventorie les traces d'une marque (produits rattachés). */
+export async function findBrandReferences(brandId: number): Promise<string[]> {
+  const products = await db.products.where('brandId').equals(brandId).count();
+  return products > 0 ? ['produits'] : [];
 }
 
 /** Inventorie les traces d'un fournisseur (produits, achats, règlements). */
@@ -2952,7 +3033,7 @@ export async function createInventory(input: {
     return {
       productId: row.id!,
       productName: row.name,
-      supplierName: row.supplierName,
+      brandName: row.brandName,
       expectedFull: row.full,
       expectedEmpty: row.empty,
       countedFull: normalizeCount(count?.countedFull),

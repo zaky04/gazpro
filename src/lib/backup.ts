@@ -1,4 +1,4 @@
-import { db } from '../db/db';
+import { db, ensureProductBrands } from '../db/db';
 import type { AuditEntry, User } from '../db/types';
 import {
   decryptText,
@@ -17,13 +17,14 @@ export class PassphraseRequiredError extends Error {
 }
 
 const APP_ID = 'gazpro-backup';
-const BACKUP_VERSION = 10;
+const BACKUP_VERSION = 11;
 
 export interface BackupFile {
   app: string;
   version: number;
   exportedAt: string;
   suppliers: unknown[];
+  brands?: unknown[];
   products: unknown[];
   purchases: unknown[];
   purchaseItems: unknown[];
@@ -62,6 +63,7 @@ export interface BuildOptions {
 export async function buildBackup(options: BuildOptions = {}): Promise<BackupFile> {
   const [
     suppliers,
+    brands,
     products,
     purchases,
     purchaseItems,
@@ -89,6 +91,7 @@ export async function buildBackup(options: BuildOptions = {}): Promise<BackupFil
     settings,
   ] = await Promise.all([
     db.suppliers.toArray(),
+    db.brands.toArray(),
     db.products.toArray(),
     db.purchases.toArray(),
     db.purchaseItems.toArray(),
@@ -121,6 +124,7 @@ export async function buildBackup(options: BuildOptions = {}): Promise<BackupFil
     version: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
     suppliers,
+    brands,
     products,
     purchases,
     purchaseItems,
@@ -238,6 +242,7 @@ export async function readBackup(json: string, passphrase?: string) {
     }
   }
   const optionalArrays = [
+    'brands',
     'inventories',
     'warehouses',
     'transfers',
@@ -298,6 +303,7 @@ export async function importBackup(json: string, passphrase?: string): Promise<v
     'rw',
     [
       db.suppliers,
+      db.brands,
       db.products,
       db.purchases,
       db.purchaseItems,
@@ -331,6 +337,7 @@ export async function importBackup(json: string, passphrase?: string): Promise<v
       const localUsers = await db.users.toArray();
       await Promise.all([
         db.suppliers.clear(),
+        db.brands.clear(),
         db.products.clear(),
         db.purchases.clear(),
         db.purchaseItems.clear(),
@@ -359,7 +366,10 @@ export async function importBackup(json: string, passphrase?: string): Promise<v
       if (hasUsers) await db.users.clear();
 
       await db.suppliers.bulkPut(data.suppliers as never[]);
+      if (Array.isArray(data.brands)) await db.brands.bulkPut(data.brands as never[]);
       await db.products.bulkPut(data.products as never[]);
+      // Sauvegarde antérieure à la v11 : une marque est créée pour chaque fournisseur de produit.
+      await ensureProductBrands(db.brands, db.products, db.suppliers);
       await db.purchases.bulkPut((data.purchases ?? []) as never[]);
       await db.purchaseItems.bulkPut((data.purchaseItems ?? []) as never[]);
       await db.sales.bulkPut((data.sales ?? []) as never[]);

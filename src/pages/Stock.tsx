@@ -127,7 +127,7 @@ function EmptyReturnModal({
           >
             {rows.map((row) => (
               <option key={row.id} value={row.id}>
-                {row.supplierName} · {row.name} ({row.empty} {settings.labels.emptyBottles.toLowerCase()})
+                {row.brandName} · {row.name} ({row.empty} {settings.labels.emptyBottles.toLowerCase()})
               </option>
             ))}
           </select>
@@ -297,7 +297,7 @@ function AdjustModal({
           >
             {rows.map((row) => (
               <option key={row.id} value={row.id}>
-                {row.supplierName} · {row.name}
+                {row.brandName} · {row.name}
               </option>
             ))}
           </select>
@@ -389,16 +389,16 @@ export function StockPage() {
   const filteredRows = useMemo(() => {
     const term = search.trim().toLowerCase();
     return activeRows.filter((row) => {
-      if (supplierFilter !== 'all' && row.supplierId !== supplierFilter) return false;
+      if (supplierFilter !== 'all' && row.brandId !== supplierFilter) return false;
       if (onlyAlerts && row.full > row.lowStock) return false;
       if (!term) return true;
-      return `${row.supplierName} ${row.name}`.toLowerCase().includes(term);
+      return `${row.brandName} ${row.name}`.toLowerCase().includes(term);
     });
   }, [activeRows, supplierFilter, search, onlyAlerts]);
 
   const suppliers = useMemo(() => {
     const map = new Map<number, string>();
-    for (const row of activeRows) map.set(row.supplierId, row.supplierName);
+    for (const row of activeRows) if (row.brandId != null) map.set(row.brandId, row.brandName);
     return [...map.entries()].map(([id, name]) => ({ id, name }));
   }, [activeRows]);
 
@@ -415,7 +415,7 @@ export function StockPage() {
       const [movements, products, suppliersList] = await Promise.all([
         db.stockMovements.orderBy('date').reverse().limit(12).toArray(),
         db.products.toArray(),
-        db.suppliers.toArray(),
+        db.brands.toArray(),
       ]);
       const productMap = new Map(products.map((product) => [product.id!, product]));
       const supplierMap = new Map(suppliersList.map((supplier) => [supplier.id!, supplier.name]));
@@ -424,7 +424,7 @@ export function StockPage() {
         return {
           ...movement,
           productName: product?.name ?? 'Produit supprimé',
-          supplierName: product ? supplierMap.get(product.supplierId) ?? '' : '',
+          brandName: product?.brandId != null ? supplierMap.get(product.brandId) ?? '' : '',
         };
       });
     },
@@ -532,7 +532,7 @@ export function StockPage() {
                   setSupplierFilter(event.target.value === 'all' ? 'all' : Number(event.target.value))
                 }
               >
-                <option value="all">Tous les {settings.labels.suppliers.toLowerCase()}</option>
+                <option value="all">Toutes les {settings.labels.brands.toLowerCase()}</option>
                 {suppliers.map((supplier) => (
                   <option key={supplier.id} value={supplier.id}>
                     {supplier.name}
@@ -577,7 +577,7 @@ export function StockPage() {
                   <tr key={row.id} className="hover:bg-slate-50/60">
                     <td className="px-5 py-3">
                       <p className="text-[13px] font-bold text-slate-800">{row.name}</p>
-                      <p className="text-[11px] text-slate-400">{row.supplierName}</p>
+                      <p className="text-[11px] text-slate-400">{row.brandName}</p>
                     </td>
                     <td className="px-3 py-3 text-center">
                       <span
@@ -604,7 +604,7 @@ export function StockPage() {
                     <td className="px-3 py-3 text-center">
                       {recommend > 0 ? (
                         <Link
-                          to={`/achats?fournisseur=${row.supplierId}`}
+                          to={`/achats?produit=${row.id}`}
                           className="inline-flex items-center gap-1 rounded bg-clay-50 px-2 py-1 text-[11px] font-semibold text-clay-700 hover:bg-clay-100"
                           title={`${settings.labels.purchase} : ${recommend} ${settings.labels.bottles.toLowerCase()}`}
                         >
@@ -635,7 +635,7 @@ export function StockPage() {
                         >
                           <SlidersHorizontal className="size-3.5" />
                         </Button>
-                        <Link to={`/achats?fournisseur=${row.supplierId}`}>
+                        <Link to={`/achats?produit=${row.id}`}>
                           <Button variant="secondary" size="sm">
                             <Truck className="size-3.5" /> {settings.labels.purchase}
                           </Button>
@@ -668,7 +668,7 @@ export function StockPage() {
                     <p className="truncate text-[15px] font-medium text-slate-800">
                       {row.name}
                     </p>
-                    <p className="text-[10.5px] text-slate-400">{row.supplierName}</p>
+                    <p className="text-[10.5px] text-slate-400">{row.brandName}</p>
                   </div>
                   {low ? (
                     <Badge tone="amber">
@@ -680,7 +680,7 @@ export function StockPage() {
                 </div>
                 {recommend > 0 ? (
                   <Link
-                    to={`/achats?fournisseur=${row.supplierId}`}
+                    to={`/achats?produit=${row.id}`}
                     className="mt-2 flex items-center justify-between rounded-md border border-clay-200 bg-clay-50 px-2.5 py-1.5 text-[11px] font-medium text-clay-800"
                   >
                     <span className="inline-flex items-center gap-1">
@@ -714,7 +714,7 @@ export function StockPage() {
                   <Button variant="ghost" size="sm" onClick={() => openAdjust(row.id)}>
                     <SlidersHorizontal className="size-3.5" />
                   </Button>
-                  <Link to={`/achats?fournisseur=${row.supplierId}`}>
+                  <Link to={`/achats?produit=${row.id}`}>
                     <Button variant="secondary" size="sm">
                       <Truck className="size-3.5" />
                     </Button>
@@ -753,7 +753,7 @@ export function StockPage() {
                 <li key={movement.id} className="flex items-center gap-3 py-2.5">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[12px] font-semibold text-slate-700">
-                      {stockTypeLabel(movement.type, settings.labels)} · {movement.supplierName}{' '}
+                      {stockTypeLabel(movement.type, settings.labels)} · {movement.brandName}{' '}
                       {movement.productName}
                     </p>
                     <p className="text-[10px] text-slate-400">

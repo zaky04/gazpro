@@ -5,7 +5,7 @@ import { addDays, dayKey, getPeriodRange, isInRange, startOfDay, type PeriodKey 
 export interface ProductReportRow {
   productId: number;
   name: string;
-  supplierName: string;
+  brandName: string;
   qty: number;
   revenue: number;
   cost: number;
@@ -75,7 +75,7 @@ export async function computeReport(period: PeriodKey): Promise<Report> {
     emptyReturns,
     purchases,
     products,
-    suppliers,
+    brands,
     cashMovements,
     creditMovements,
   ] = await Promise.all([
@@ -85,7 +85,7 @@ export async function computeReport(period: PeriodKey): Promise<Report> {
     db.emptyReturns.toArray(),
     db.purchases.toArray(),
     db.products.toArray(),
-    db.suppliers.toArray(),
+    db.brands.toArray(),
     db.cashMovements.toArray(),
     db.creditMovements.toArray(),
   ]);
@@ -105,7 +105,7 @@ export async function computeReport(period: PeriodKey): Promise<Report> {
   const purchasesIn = purchases.filter((p) => isInRange(p.date, range));
 
   const productById = new Map<number, Product>(products.map((p) => [p.id!, p]));
-  const supplierNameById = new Map<number, string>(suppliers.map((s) => [s.id!, s.name]));
+  const brandNameById = new Map<number, string>(brands.map((b) => [b.id!, b.name]));
 
   const rowMap = new Map<number, ProductReportRow>();
   for (const item of itemsIn) {
@@ -115,7 +115,7 @@ export async function computeReport(period: PeriodKey): Promise<Report> {
       ({
         productId: item.productId,
         name: product?.name ?? 'Produit supprimé',
-        supplierName: product ? supplierNameById.get(product.supplierId) ?? '—' : '—',
+        brandName: product?.brandId != null ? brandNameById.get(product.brandId) ?? '—' : '—',
         qty: 0,
         revenue: 0,
         cost: 0,

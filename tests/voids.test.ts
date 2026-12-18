@@ -178,7 +178,7 @@ describe('sauvegarde v10', () => {
     await voids.voidSale(id, why);
     await db.users.add({ name: 'Admin', role: 'admin', pinHash: 'x', pinSalt: 'y', active: true, createdAt: new Date().toISOString() } as never);
     const raw = JSON.stringify(await buildBackup());
-    expect(JSON.parse(raw).version).toBe(10);
+    expect(JSON.parse(raw).version).toBe(11);
     await resetDb();
     await importBackup(raw);
     expect((await db.sales.get(id))?.voidedAt).toBeTruthy();

@@ -223,7 +223,7 @@ function CartContent({
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="truncate text-[12.5px] font-semibold text-slate-800">
-                    {line.row.supplierName} · {line.row.name}
+                    {line.row.brandName} · {line.row.name}
                   </p>
                   <p className="text-[10.5px] text-slate-400">
                     {formatMoney(line.unitPrice)} l’unité
@@ -652,7 +652,7 @@ export function SalePage() {
   const { show } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
-  const suppliers = useLiveQuery(async () => db.suppliers.toArray(), [], []);
+  const suppliers = useLiveQuery(async () => db.brands.toArray(), [], []);
 
   const [mode, setMode] = useState<SaleMode>('exchange');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('cash');
@@ -703,9 +703,9 @@ export function SalePage() {
   const filteredRows = useMemo(() => {
     const term = search.trim().toLowerCase();
     return activeRows.filter((row) => {
-      if (supplierFilter !== 'all' && row.supplierId !== supplierFilter) return false;
+      if (supplierFilter !== 'all' && row.brandId !== supplierFilter) return false;
       if (!term) return true;
-      return `${row.supplierName} ${row.name}`.toLowerCase().includes(term);
+      return `${row.brandName} ${row.name}`.toLowerCase().includes(term);
     });
   }, [activeRows, supplierFilter, search]);
 
@@ -896,7 +896,7 @@ export function SalePage() {
             : undefined,
         lines: lines.map((line) => ({
           name: line.row.name,
-          supplier: line.row.supplierName,
+          supplier: line.row.brandName,
           qty: line.qty,
           unitPrice: line.unitPrice,
           unitDeposit: mode === 'with_bottle' ? line.row.depositPrice : 0,
@@ -1088,7 +1088,7 @@ export function SalePage() {
                   >
                     <div className="flex w-full items-center justify-between gap-1">
                       <span className="truncate text-[11px] font-medium text-slate-400">
-                        {row.supplierName}
+                        {row.brandName}
                       </span>
                       <span
                         className={cx(

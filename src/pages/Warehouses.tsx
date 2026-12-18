@@ -339,7 +339,7 @@ function TransferModal({
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[12.5px] font-semibold text-slate-800">
                         {row.name}
-                        <span className="ml-1.5 font-normal text-slate-400">· {row.supplierName}</span>
+                        <span className="ml-1.5 font-normal text-slate-400">· {row.brandName}</span>
                       </p>
                       <p className="text-[10.5px] text-slate-400">
                         Disponible : {row.full} {settings.labels.fullBottles.toLowerCase()} · {row.empty} {settings.labels.emptyBottles.toLowerCase()}

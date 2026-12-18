@@ -328,7 +328,7 @@ export function DashboardPage() {
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[12.5px] font-medium text-slate-700">
-                        {row.supplierName} · {row.name}
+                        {row.brandName} · {row.name}
                       </p>
                       <p className="text-[11px] text-slate-500">
                         Seuil {row.lowStock} · {row.empty} {settings.labels.emptyBottles.toLowerCase()}

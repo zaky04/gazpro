@@ -22,12 +22,13 @@ import {
 import {
   db,
   DEFAULT_LABELS,
+  findBrandReferences,
   findProductReferences,
   findSupplierReferences,
   getSettings,
   saveSettings,
 } from '../db/db';
-import type { Product, StoreLabels, StoreSettings, Supplier, User } from '../db/types';
+import type { Brand, Product, StoreLabels, StoreSettings, Supplier, User } from '../db/types';
 import { useSettings, useStock } from '../lib/hooks';
 import { useAuth } from '../lib/auth-context';
 import { isTrivialPin, isValidPin, removeUser, TRIVIAL_PIN_MESSAGE, updateUser, verifyUserPin } from '../lib/auth';
@@ -176,17 +177,17 @@ function SupplierModal({
 
 function ProductModal({
   product,
-  suppliers,
+  brands,
   labels,
   onClose,
 }: {
   product: Product | null;
-  suppliers: Supplier[];
+  brands: Brand[];
   labels: StoreLabels;
   onClose: () => void;
 }) {
   const { show } = useToast();
-  const [supplierId, setSupplierId] = useState(product?.supplierId ?? suppliers[0]?.id ?? 0);
+  const [brandId, setBrandId] = useState(product?.brandId ?? brands[0]?.id ?? 0);
   const [name, setName] = useState(product?.name ?? '');
   const [purchasePrice, setPurchasePrice] = useState(String(product?.purchasePrice ?? ''));
   const [salePrice, setSalePrice] = useState(String(product?.salePrice ?? ''));
@@ -208,8 +209,8 @@ function ProductModal({
   const deposit = Number.parseInt(depositPrice, 10) || 0;
 
   async function save() {
-    if (!supplierId) {
-      show('Choisissez un fournisseur.', 'error');
+    if (!brandId) {
+      show(`Choisissez une ${labels.brand.toLowerCase()}.`, 'error');
       return;
     }
     if (!name.trim()) {
@@ -223,17 +224,17 @@ function ProductModal({
     const duplicate = (await db.products.toArray()).find(
       (row) =>
         row.id !== product?.id &&
-        row.supplierId === supplierId &&
+        row.brandId === brandId &&
         row.name.trim().toLowerCase() === name.trim().toLowerCase(),
     );
     if (duplicate) {
-      show('Ce fournisseur propose déjà un produit portant ce nom.', 'error');
+      show(`Cette ${labels.brand.toLowerCase()} a déjà un produit portant ce nom.`, 'error');
       return;
     }
     setSaving(true);
     try {
       const values = {
-        supplierId,
+        brandId,
         name: name.trim(),
         purchasePrice: purchase,
         salePrice: sale,
@@ -276,15 +277,15 @@ function ProductModal({
       }
     >
       <div className="space-y-3">
-        <Field label={labels.supplier}>
+        <Field label={labels.brand}>
           <select
             className={selectCls}
-            value={supplierId}
-            onChange={(event) => setSupplierId(Number(event.target.value))}
+            value={brandId}
+            onChange={(event) => setBrandId(Number(event.target.value))}
           >
-            {suppliers.map((supplier) => (
-              <option key={supplier.id} value={supplier.id}>
-                {supplier.name}
+            {brands.map((brand) => (
+              <option key={brand.id} value={brand.id}>
+                {brand.name}
               </option>
             ))}
           </select>
@@ -429,6 +430,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
   const { can, user: currentUser } = useAuth();
   const stock = useStock();
   const suppliers = useLiveQuery(async () => db.suppliers.toArray(), [], []);
+  const brands = useLiveQuery(async () => db.brands.toArray(), [], []);
   const products = useLiveQuery(async () => db.products.toArray(), [], []);
   const users = useLiveQuery(
     async () => (await db.users.toArray()).sort((a, b) => a.name.localeCompare(b.name)),
@@ -459,6 +461,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
   const [supplierModal, setSupplierModal] = useState<Supplier | null | undefined>(undefined);
   const [productModal, setProductModal] = useState<Product | null | undefined>(undefined);
   const [userModal, setUserModal] = useState<User | null | undefined>(undefined);
+  const [newBrandName, setNewBrandName] = useState('');
   const [newSupplierName, setNewSupplierName] = useState('');
   const [newSupplierPhone, setNewSupplierPhone] = useState('');
   const [busy, setBusy] = useState(false);
@@ -567,6 +570,58 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
     setNewSupplierName('');
     setNewSupplierPhone('');
     show(`${settings.labels.supplier} ajouté.`);
+  }
+
+  async function addBrand() {
+    const name = newBrandName.trim();
+    if (!name) {
+      show(`Indiquez le nom de la ${settings.labels.brand.toLowerCase()}.`, 'error');
+      return;
+    }
+    if (brands.some((brand) => brand.name.trim().toLowerCase() === name.toLowerCase())) {
+      show(`Cette ${settings.labels.brand.toLowerCase()} existe déjà.`, 'error');
+      return;
+    }
+    await db.brands.add({ name, active: true, createdAt: new Date().toISOString() });
+    setNewBrandName('');
+    show(`${settings.labels.brand} ajoutée.`);
+  }
+
+  async function renameBrand(brand: Brand) {
+    const name = await askDialog({
+      title: `Renommer la ${settings.labels.brand.toLowerCase()}`,
+      label: 'Nom',
+      initialValue: brand.name,
+      minLength: 1,
+      confirmLabel: 'Renommer',
+    });
+    if (name === null || name === brand.name) return;
+    if (brands.some((row) => row.id !== brand.id && row.name.trim().toLowerCase() === name.toLowerCase())) {
+      show(`Cette ${settings.labels.brand.toLowerCase()} existe déjà.`, 'error');
+      return;
+    }
+    await db.brands.update(brand.id!, { name });
+    show(`${settings.labels.brand} renommée.`);
+  }
+
+  async function removeBrand(brand: Brand) {
+    const references = await findBrandReferences(brand.id!);
+    if (references.length > 0) {
+      show(
+        `Cette ${settings.labels.brand.toLowerCase()} est utilisée (${references.join(', ')}). Déplacez ou supprimez ces éléments d’abord.`,
+        'error',
+      );
+      return;
+    }
+    const ok = await confirmDialog({
+      title: `Supprimer la ${settings.labels.brand.toLowerCase()} ?`,
+      message: `« ${brand.name} » sera supprimée.`,
+      confirmLabel: 'Supprimer',
+      danger: true,
+    });
+    if (!ok) return;
+    await db.brands.delete(brand.id!);
+    show(`${settings.labels.brand} supprimée.`);
   }
 
   async function removeSupplier(supplier: Supplier) {
@@ -750,16 +805,16 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
     }
   }
 
-  const groups = suppliers.map((supplier) => ({
-    supplier,
-    products: products.filter((product) => product.supplierId === supplier.id),
+  const groups = brands.map((brand) => ({
+    brand,
+    products: products.filter((product) => product.brandId === brand.id),
   }));
   const orphans = products.filter(
-    (product) => !suppliers.some((supplier) => supplier.id === product.supplierId),
+    (product) => !brands.some((brand) => brand.id === product.brandId),
   );
   if (orphans.length > 0) {
     groups.push({
-      supplier: { name: 'Sans fournisseur', createdAt: '' },
+      brand: { name: `Sans ${settings.labels.brand.toLowerCase()}`, active: true, createdAt: '' },
       products: orphans,
     });
   }
@@ -978,6 +1033,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                 ['transfer', 'Transfert'],
                 ['product', 'Produit'],
                 ['supplier', 'Fournisseur'],
+                ['brand', 'Marque'],
                 ['customer', 'Client'],
                 ['walkInCustomer', 'Client de passage'],
                 ['bottle', 'Bouteille'],
@@ -1087,6 +1143,60 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
 
       <Card className="mt-4">
         <CardHeader
+          title={settings.labels.brands}
+          subtitle={`Les ${settings.labels.brands.toLowerCase()} de ${settings.labels.bottles.toLowerCase()} que vous vendez. Le ${settings.labels.supplier.toLowerCase()} se choisit à chaque ${settings.labels.purchase.toLowerCase()}.`}
+          action={<Package className="size-4 text-slate-300" />}
+        />
+        <div className="p-4 pt-3 sm:p-5 sm:pt-3">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              className={cx(inputCls, 'flex-1')}
+              placeholder={`Nom de la ${settings.labels.brand.toLowerCase()}`}
+              value={newBrandName}
+              onChange={(event) => setNewBrandName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') addBrand();
+              }}
+            />
+            <Button onClick={addBrand}>
+              <Plus className="size-4" /> Ajouter
+            </Button>
+          </div>
+          <ul className="mt-3 divide-y divide-slate-100">
+            {brands.map((brand) => {
+              const count = products.filter((product) => product.brandId === brand.id).length;
+              return (
+                <li key={brand.id} className="flex items-center gap-3 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[12.5px] font-semibold text-slate-800">{brand.name}</p>
+                    <p className="text-[10.5px] text-slate-400">{count} produit(s)</p>
+                  </div>
+                  <Button variant="ghost" size="sm" onClick={() => renameBrand(brand)} aria-label="Renommer">
+                    <Pencil className="size-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => removeBrand(brand)}
+                    aria-label="Supprimer"
+                    className="text-slate-400 hover:bg-red-50 hover:text-red-600"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+          {brands.length === 0 ? (
+            <p className="py-4 text-center text-[12px] text-slate-400">
+              Aucune {settings.labels.brand.toLowerCase()} pour le moment.
+            </p>
+          ) : null}
+        </div>
+      </Card>
+
+      <Card className="mt-4">
+        <CardHeader
           title={settings.labels.suppliers}
           subtitle={`Vos ${settings.labels.suppliers.toLowerCase()} de ${settings.labels.bottles.toLowerCase()} et de gaz`}
           action={<Users className="size-4 text-slate-300" />}
@@ -1115,9 +1225,6 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
 
           <ul className="mt-3 divide-y divide-slate-100">
             {suppliers.map((supplier) => {
-              const count = products.filter(
-                (product) => product.supplierId === supplier.id,
-              ).length;
               return (
                 <li key={supplier.id} className="flex items-center gap-3 py-2.5">
                   <span className="grid size-9 shrink-0 place-items-center rounded-md border border-slate-200 bg-slate-50 text-slate-500">
@@ -1128,7 +1235,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                       {supplier.name}
                     </p>
                     <p className="text-[10.5px] text-slate-400">
-                      {supplier.phone || 'Sans téléphone'} · {count} produit(s)
+                      {supplier.phone || 'Sans téléphone'}
                     </p>
                   </div>
                   <Button
@@ -1165,7 +1272,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
           title={`${settings.labels.products} & prix`}
           subtitle={`Modèles, ${settings.labels.purchasePrice.toLowerCase()}, prix de ${settings.labels.sale.toLowerCase()} et montants de ${settings.labels.deposit.toLowerCase()}`}
           action={
-            <Button size="sm" onClick={() => setProductModal(null)} disabled={suppliers.length === 0}>
+            <Button size="sm" onClick={() => setProductModal(null)} disabled={brands.length === 0}>
               <Plus className="size-3.5" /> Nouveau {settings.labels.product.toLowerCase()}
             </Button>
           }
@@ -1177,7 +1284,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
               title={`Aucun ${settings.labels.product.toLowerCase()}`}
               description={`Ajoutez vos modèles de ${settings.labels.bottles.toLowerCase()} (6 kg, 12,5 kg, 25 kg…).`}
               action={
-                suppliers.length > 0 ? (
+                brands.length > 0 ? (
                   <Button size="sm" onClick={() => setProductModal(null)}>
                     <Plus className="size-4" /> Ajouter un {settings.labels.product.toLowerCase()}
                   </Button>
@@ -1185,11 +1292,11 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
               }
             />
           ) : (
-            groups.map(({ supplier, products: groupProducts }) =>
+            groups.map(({ brand, products: groupProducts }) =>
               groupProducts.length === 0 ? null : (
-                <div key={supplier.id ?? supplier.name}>
+                <div key={brand.id ?? brand.name}>
                   <p className="mb-1.5 text-[11px] font-semibold text-slate-500">
-                    {supplier.name}
+                    {brand.name}
                   </p>
                   <div className="space-y-2">
                     {groupProducts.map((product) => {
@@ -1485,7 +1592,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
       {productModal !== undefined ? (
         <ProductModal
           product={productModal}
-          suppliers={suppliers}
+          brands={brands}
           labels={settings.labels}
           onClose={() => setProductModal(undefined)}
         />

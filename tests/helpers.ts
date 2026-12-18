@@ -15,7 +15,9 @@ export async function resetDb(): Promise<void> {
 export async function seedProduct(initialQty = 20) {
   const now = new Date().toISOString();
   const supplierId = (await db.suppliers.add({ name: 'Oryx', createdAt: now } as never)) as number;
+  const brandId = (await db.brands.add({ name: 'Oryx', active: true, createdAt: now } as never)) as number;
   const productId = (await db.products.add({
+    brandId,
     supplierId,
     name: 'B6',
     purchasePrice: 1840,
@@ -32,7 +34,7 @@ export async function seedProduct(initialQty = 20) {
       createdBy: 'admin',
     } as never);
   }
-  return { supplierId, productId };
+  return { supplierId, productId, brandId };
 }
 
 export async function cashTotal(): Promise<number> {

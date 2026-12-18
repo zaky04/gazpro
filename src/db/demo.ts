@@ -96,9 +96,10 @@ export async function loadDemoData(createdBy?: string): Promise<void> {
 
   const bySupplier = new Map<number, Product[]>();
   for (const product of activeProducts) {
-    const list = bySupplier.get(product.supplierId) ?? [];
+    const supplierId = product.supplierId ?? suppliers[0].id!;
+    const list = bySupplier.get(supplierId) ?? [];
     list.push(product);
-    bySupplier.set(product.supplierId, list);
+    bySupplier.set(supplierId, list);
   }
 
   // Fiches clients de démonstration (créées une seule fois).

@@ -1374,7 +1374,7 @@ export function AccountingPage() {
                       <tr key={row.productId}>
                         <td className="px-4 py-2.5">
                           <p className="text-[12px] font-semibold text-slate-800">{row.name}</p>
-                          <p className="text-[10px] text-slate-400">{row.supplierName}</p>
+                          <p className="text-[10px] text-slate-400">{row.brandName}</p>
                         </td>
                         <td className="px-3 py-2.5 text-center text-[12px] font-bold tabular-nums text-slate-700">
                           {row.qty}

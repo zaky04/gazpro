@@ -71,7 +71,7 @@ function CountModal({
     const term = search.trim().toLowerCase();
     if (!term) return inventory.lines;
     return inventory.lines.filter((line) =>
-      `${line.supplierName} ${line.productName}`.toLowerCase().includes(term),
+      `${line.brandName} ${line.productName}`.toLowerCase().includes(term),
     );
   }, [inventory.lines, search]);
 
@@ -215,7 +215,7 @@ function CountModal({
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[12.5px] font-semibold text-slate-800">
                       {line.productName}
-                      <span className="ml-1.5 font-normal text-slate-400">· {line.supplierName}</span>
+                      <span className="ml-1.5 font-normal text-slate-400">· {line.brandName}</span>
                     </p>
                     <p className="text-[10.5px] text-slate-400">
                       Théorique : {line.expectedFull} {settings.labels.fullBottles.toLowerCase()} · {line.expectedEmpty} {settings.labels.emptyBottles.toLowerCase()}

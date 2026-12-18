@@ -29,16 +29,16 @@ export function CustomerPricesModal({
   const [saving, setSaving] = useState(false);
 
   const rows = useLiveQuery(async () => {
-    const [products, suppliers, prices] = await Promise.all([
+    const [products, brands, prices] = await Promise.all([
       db.products.toArray(),
-      db.suppliers.toArray(),
+      db.brands.toArray(),
       loadCustomerPriceMap(customer.id!),
     ]);
-    const supplierNames = new Map(suppliers.map((supplier) => [supplier.id!, supplier.name]));
+    const brandNames = new Map(brands.map((brand) => [brand.id!, brand.name]));
     return products
       .map((product) => ({
         product,
-        supplierName: supplierNames.get(product.supplierId) ?? '—',
+        brandName: (product.brandId != null ? brandNames.get(product.brandId) : undefined) ?? '—',
         custom: prices.get(product.id!),
         standard: priceFor(product, {
           priceLevel: customer.priceLevel,
@@ -47,7 +47,7 @@ export function CustomerPricesModal({
       }))
       .sort(
         (a, b) =>
-          a.supplierName.localeCompare(b.supplierName) || a.product.name.localeCompare(b.product.name),
+          a.brandName.localeCompare(b.brandName) || a.product.name.localeCompare(b.product.name),
       );
   }, [customer.id, customer.priceLevel]);
 
@@ -65,7 +65,7 @@ export function CustomerPricesModal({
     const term = search.trim().toLowerCase();
     if (!term) return rows ?? [];
     return (rows ?? []).filter((row) =>
-      `${row.supplierName} ${row.product.name}`.toLowerCase().includes(term),
+      `${row.brandName} ${row.product.name}`.toLowerCase().includes(term),
     );
   }, [rows, search]);
 
@@ -154,7 +154,7 @@ export function CustomerPricesModal({
                       <p className="truncate text-[12.5px] font-semibold text-slate-800">
                         {row.product.name}
                         <span className="ml-1.5 font-normal text-slate-400">
-                          · {row.supplierName}
+                          · {row.brandName}
                         </span>
                       </p>
                       <p className="text-[10.5px] text-slate-400">

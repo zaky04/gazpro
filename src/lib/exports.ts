@@ -105,7 +105,7 @@ export async function exportStockCsv(): Promise<void> {
     const recommend = row.full <= row.lowStock ? Math.max(0, row.lowStock * 2 - row.full) : 0;
     rows.push([
       row.name,
-      row.supplierName,
+      row.brandName,
       row.full,
       row.empty,
       row.lowStock,
@@ -167,7 +167,7 @@ export async function exportMarginsCsv(period: PeriodKey): Promise<void> {
     ['Produit', 'Fournisseur', 'Quantité', 'Chiffre d’affaires', 'Coût', 'Marge', 'Taux de marge'],
     ...report.productRows.map((row) => [
       row.name,
-      row.supplierName,
+      row.brandName,
       row.qty,
       row.revenue,
       row.cost,

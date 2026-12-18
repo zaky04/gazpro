@@ -88,7 +88,7 @@ export function InventorySheetModal({
                 <tr key={line.productId} className="border-b border-slate-100 align-top">
                   <td className="py-2 pr-2">
                     <p className="text-[12px] font-semibold text-slate-800">{line.productName}</p>
-                    <p className="text-[10px] text-slate-400">{line.supplierName}</p>
+                    <p className="text-[10px] text-slate-400">{line.brandName}</p>
                   </td>
                   <td className="px-2 py-2 text-center tabular-nums text-slate-600">
                     <p>{line.expectedFull} {store.labels.fullBottles.toLowerCase()}</p>

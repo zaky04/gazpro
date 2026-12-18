@@ -93,9 +93,20 @@ export interface Supplier {
   createdAt: string;
 }
 
+/** Marque de bouteille (Oryx, Petro Ivoire…) : indépendante des fournisseurs qui la rechargent. */
+export interface Brand {
+  id?: number;
+  name: string;
+  active: boolean;
+  createdAt: string;
+}
+
 export interface Product {
   id?: number;
-  supplierId: number;
+  /** Marque de la bouteille (v11). Absent seulement sur des données antérieures non migrées. */
+  brandId?: number;
+  /** Fournisseur habituel (facultatif, simple suggestion) : le fournisseur se choisit à chaque approvisionnement. */
+  supplierId?: number;
   /** Taille / modèle, ex : « 6 kg », « 12,5 kg » */
   name: string;
   /** Prix d'achat de la recharge (dernier prix fournisseur connu) */
@@ -115,6 +126,8 @@ export interface Product {
 }
 
 export interface StockRow extends Product {
+  brandName: string;
+  /** Fournisseur habituel, s'il est renseigné. */
   supplierName: string;
   full: number;
   empty: number;
@@ -288,7 +301,7 @@ export type InventoryStatus = 'draft' | 'closed';
 export interface InventoryLine {
   productId: number;
   productName: string;
-  supplierName: string;
+  brandName: string;
   expectedFull: number;
   expectedEmpty: number;
   /** Quantité comptée ; absente tant que la ligne n'a pas été comptée (B25). */
@@ -554,6 +567,8 @@ export interface StoreLabels {
   emptyBottles: string;
   deliveryFee: string;
   unassigned: string;
+  brand: string;
+  brands: string;
 }
 
 export interface StoreSettings {
@@ -590,7 +605,7 @@ export interface PurchaseLineInput {
 
 export interface MovementView extends StockMovement {
   productName: string;
-  supplierName: string;
+  brandName: string;
 }
 
 /** Créances d'un client réparties par ancienneté. */

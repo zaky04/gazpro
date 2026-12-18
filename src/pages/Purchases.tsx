@@ -269,34 +269,40 @@ export function PurchasesPage() {
   const [searchParams] = useSearchParams();
   const supplierBalances = useLiveQuery(async () => loadSupplierBalances(), [], []);
 
+  // Le fournisseur se choisit à chaque approvisionnement : tous les produits actifs sont proposés.
   const supplierProducts = useMemo(
-    () => products.filter((product) => product.supplierId === supplierId && product.active),
-    [products, supplierId],
+    () =>
+      products
+        .filter((product) => product.active)
+        .sort((a, b) => (a.brandId ?? 0) - (b.brandId ?? 0) || a.name.localeCompare(b.name)),
+    [products],
   );
 
   useEffect(() => {
     if (initialized.current) return;
     if (suppliers.length === 0 || products.length === 0) return;
-    const requested = Number.parseInt(searchParams.get('fournisseur') ?? '', 10);
-    const firstSupplier =
-      suppliers.find((supplier) => supplier.id === requested) ?? suppliers[0];
-    const list = products.filter(
-      (product) => product.supplierId === firstSupplier.id && product.active,
-    );
-    setSupplierId(firstSupplier.id!);
-    if (list[0]) {
+    const requestedSupplier = Number.parseInt(searchParams.get('fournisseur') ?? '', 10);
+    const requestedProduct = Number.parseInt(searchParams.get('produit') ?? '', 10);
+    const active = products.filter((product) => product.active);
+    const first = active.find((product) => product.id === requestedProduct) ?? supplierProducts[0];
+    const chosenSupplier =
+      suppliers.find((supplier) => supplier.id === requestedSupplier) ??
+      suppliers.find((supplier) => supplier.id === first?.supplierId) ??
+      suppliers[0];
+    setSupplierId(chosenSupplier.id!);
+    if (first) {
       setLines([
         {
           key: keyRef.current++,
-          productId: list[0].id!,
+          productId: first.id!,
           qty: '10',
-          unitCost: String(list[0].purchasePrice),
+          unitCost: String(first.purchasePrice),
           empties: '0',
         },
       ]);
     }
     initialized.current = true;
-  }, [suppliers, products, searchParams]);
+  }, [suppliers, products, supplierProducts, searchParams]);
 
   const purchases = useLiveQuery(
     async () => (await db.purchases.orderBy('date').reverse().toArray()).filter((p) => !p.voidedAt),
@@ -325,28 +331,15 @@ export function PurchasesPage() {
   }, 0);
 
   function changeSupplier(value: number) {
+    // Changer de fournisseur ne vide plus la saisie : les produits ne lui sont pas liés.
     setSupplierId(value);
-    const list = products.filter((product) => product.supplierId === value && product.active);
-    if (list[0]) {
-      setLines([
-        {
-          key: keyRef.current++,
-          productId: list[0].id!,
-          qty: '10',
-          unitCost: String(list[0].purchasePrice),
-          empties: '0',
-        },
-      ]);
-    } else {
-      setLines([]);
-    }
   }
 
   function addLine() {
     const used = new Set(lines.map((line) => line.productId));
     const candidate = supplierProducts.find((product) => !used.has(product.id!));
     if (!candidate) {
-      show('Tous les produits de ce fournisseur sont déjà dans cette opération.', 'info');
+      show('Tous les produits actifs sont déjà dans cette opération.', 'info');
       return;
     }
     setLines((current) => [
@@ -553,7 +546,7 @@ export function PurchasesPage() {
                             >
                               {supplierProducts.map((product) => (
                                 <option key={product.id} value={product.id}>
-                                  {product.name}
+                                  {stockById.get(product.id!)?.brandName ?? '—'} · {product.name}
                                 </option>
                               ))}
                             </select>
