@@ -8,7 +8,7 @@ import { useSettings } from '../lib/hooks';
 import { ROLE_LABELS } from '../lib/permissions';
 import { cx } from '../lib/cx';
 import { Button, Card, Field, inputCls } from './ui';
-import { LogoFull, LogoMark } from './Logo';
+import { LogoMark } from './Logo';
 
 const ROLE_TONES: Record<UserRole, string> = {
   admin: 'border-violet-200 bg-violet-50 text-violet-800',
@@ -42,65 +42,22 @@ export function initials(name: string): string {
 function AuthShell({ children }: { children: ReactNode }) {
   const settings = useSettings();
   return (
-    <div className="min-h-dvh bg-paper lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
-      <aside className="relative hidden overflow-hidden bg-brand-950 px-12 py-10 text-paper lg:flex lg:flex-col lg:justify-between">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -right-24 -top-28 size-[420px] rounded-full border border-white/10"
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -bottom-36 -left-28 size-[380px] rounded-full border border-white/[0.06]"
-        />
-
-        <LogoFull
-          name={settings.storeName}
-          subtitle={settings.labels.warehouse}
-          tone="light"
-        />
-
-        <div className="relative max-w-md">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-clay-300">
-            Le comptoir, en clair
-          </p>
-          <h1 className="mt-4 text-[44px] font-normal leading-[1.03] text-paper">
-            Chaque bouteille.
-            <br />
-            Chaque crédit.
-            <br />
-            Chaque tournée.
-          </h1>
-          <p className="mt-5 max-w-sm text-[13.5px] leading-relaxed text-white/55">
-            Un carnet de dépôt pour tenir le stock, les consignes, les comptes et les livraisons —
-            même quand le réseau s’arrête.
-          </p>
-        </div>
-
-        <div className="relative flex items-center justify-between border-t border-white/10 pt-5 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/35">
-          <span>Hors ligne · données locales</span>
-          <span>{new Date().getFullYear()}</span>
-        </div>
-      </aside>
-
-      <main className="flex min-h-dvh items-center justify-center px-5 py-10">
-        <div className="w-full max-w-[400px]">
-          <div className="mb-6 flex items-center gap-2.5 lg:hidden">
-            <LogoMark className="size-9" />
-            <div className="leading-tight">
-              <p className="font-serif text-[19px] font-medium tracking-[-0.01em] text-slate-900">
-                {settings.storeName}
-              </p>
-              <p className="mt-1 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                {settings.labels.warehouse} · hors ligne
-              </p>
-            </div>
+    <div className="grid min-h-dvh place-items-center bg-paper px-5 py-10">
+      <div className="w-full max-w-[380px]">
+        <div className="mb-6 flex items-center gap-3.5">
+          <LogoMark className="size-12 shrink-0" />
+          <div className="min-w-0 leading-tight">
+            <p className="truncate font-serif text-[24px] font-medium leading-none tracking-[-0.01em] text-slate-900">
+              {settings.storeName}
+            </p>
+            <p className="mt-1.5 truncate text-[12.5px] text-slate-500">{settings.labels.warehouse}</p>
           </div>
-          {children}
-          <p className="mt-5 text-center text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
-            Données locales · fonctionne hors ligne
-          </p>
         </div>
-      </main>
+        {children}
+        <p className="mt-5 text-[11.5px] text-slate-500">
+          Les données restent sur cet appareil. L’application fonctionne sans réseau.
+        </p>
+      </div>
     </div>
   );
 }
