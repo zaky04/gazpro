@@ -199,6 +199,22 @@ export function ResultsPage() {
         </Card>
       </div>
 
+      <Card className={cx('mt-3 border-l-2 p-4', now.realizedResult >= 0 ? 'border-l-brand-600' : 'border-l-red-500')}>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">Bénéfice réalisé</p>
+            <p className={cx('figure mt-2 text-[27px] leading-none', now.realizedResult < 0 ? 'text-red-600' : 'text-slate-900')}>
+              {formatMoney(now.realizedResult)}
+            </p>
+          </div>
+          <p className="max-w-xl text-[11.5px] leading-snug text-slate-500">
+            Résultat net {formatMoney(now.netResult)} moins {formatMoney(now.unrealizedMargin)} de marge pas encore
+            effective : {percent(now.unpaidShare, 1)} du coût des bouteilles vendues est encore dû aux fournisseurs
+            ({formatMoney(pos.supplierDebt)} de dettes en cours). Le bénéfice devient réel quand vous les remboursez.
+          </p>
+        </div>
+      </Card>
+
       <div className="mt-4 grid gap-4 lg:grid-cols-[3fr_2fr]">
         <Card>
           <CardHeader
@@ -239,7 +255,11 @@ export function ResultsPage() {
                 {now.cashDifferences !== 0 || before.cashDifferences !== 0 ? (
                   <Line label="Écarts de caisse (périodes clôturées)" value={now.cashDifferences} before={before.cashDifferences} />
                 ) : null}
-                <Line label="Résultat net" value={now.netResult} before={before.netResult} bold />
+                <Line label="Résultat net (calculé à la vente)" value={now.netResult} before={before.netResult} bold />
+                {now.unrealizedMargin > 0 || before.unrealizedMargin > 0 ? (
+                  <Line label="Marge non réalisée (fournisseurs à rembourser)" value={now.unrealizedMargin} before={before.unrealizedMargin} indent inverse sign={-1} />
+                ) : null}
+                <Line label="Bénéfice réalisé" value={now.realizedResult} before={before.realizedResult} bold />
               </div>
             )}
           </div>

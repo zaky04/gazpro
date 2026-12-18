@@ -33,6 +33,8 @@ export interface FinanceData {
   creditMovements: CreditMovement[];
   bankBalance: number;
   supplierDebt: number;
+  /** Total de tous les approvisionnements non annulés */
+  purchasesTotal: number;
 }
 
 export async function loadFinanceData(): Promise<FinanceData> {
@@ -49,6 +51,7 @@ export async function loadFinanceData(): Promise<FinanceData> {
     creditMovements,
     bankEntries,
     supplierBalances,
+    purchases,
   ] = await Promise.all([
     db.sales.toArray(),
     db.saleItems.toArray(),
@@ -62,6 +65,7 @@ export async function loadFinanceData(): Promise<FinanceData> {
     db.creditMovements.toArray(),
     db.bankEntries.toArray(),
     loadSupplierBalances(),
+    db.purchases.toArray(),
   ]);
   return {
     sales: sales.filter((row) => !row.voidedAt),
@@ -76,6 +80,7 @@ export async function loadFinanceData(): Promise<FinanceData> {
     creditMovements,
     bankBalance: bankBalanceOf(bankEntries),
     supplierDebt: supplierBalances.reduce((sum, row) => sum + Math.max(0, row.balance), 0),
+    purchasesTotal: purchases.filter((row) => !row.voidedAt).reduce((sum, row) => sum + row.total, 0),
   };
 }
 
@@ -96,6 +101,12 @@ export interface IncomeStatement {
   /** Écarts de caisse constatés à la clôture des périodes (négatif = manque) */
   cashDifferences: number;
   netResult: number;
+  /** Part du coût des bouteilles vendues encore due aux fournisseurs (0 à 1) */
+  unpaidShare: number;
+  /** Marge des ventes qui ne sera effective qu'après remboursement des fournisseurs */
+  unrealizedMargin: number;
+  /** Résultat net moins la marge non encore réalisée */
+  realizedResult: number;
   /** Net / chiffre d'affaires (null sans vente) */
   netRate: number | null;
   salesCount: number;
@@ -135,6 +146,15 @@ export function incomeStatement(data: FinanceData, range: DateRange): IncomeStat
     .reduce((sum, period) => sum + period.difference, 0);
 
   const netResult = grossMargin + deliveryFees - chargesTotal + cashDifferences;
+
+  // Bénéfice réalisé : la marge sur une marchandise prise à crédit n'est effective qu'après paiement du
+  // fournisseur. Estimation : la dette est répartie à parts égales sur tout ce qui a été acheté ; la part
+  // attachée à la marchandise déjà vendue réduit proportionnellement la marge de la période.
+  const soldCostAll = data.sales.reduce((sum, sale) => sum + sale.costTotal, 0);
+  const soldShare = data.purchasesTotal > 0 ? Math.min(1, soldCostAll / data.purchasesTotal) : 1;
+  const debtOnSold = data.supplierDebt * soldShare;
+  const unpaidShare = soldCostAll > 0 ? Math.min(1, debtOnSold / soldCostAll) : 0;
+  const unrealizedMargin = Math.max(0, grossMargin) * unpaidShare;
   const grossRate = revenue > 0 ? grossMargin / revenue : null;
   const fixedCharges = chargesTotal - cashDifferences;
   return {
@@ -147,6 +167,9 @@ export function incomeStatement(data: FinanceData, range: DateRange): IncomeStat
     chargesTotal,
     cashDifferences,
     netResult,
+    unpaidShare,
+    unrealizedMargin,
+    realizedResult: netResult - unrealizedMargin,
     netRate: revenue > 0 ? netResult / revenue : null,
     salesCount: salesIn.length,
     bottlesSold,

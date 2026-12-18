@@ -746,6 +746,9 @@ export async function resolvePaymentMethod(
   return { code: method.code, label: method.label, reference: method.code === CASH_METHOD ? undefined : ref };
 }
 
+/** Code du mode « espèces » (exposé pour la trésorerie). */
+export const CASH_METHOD_CODE = CASH_METHOD;
+
 export const isCashMovement = (movement: { method?: string }): boolean =>
   !movement.method || movement.method === CASH_METHOD;
 
@@ -979,6 +982,9 @@ export async function loadSupplierBalances(): Promise<SupplierBalance[]> {
 export async function recordSupplierPayment(input: {
   supplierId: number;
   amount: number;
+  /** Mode de paiement (espèces par défaut, ou mobile money activé) */
+  method?: string;
+  reference?: string;
   note?: string;
   date?: string;
   createdBy?: string;
@@ -991,6 +997,7 @@ export async function recordSupplierPayment(input: {
   const createdAt = new Date().toISOString();
   const amount = Math.round(input.amount);
   if (amount <= 0) throw new Error('Indiquez un montant supérieur à zéro.');
+  const payMethod = await resolvePaymentMethod(input.method, input.reference);
   return db.transaction(
     'rw',
     [db.supplierPayments, db.cashMovements, db.products, db.purchases, db.suppliers],
@@ -1015,6 +1022,8 @@ export async function recordSupplierPayment(input: {
         amount: -amount,
         label: `Règlement fournisseur — ${supplier.name}`,
         ref: `supplierpay:${id}`,
+        method: payMethod.code !== CASH_METHOD ? payMethod.code : undefined,
+        reference: payMethod.reference,
         createdBy: input.createdBy,
         createdAt,
       });
@@ -3078,6 +3087,9 @@ export async function loadDeliverySettlements(): Promise<DeliverySettlement[]> {
 export interface SavePurchaseInput {
   supplierId: number;
   paymentMode?: PurchasePaymentMode;
+  /** Mode de paiement d'un achat comptant (espèces par défaut, ou mobile money activé) */
+  paymentMethod?: string;
+  paymentRef?: string;
   notes?: string;
   lines: PurchaseLineInput[];
   date?: string;
@@ -3108,6 +3120,8 @@ export async function savePurchase(input: SavePurchaseInput): Promise<number> {
   const supplier = await db.suppliers.get(input.supplierId);
   if (!supplier) throw new Error('Choisissez un fournisseur.');
   const paymentMode: PurchasePaymentMode = input.paymentMode ?? 'cash';
+  const payMethod =
+    paymentMode === 'cash' ? await resolvePaymentMethod(input.paymentMethod, input.paymentRef) : undefined;
 
   const date = input.date ?? new Date().toISOString();
   const createdAt = new Date().toISOString();
@@ -3157,6 +3171,7 @@ export async function savePurchase(input: SavePurchaseInput): Promise<number> {
         supplierId: input.supplierId,
         total,
         paymentMode,
+        paymentMethod: payMethod && payMethod.code !== CASH_METHOD ? payMethod.code : undefined,
         notes: input.notes?.trim() || undefined,
         createdBy: input.createdBy,
         createdAt,
@@ -3195,6 +3210,8 @@ export async function savePurchase(input: SavePurchaseInput): Promise<number> {
           amount: -total,
           label: `${labels.purchase} ${number} · ${supplier.name} — ${lines.length} ligne(s)`,
           ref: `purchase:${purchaseId}`,
+          method: payMethod && payMethod.code !== CASH_METHOD ? payMethod.code : undefined,
+          reference: payMethod?.reference,
           createdBy: input.createdBy,
           createdAt,
         });
@@ -3735,6 +3752,9 @@ export async function deleteTransfer(id: number, actorRole?: UserRole): Promise<
 export interface SaveExpenseInput {
   category: string;
   amount: number;
+  /** Mode de paiement (espèces par défaut, ou mobile money activé) */
+  method?: string;
+  reference?: string;
   note?: string;
   date?: string;
   createdBy?: string;
@@ -3751,6 +3771,7 @@ export async function saveExpense(input: SaveExpenseInput): Promise<number> {
   await assertDayOpen(date);
   const amount = Math.round(input.amount);
   if (amount <= 0) throw new Error('Le montant doit être supérieur à zéro.');
+  const payMethod = await resolvePaymentMethod(input.method, input.reference);
   return db.transaction('rw', db.expenses, db.cashMovements, async () => {
     const id = (await db.expenses.add({
       date,
@@ -3766,6 +3787,8 @@ export async function saveExpense(input: SaveExpenseInput): Promise<number> {
       amount: -amount,
       label: `${labels.expense} · ${input.category}`,
       ref: `expense:${id}`,
+      method: payMethod.code !== CASH_METHOD ? payMethod.code : undefined,
+      reference: payMethod.reference,
       createdBy: input.createdBy,
       createdAt,
     });

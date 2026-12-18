@@ -98,6 +98,11 @@ l'appareil.
   d'achat, marge brute, charges par catégorie, commissions, résultat net), comparaison avec la période précédente,
   six derniers mois, seuil de rentabilité, et situation à ce jour (caisse, banque, stock, créances, dettes).
   Cette page est distincte de la trésorerie : une vente à crédit compte dans le résultat mais pas dans la caisse.
+- **Bénéfice réalisé** : deux chiffres sont affichés, le résultat calculé à la vente et le bénéfice réalisé. Une
+  marchandise prise à crédit fournisseur ne dégage un bénéfice effectif qu'une fois le fournisseur remboursé.
+- **Portefeuilles** : un approvisionnement, un règlement fournisseur ou une dépense peut se payer en espèces ou par
+  mobile money. Le **transfert entre portefeuilles** (caisse ⇄ Wave, etc.) déplace l'argent sans toucher aux ventes ni
+  aux dépenses ; les frais éventuels sont comptés en dépense.
 
 ### Paramètres
 

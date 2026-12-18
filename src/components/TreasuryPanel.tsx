@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Landmark, Lock, Unlock, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, ArrowDownToLine, ArrowUpFromLine, Landmark, Lock, Unlock, Wallet } from 'lucide-react';
 import { db, isCashMovement, loadMethodBalances, saveCashEntry } from '../db/db';
 import type { BankEntry, CashPeriod } from '../db/types';
 import {
@@ -11,6 +11,7 @@ import {
   openPeriodStart,
   previewPeriod,
   saveBankEntry,
+  saveWalletTransfer,
   suggestedPeriodEnd,
   type PeriodSummary,
 } from '../db/treasury';
@@ -350,6 +351,103 @@ function ClosePeriodModal({ start, onClose }: { start: string; onClose: () => vo
   );
 }
 
+function TransferModal({ onClose }: { onClose: () => void }) {
+  const { show } = useToast();
+  const { user } = useAuth();
+  const settings = useSettings();
+  const methods = settings.paymentMethods.filter((method) => method.enabled);
+  const [from, setFrom] = useState(methods[0]?.code ?? 'cash');
+  const [to, setTo] = useState(methods[1]?.code ?? methods[0]?.code ?? 'cash');
+  const [amount, setAmount] = useState('');
+  const [fee, setFee] = useState('');
+  const [reference, setReference] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const balances = useLiveQuery(async () => loadMethodBalances(), [], []);
+  const balanceOf = (code: string) => balances.find((row) => row.code === code)?.amount ?? 0;
+
+  async function submit() {
+    setSaving(true);
+    setError('');
+    try {
+      await saveWalletTransfer({
+        from,
+        to,
+        amount: Number.parseInt(amount, 10) || 0,
+        fee: Number.parseInt(fee, 10) || 0,
+        reference,
+        createdBy: user?.name,
+        role: user?.role,
+      });
+      show('Transfert enregistré.');
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Transfert impossible.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Transfert entre portefeuilles"
+      subtitle="Déplace de l’argent d’un portefeuille à un autre. Ce n’est ni une vente ni une dépense."
+      footer={
+        <div className="flex gap-2">
+          <Button variant="outline" className="flex-1" onClick={onClose}>
+            Annuler
+          </Button>
+          <Button className="flex-1" onClick={submit} disabled={saving || methods.length < 2}>
+            {saving ? 'Enregistrement…' : 'Transférer'}
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-3">
+        {methods.length < 2 ? (
+          <p className="rounded-md bg-clay-50 px-3 py-2 text-[12px] text-clay-800">
+            Activez au moins un mode mobile money dans Paramètres → Modes de paiement.
+          </p>
+        ) : null}
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="De" hint={`Solde : ${formatMoney(balanceOf(from))}`}>
+            <select className={inputCls} value={from} onChange={(e) => setFrom(e.target.value)}>
+              {methods.map((m) => (
+                <option key={m.code} value={m.code}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Vers" hint={`Solde : ${formatMoney(balanceOf(to))}`}>
+            <select className={inputCls} value={to} onChange={(e) => setTo(e.target.value)}>
+              {methods.map((m) => (
+                <option key={m.code} value={m.code}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Montant (FCFA)">
+            <input type="number" min={0} inputMode="numeric" className={inputCls} value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
+          </Field>
+          <Field label="Frais (facultatif)" hint="Comptés comme une dépense.">
+            <input type="number" min={0} inputMode="numeric" className={inputCls} value={fee} onChange={(e) => setFee(e.target.value)} />
+          </Field>
+        </div>
+        <Field label="Référence (facultatif)">
+          <input className={inputCls} value={reference} onChange={(e) => setReference(e.target.value)} />
+        </Field>
+        {error ? <p className="rounded-md bg-red-50 px-3 py-2 text-[12px] text-red-700">{error}</p> : null}
+      </div>
+    </Modal>
+  );
+}
+
 function FundsModal({ onClose }: { onClose: () => void }) {
   const { show } = useToast();
   const { user } = useAuth();
@@ -427,6 +525,7 @@ export function TreasuryPanel() {
   const [bankModal, setBankModal] = useState<'deposit' | 'withdrawal' | null>(null);
   const [closeOpen, setCloseOpen] = useState(false);
   const [fundsOpen, setFundsOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
 
   const periods = useLiveQuery(async () => loadCashPeriods(), [], [] as CashPeriod[]);
   const entries = useLiveQuery(async () => loadBankEntries(), [], [] as BankEntry[]);
@@ -497,6 +596,9 @@ export function TreasuryPanel() {
         <div className="flex flex-wrap gap-2 px-4 pb-4 sm:px-5 sm:pb-5">
           <Button variant="outline" onClick={() => setFundsOpen(true)} disabled={!allowed}>
             <Wallet className="size-4" /> Apport en caisse
+          </Button>
+          <Button variant="outline" onClick={() => setTransferOpen(true)} disabled={!allowed}>
+            <ArrowLeftRight className="size-4" /> Transfert entre portefeuilles
           </Button>
           <Button variant="outline" onClick={() => setBankModal('deposit')} disabled={!allowed}>
             <ArrowUpFromLine className="size-4" /> Verser en banque
@@ -640,6 +742,7 @@ export function TreasuryPanel() {
       </Card>
 
       {bankModal ? <BankModal initialKind={bankModal} onClose={() => setBankModal(null)} /> : null}
+      {transferOpen ? <TransferModal onClose={() => setTransferOpen(false)} /> : null}
       {fundsOpen ? <FundsModal onClose={() => setFundsOpen(false)} /> : null}
       {closeOpen ? <ClosePeriodModal start={start} onClose={() => setCloseOpen(false)} /> : null}
     </div>

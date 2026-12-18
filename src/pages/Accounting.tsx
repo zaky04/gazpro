@@ -1852,6 +1852,7 @@ function ExpenseForm({ onSaved }: { onSaved: () => void }) {
   const { user } = useAuth();
   const settings = useSettings();
   const [category, setCategory] = useState<string>(settings.expenseCategories[0] ?? '');
+  const [pay, setPay] = useState<PaymentMethodValue>(CASH_VALUE);
   const [amount, setAmount] = useState('');
   const [dateStr, setDateStr] = useState(dayKey(new Date()));
   const [note, setNote] = useState('');
@@ -1872,6 +1873,8 @@ function ExpenseForm({ onSaved }: { onSaved: () => void }) {
       await saveExpense({
         category,
         amount: value,
+        method: pay.method,
+        reference: pay.reference,
         note,
         date: dateStr ? new Date(`${dateStr}T12:00:00`).toISOString() : undefined,
         createdBy: user?.name,
@@ -1927,6 +1930,7 @@ function ExpenseForm({ onSaved }: { onSaved: () => void }) {
             />
           </Field>
         </div>
+        <PaymentMethodField value={pay} onChange={setPay} label="Payé avec" />
         <Field label="Note (facultatif)">
           <textarea
             className={textareaCls}

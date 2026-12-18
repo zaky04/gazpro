@@ -150,6 +150,8 @@ export interface Purchase {
   total: number;
   /** Payé comptant (défaut) ou à crédit fournisseur (dette) */
   paymentMode?: PurchasePaymentMode;
+  /** Mode de paiement quand l'achat est payé comptant (absent = espèces) */
+  paymentMethod?: string;
   notes?: string;
   createdBy?: string;
   createdAt: string;

@@ -19,6 +19,7 @@ import {
 } from '../db/db';
 import type { PurchasePaymentMode, SupplierBalance, SupplierPayment } from '../db/types';
 import { useStock, useSettings } from '../lib/hooks';
+import { CASH_VALUE, PaymentMethodField, type PaymentMethodValue } from '../components/PaymentMethodField';
 import { useAuth } from '../lib/auth-context';
 import { dayKey } from '../lib/dates';
 import { formatDate, formatMoney } from '../lib/format';
@@ -67,6 +68,7 @@ function SupplierAccountModal({
   const [amount, setAmount] = useState(String(Math.max(0, balance.balance)));
   const [dateStr, setDateStr] = useState(dayKey(new Date()));
   const [note, setNote] = useState('');
+  const [pay, setPay] = useState<PaymentMethodValue>(CASH_VALUE);
   const [saving, setSaving] = useState(false);
 
   const liveBalances = useLiveQuery(
@@ -102,6 +104,8 @@ function SupplierAccountModal({
       await recordSupplierPayment({
         supplierId: balance.supplierId,
         amount: value,
+        method: pay.method,
+        reference: pay.reference,
         note,
         date: dateStr ? new Date(`${dateStr}T12:00:00`).toISOString() : undefined,
         createdBy: user?.name,
@@ -168,10 +172,11 @@ function SupplierAccountModal({
                 />
               </Field>
             </div>
+            <PaymentMethodField value={pay} onChange={setPay} label="Payé avec" />
             <Field label="Note (facultatif)">
               <input
                 className={inputCls}
-                placeholder="Espèces, virement, n° de reçu…"
+                placeholder="N° de reçu, remarque…"
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
                 maxLength={120}
@@ -261,6 +266,7 @@ export function PurchasesPage() {
   const [lines, setLines] = useState<PurchaseLineState[]>([]);
   const [notes, setNotes] = useState('');
   const [paymentMode, setPaymentMode] = useState<PurchasePaymentMode>('cash');
+  const [purchasePay, setPurchasePay] = useState<PaymentMethodValue>(CASH_VALUE);
   const [saving, setSaving] = useState(false);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [accountFor, setAccountFor] = useState<SupplierBalance | null>(null);
@@ -395,6 +401,8 @@ export function PurchasesPage() {
       await savePurchase({
         supplierId,
         paymentMode,
+        paymentMethod: purchasePay.method,
+        paymentRef: purchasePay.reference,
         notes,
         lines: validLines,
         date: dateStr ? new Date(`${dateStr}T12:00:00`).toISOString() : undefined,
@@ -506,6 +514,9 @@ export function PurchasesPage() {
                 </select>
               </Field>
             </div>
+            {paymentMode === 'cash' ? (
+              <PaymentMethodField value={purchasePay} onChange={setPurchasePay} label="Payé avec" />
+            ) : null}
 
             <div>
               <div className="mb-2 flex items-center justify-between">

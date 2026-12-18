@@ -1,4 +1,4 @@
-import { assertDayOpen, assertRoleCan, db, isCashMovement } from './db';
+import { assertDayOpen, assertRoleCan, CASH_METHOD_CODE, db, isCashMovement, readPaymentMethods } from './db';
 import type { BankEntry, BankEntryKind, CashMovement, CashPeriod, CashPeriodMode, UserRole } from './types';
 import { addDays, dayKey } from '../lib/dates';
 
@@ -280,5 +280,96 @@ export async function closeCashPeriod(input: {
       )} FCFA)`,
     });
     return id;
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/*                       Transferts entre portefeuilles                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Déplace de l'argent d'un portefeuille à un autre (espèces, Wave, Orange Money…) : deux écritures
+ * symétriques de même référence, donc une seule annulation. Les frais éventuels sont une dépense,
+ * prélevée sur le portefeuille d'origine. Rien n'entre ni ne sort de la richesse du dépôt, hormis les frais.
+ */
+export async function saveWalletTransfer(input: {
+  from: string;
+  to: string;
+  amount: number;
+  fee?: number;
+  reference?: string;
+  date?: string;
+  createdBy?: string;
+  role?: UserRole;
+}): Promise<void> {
+  assertRoleCan(input.role, 'cash.manage');
+  const amount = Math.round(input.amount);
+  const fee = Math.max(0, Math.round(input.fee ?? 0));
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error('Le montant doit être supérieur à zéro.');
+  if (input.from === input.to) throw new Error('Choisissez deux portefeuilles différents.');
+  const methods = readPaymentMethods((await db.settings.get('paymentMethods'))?.value);
+  const find = (code: string) => methods.find((method) => method.code === code);
+  const from = find(input.from);
+  const to = find(input.to);
+  if (!from?.enabled || !to?.enabled) throw new Error('Ce mode de paiement n’est pas activé.');
+  const date = input.date ?? new Date().toISOString();
+  await assertDayOpen(date);
+  const createdAt = new Date().toISOString();
+  const reference = input.reference?.trim() || undefined;
+  const asMethod = (code: string) => (code === CASH_METHOD_CODE ? undefined : code);
+
+  await db.transaction('rw', [db.cashMovements, db.expenses], async () => {
+    const available = (await db.cashMovements.toArray())
+      .filter((movement) => (movement.method || CASH_METHOD_CODE) === input.from)
+      .reduce((sum, movement) => sum + movement.amount, 0);
+    if (amount + fee > available + 0.5) {
+      throw new Error(
+        `Solde insuffisant sur ${from.label} (${Math.round(available)} FCFA disponibles).`,
+      );
+    }
+    const ref = `wallet:${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    await db.cashMovements.add({
+      date,
+      type: 'cash_out',
+      amount: -amount,
+      label: `Transfert ${from.label} → ${to.label}`,
+      ref,
+      method: asMethod(input.from),
+      reference,
+      createdBy: input.createdBy,
+      createdAt,
+    });
+    await db.cashMovements.add({
+      date,
+      type: 'cash_in',
+      amount,
+      label: `Transfert ${from.label} → ${to.label}`,
+      ref,
+      method: asMethod(input.to),
+      reference,
+      createdBy: input.createdBy,
+      createdAt,
+    });
+    if (fee > 0) {
+      const id = (await db.expenses.add({
+        date,
+        category: 'Frais de transfert',
+        amount: fee,
+        note: `Transfert ${from.label} → ${to.label}`,
+        createdBy: input.createdBy,
+        createdAt,
+      }))!;
+      await db.cashMovements.add({
+        date,
+        type: 'expense',
+        amount: -fee,
+        label: `Frais de transfert ${from.label} → ${to.label}`,
+        ref: `expense:${id}`,
+        method: asMethod(input.from),
+        reference,
+        createdBy: input.createdBy,
+        createdAt,
+      });
+    }
   });
 }

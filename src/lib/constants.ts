@@ -6,9 +6,12 @@
 export const DEFAULT_EXPENSE_CATEGORIES = [
   'Transport',
   'Salaires',
+  'Nourriture du personnel',
+  'Entretien du personnel',
   'Loyer',
   'Électricité / eau',
-  'Entretien / réparation',
+  'Communication (unités, internet)',
+  'Entretien du local / réparation',
   'Emballages',
   'Taxes / impôts',
   'Autre',
