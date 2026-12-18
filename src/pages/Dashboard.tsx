@@ -1,3 +1,4 @@
+import { BackupReminder, DailySummaryButton } from '../components/DashboardNotices';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -115,6 +116,7 @@ export function DashboardPage() {
         }`}
         actions={
           <>
+            <DailySummaryButton />
             {can('purchase.manage') ? (
               <Link to="/achats">
                 <Button variant="outline" size="sm">
@@ -132,6 +134,8 @@ export function DashboardPage() {
           </>
         }
       />
+
+      <BackupReminder />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard

@@ -6,6 +6,7 @@ import {
   Download,
   Info,
   Package,
+  Settings2,
   Wallet,
   Pencil,
   Plus,
@@ -180,11 +181,13 @@ function ProductModal({
   product,
   brands,
   labels,
+  accessoriesEnabled,
   onClose,
 }: {
   product: Product | null;
   brands: Brand[];
   labels: StoreLabels;
+  accessoriesEnabled: boolean;
   onClose: () => void;
 }) {
   const { show } = useToast();
@@ -200,6 +203,11 @@ function ProductModal({
   );
   const [depositPrice, setDepositPrice] = useState(String(product?.depositPrice ?? ''));
   const [lowStock, setLowStock] = useState(String(product?.lowStock ?? 3));
+  const [kind, setKind] = useState<'gas' | 'accessory'>(product?.kind ?? 'gas');
+  const [officialPrice, setOfficialPrice] = useState(
+    product?.officialPrice ? String(product.officialPrice) : '',
+  );
+  const isAccessory = kind === 'accessory';
   const [active, setActive] = useState(product?.active ?? true);
   const [saving, setSaving] = useState(false);
 
@@ -241,7 +249,9 @@ function ProductModal({
         salePrice: sale,
         wholesalePrice: wholesale > 0 ? wholesale : undefined,
         wholesaleMinQty: wholesale > 0 && wholesaleMin > 0 ? wholesaleMin : undefined,
-        depositPrice: deposit,
+        depositPrice: isAccessory ? 0 : deposit,
+        kind: isAccessory ? ('accessory' as const) : undefined,
+        officialPrice: Number.parseInt(officialPrice, 10) > 0 ? Number.parseInt(officialPrice, 10) : undefined,
         lowStock: Number.parseInt(lowStock, 10) || 0,
         active,
       };
@@ -299,6 +309,18 @@ function ProductModal({
             onChange={(event) => setName(event.target.value)}
           />
         </Field>
+        {accessoriesEnabled || isAccessory ? (
+          <Field label="Nature de l’article" hint="Un accessoire n’a ni consigne ni vide à rapporter.">
+            <select
+              className={inputCls}
+              value={kind}
+              onChange={(event) => setKind(event.target.value as 'gas' | 'accessory')}
+            >
+              <option value="gas">{labels.bottle} de gaz</option>
+              <option value="accessory">Accessoire</option>
+            </select>
+          </Field>
+        ) : null}
         <div className="grid grid-cols-2 gap-3">
           <Field label={`${labels.purchasePrice} (FCFA)`}>
             <input
@@ -354,6 +376,9 @@ function ProductModal({
           </Field>
         </div>
         <div className="grid grid-cols-2 gap-3">
+          {isAccessory ? (
+            <div />
+          ) : (
           <Field label={`${labels.deposit} ${labels.bottle.toLowerCase()} (FCFA)`} hint="0 si aucun montant remboursable">
             <input
               type="number"
@@ -365,6 +390,7 @@ function ProductModal({
               onChange={(event) => setDepositPrice(event.target.value)}
             />
           </Field>
+          )}
           <Field label="Seuil d’alerte" hint={`${labels.fullBottles} minimum`}>
             <input
               type="number"
@@ -376,6 +402,19 @@ function ProductModal({
             />
           </Field>
         </div>
+        <Field
+          label="Prix officiel (FCFA, facultatif)"
+          hint="Prix réglementé : une alerte s’affiche au comptoir si on le dépasse (option dans les paramètres)."
+        >
+          <input
+            type="number"
+            min={0}
+            inputMode="numeric"
+            className={inputCls}
+            value={officialPrice}
+            onChange={(event) => setOfficialPrice(event.target.value)}
+          />
+        </Field>
 
         <div className="flex items-center justify-between rounded-md border-l-2 border-brand-600 bg-brand-50/70 px-3.5 py-2.5">
           <div>
@@ -465,6 +504,9 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
   const [newBrandName, setNewBrandName] = useState('');
   const [methods, setMethods] = useState<PaymentMethod[]>(settings.paymentMethods);
   const [newMethod, setNewMethod] = useState('');
+  const [nif, setNif] = useState(settings.nif);
+  const [rccm, setRccm] = useState(settings.rccm);
+  const [backupDays, setBackupDays] = useState(String(settings.backupReminderDays));
   const [newSupplierName, setNewSupplierName] = useState('');
   const [newSupplierPhone, setNewSupplierPhone] = useState('');
   const [busy, setBusy] = useState(false);
@@ -579,6 +621,11 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
     setMethods(next);
     await saveSettings({ paymentMethods: next });
     show('Modes de paiement enregistrés.');
+  }
+
+  async function saveOption(values: Partial<StoreSettings>) {
+    await saveSettings(values);
+    show('Option enregistrée.');
   }
 
   async function addMethod() {
@@ -1164,6 +1211,78 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
 
       <Card className="mt-4">
         <CardHeader
+          title="Options du magasin"
+          subtitle="Activez seulement ce qui correspond à votre façon de travailler."
+          action={<Settings2 className="size-4 text-slate-300" />}
+        />
+        <div className="space-y-3.5 p-4 pt-3 sm:p-5 sm:pt-3">
+          {(
+            [
+              ['accessoriesEnabled', 'Vendre des accessoires', 'Détendeurs, tuyaux… : articles sans consigne ni vide à rapporter.'],
+              ['officialPriceAlert', 'Alerte prix officiel', 'Avertit au comptoir quand un prix dépasse le prix officiel du produit (la vente reste possible).'],
+              ['dailySummaryEnabled', 'Résumé du jour par WhatsApp', 'Ajoute un bouton sur le tableau de bord, vers le téléphone du magasin.'],
+              ['showLegalIds', 'Afficher le NIF / RCCM sur les reçus', 'Imprimés sur les reçus, factures et relevés.'],
+            ] as const
+          ).map(([key, title, hint]) => (
+            <label key={key} className="flex cursor-pointer items-start gap-2.5">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={settings[key]}
+                onChange={(event) => saveOption({ [key]: event.target.checked })}
+              />
+              <span>
+                <span className="block text-[12.5px] font-semibold text-slate-800">{title}</span>
+                <span className="block text-[11px] text-slate-500">{hint}</span>
+              </span>
+            </label>
+          ))}
+          {settings.showLegalIds ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="NIF">
+                <input
+                  className={inputCls}
+                  value={nif}
+                  maxLength={40}
+                  onChange={(event) => setNif(event.target.value)}
+                  onBlur={() => saveOption({ nif: nif.trim() })}
+                />
+              </Field>
+              <Field label="RCCM">
+                <input
+                  className={inputCls}
+                  value={rccm}
+                  maxLength={40}
+                  onChange={(event) => setRccm(event.target.value)}
+                  onBlur={() => saveOption({ rccm: rccm.trim() })}
+                />
+              </Field>
+            </div>
+          ) : null}
+          <Field
+            label="Rappel de sauvegarde (jours)"
+            hint="Un bandeau apparaît sur le tableau de bord après ce délai sans export. 0 = pas de rappel."
+          >
+            <input
+              type="number"
+              min={0}
+              max={365}
+              inputMode="numeric"
+              className={cx(inputCls, 'max-w-[140px]')}
+              value={backupDays}
+              onChange={(event) => setBackupDays(event.target.value)}
+              onBlur={() =>
+                saveOption({
+                  backupReminderDays: Math.min(365, Math.max(0, Number.parseInt(backupDays, 10) || 0)),
+                })
+              }
+            />
+          </Field>
+        </div>
+      </Card>
+
+      <Card className="mt-4">
+        <CardHeader
           title="Modes de paiement"
           subtitle={`Les ${settings.labels.cash.toLowerCase()} forment la caisse comptée. Chaque autre mode a son propre total, à la clôture et en comptabilité.`}
           action={<Wallet className="size-4 text-slate-300" />}
@@ -1696,6 +1815,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
           product={productModal}
           brands={brands}
           labels={settings.labels}
+          accessoriesEnabled={settings.accessoriesEnabled}
           onClose={() => setProductModal(undefined)}
         />
       ) : null}

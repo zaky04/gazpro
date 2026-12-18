@@ -1,3 +1,4 @@
+import { LegalIds } from './LegalIds';
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, Share2, X } from 'lucide-react';
@@ -60,6 +61,7 @@ export function CustomerStatementModal({
                 <p className="text-[19px] font-semibold text-slate-900">{store.storeName}</p>
                 {store.address ? <p className="text-[11px] text-slate-500">{store.address}</p> : null}
                 {store.phone ? <p className="text-[11px] text-slate-500">Tél. {store.phone}</p> : null}
+                <LegalIds store={store} />
               </div>
             </div>
             <button

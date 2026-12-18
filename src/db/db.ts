@@ -577,6 +577,14 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   adjustmentReasons: DEFAULT_ADJUSTMENT_REASONS,
   paymentMethods: DEFAULT_PAYMENT_METHODS,
   idleLockMinutes: 10,
+  accessoriesEnabled: false,
+  showLegalIds: false,
+  nif: '',
+  rccm: '',
+  officialPriceAlert: false,
+  backupReminderDays: 7,
+  lastBackupAt: '',
+  dailySummaryEnabled: false,
 };
 
 function readStringList(value: string | undefined, fallback: string[]): string[] {
@@ -616,7 +624,21 @@ export async function getSettings(): Promise<StoreSettings> {
     adjustmentReasons: readStringList(map.get('adjustmentReasons'), DEFAULT_ADJUSTMENT_REASONS),
     paymentMethods: readPaymentMethods(map.get('paymentMethods')),
     idleLockMinutes: readIdleMinutes(map.get('idleLockMinutes')),
+    accessoriesEnabled: map.get('accessoriesEnabled') === 'true',
+    showLegalIds: map.get('showLegalIds') === 'true',
+    nif: map.get('nif') || '',
+    rccm: map.get('rccm') || '',
+    officialPriceAlert: map.get('officialPriceAlert') === 'true',
+    backupReminderDays: readBackupDays(map.get('backupReminderDays')),
+    lastBackupAt: map.get('lastBackupAt') || '',
+    dailySummaryEnabled: map.get('dailySummaryEnabled') === 'true',
   };
+}
+
+function readBackupDays(value: string | undefined): number {
+  if (value === undefined) return DEFAULT_SETTINGS.backupReminderDays;
+  const days = Number.parseInt(value, 10);
+  return Number.isFinite(days) && days >= 0 ? Math.min(365, days) : DEFAULT_SETTINGS.backupReminderDays;
 }
 
 /** Lit la liste des modes ; les modes fournis manquants sont ajoutés, les espèces restent actives. */
@@ -2226,7 +2248,8 @@ export async function saveSale(input: SaveSaleInput): Promise<number> {
         const priceTier: PriceTier = overridePrices.has(productId)
           ? (requestedTiers.get(productId) ?? 'custom')
           : resolved.tier;
-        const unitDeposit = input.mode === 'with_bottle' ? product.depositPrice : 0;
+        const unitDeposit =
+          input.mode === 'with_bottle' && product.kind !== 'accessory' ? product.depositPrice : 0;
         const unitCost = product.purchasePrice;
         gasTotal += unitPrice * qty;
         depositTotal += unitDeposit * qty;
@@ -2296,7 +2319,11 @@ export async function saveSale(input: SaveSaleInput): Promise<number> {
           unitCost: row.unitCost,
           priceTier: row.priceTier,
         });
-        const returns = returnedBy.get(row.product.id!) ?? new Map<number, number>();
+        // Un accessoire n'a ni consigne ni vide à rapporter.
+        const returns =
+          row.product.kind === 'accessory'
+            ? new Map<number, number>()
+            : (returnedBy.get(row.product.id!) ?? new Map<number, number>());
         const sameBrandQty = input.mode === 'exchange' ? (returns.get(row.product.id!) ?? 0) : 0;
         await db.stockMovements.add({
           date,
@@ -2613,7 +2640,8 @@ export async function saveDelivery(input: SaveDeliveryInput): Promise<number> {
         const priceTier: PriceTier = overridePrices.has(productId)
           ? (requestedTiers.get(productId) ?? 'custom')
           : resolved.tier;
-        const unitDeposit = input.mode === 'with_bottle' ? product.depositPrice : 0;
+        const unitDeposit =
+          input.mode === 'with_bottle' && product.kind !== 'accessory' ? product.depositPrice : 0;
         items.push({
           productId,
           qty,

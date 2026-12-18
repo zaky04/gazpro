@@ -288,7 +288,18 @@ function CartContent({
                   )}
                 </p>
               </div>
-              {mode === 'exchange' && channel === 'counter' && brandChoices.length > 1 ? (
+              {settings.officialPriceAlert &&
+              line.row.officialPrice &&
+              line.unitPrice > line.row.officialPrice ? (
+                <p className="mt-1.5 rounded-[4px] bg-clay-50 px-2 py-1 text-[10.5px] font-medium text-clay-800">
+                  Au-dessus du prix officiel ({formatMoney(line.row.officialPrice)}) de{' '}
+                  {formatMoney(line.unitPrice - line.row.officialPrice)}.
+                </p>
+              ) : null}
+              {mode === 'exchange' &&
+              channel === 'counter' &&
+              line.row.kind !== 'accessory' &&
+              brandChoices.length > 1 ? (
                 <label className="mt-2 flex items-center gap-2 text-[10.5px] text-slate-500">
                   <span className="shrink-0">Vide rapporté</span>
                   <select

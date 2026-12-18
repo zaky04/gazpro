@@ -121,6 +121,10 @@ export interface Product {
   depositPrice: number;
   /** Seuil d'alerte sur le stock de bouteilles pleines */
   lowStock: number;
+  /** Nature de l'article : « accessory » = détendeur, tuyau… sans consigne ni vide (option activable). */
+  kind?: 'gas' | 'accessory';
+  /** Prix officiel (réglementé) : une vente au-dessus déclenche une alerte si l'option est active. */
+  officialPrice?: number;
   active: boolean;
   createdAt: string;
 }
@@ -615,6 +619,20 @@ export interface StoreSettings {
   paymentMethods: PaymentMethod[];
   /** Verrouillage automatique après inactivité, en minutes (0 = jamais). */
   idleLockMinutes: number;
+  /** Permet de vendre des accessoires (articles sans consigne ni vide). */
+  accessoriesEnabled: boolean;
+  /** Imprime le NIF / RCCM sur les reçus et factures. */
+  showLegalIds: boolean;
+  nif: string;
+  rccm: string;
+  /** Alerte au comptoir quand le prix saisi dépasse le prix officiel du produit. */
+  officialPriceAlert: boolean;
+  /** Rappel de sauvegarde après ce nombre de jours sans export (0 = pas de rappel). */
+  backupReminderDays: number;
+  /** Date de la dernière sauvegarde exportée (ISO), vide si jamais. */
+  lastBackupAt: string;
+  /** Propose d'envoyer le résumé de la journée par WhatsApp au propriétaire. */
+  dailySummaryEnabled: boolean;
 }
 
 export interface SaleLineInput {

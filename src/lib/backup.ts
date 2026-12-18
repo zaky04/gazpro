@@ -1,4 +1,4 @@
-import { db, ensureProductBrands } from '../db/db';
+import { db, ensureProductBrands, saveSettings } from '../db/db';
 import type { AuditEntry, User } from '../db/types';
 import {
   decryptText,
@@ -171,6 +171,7 @@ export async function downloadBackup(
   options: { passphrase?: string; prefix?: string } = {},
 ): Promise<void> {
   const text = await exportBackupText(options.passphrase);
+  if (!options.prefix) await saveSettings({ lastBackupAt: new Date().toISOString() });
   const blob = new Blob([text], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

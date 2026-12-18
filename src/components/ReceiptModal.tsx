@@ -1,3 +1,4 @@
+import { LegalIds, legalIdsLine } from './LegalIds';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, Share2, X } from 'lucide-react';
@@ -56,8 +57,10 @@ export function ReceiptModal({ data, onClose }: { data: ReceiptData | null; onCl
   const documentLabel = data.number
     ? `${data.store.labels.sale} ${data.number}`
     : `${data.store.labels.sale} #${data.saleId}`;
+  const legal = legalIdsLine(data.store);
   const shareText = [
     `${data.store.storeName}`,
+    ...(legal ? [legal] : []),
     `${documentLabel} — ${formatDateTime(data.date)}`,
     data.customer ? `Client : ${data.customer}` : data.store.labels.walkInCustomer,
     ...data.lines.map(
@@ -99,6 +102,7 @@ export function ReceiptModal({ data, onClose }: { data: ReceiptData | null; onCl
                 {data.store.phone ? (
                   <p className="text-[11px] text-slate-500">Tél. {data.store.phone}</p>
                 ) : null}
+                <LegalIds store={data.store} />
               </div>
             </div>
             <button
