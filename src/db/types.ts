@@ -264,6 +264,8 @@ export interface Expense {
   category: string;
   amount: number;
   note?: string;
+  /** Charge reconnue à crédit : liée à la dette qui l'a engendrée (aucune sortie de caisse) */
+  obligationId?: number;
   createdBy?: string;
   createdAt: string;
   /** Annulation tracée : une écriture financière n'est jamais supprimée */
@@ -679,6 +681,52 @@ export interface CashPeriod {
   difference: number;
   methodTotals?: MethodTotal[];
   note?: string;
+}
+
+export type ObligationKind = 'debt' | 'receivable';
+/** Origine : frais à payer plus tard, argent emprunté, avance consentie, autre. */
+export type ObligationNature = 'charge' | 'loan' | 'advance' | 'other';
+
+/**
+ * Dette (je dois) ou créance (on me doit) hors clients et fournisseurs : salaire dû, loyer ou facture
+ * à payer, avance au personnel, prêt… Elle n'agit sur aucun portefeuille tant qu'elle n'est pas réglée.
+ */
+export interface Obligation {
+  id?: number;
+  kind: ObligationKind;
+  nature: ObligationNature;
+  /** Personne ou organisme concerné (employé, bailleur, société d'électricité…) */
+  partyName: string;
+  /** Raison : l'action qui a engendré la dette ou la créance */
+  motive: string;
+  amount: number;
+  date: string;
+  dueDate?: string;
+  /** Catégorie de dépense reconnue quand une dette correspond à une charge */
+  category?: string;
+  expenseId?: number;
+  createdBy?: string;
+  createdAt: string;
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
+}
+
+/** Remboursement d'une dette ou encaissement d'une créance, par un portefeuille. */
+export interface ObligationPayment {
+  id?: number;
+  obligationId: number;
+  date: string;
+  amount: number;
+  /** Portefeuille concerné (absent = espèces) */
+  method?: string;
+  reference?: string;
+  note?: string;
+  createdBy?: string;
+  createdAt: string;
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
 }
 
 export type BankEntryKind = 'deposit' | 'withdrawal';

@@ -1,5 +1,6 @@
 import { db, loadSupplierBalances } from '../db/db';
 import { bankBalanceOf } from '../db/treasury';
+import { loadObligations } from '../db/obligations';
 import type {
   CashMovement,
   CashPeriod,
@@ -35,6 +36,9 @@ export interface FinanceData {
   supplierDebt: number;
   /** Total de tous les approvisionnements non annulés */
   purchasesTotal: number;
+  /** Dettes et créances manuelles restantes (personnel, factures, avances…) */
+  otherDebts: number;
+  otherReceivables: number;
 }
 
 export async function loadFinanceData(): Promise<FinanceData> {
@@ -52,6 +56,7 @@ export async function loadFinanceData(): Promise<FinanceData> {
     bankEntries,
     supplierBalances,
     purchases,
+    obligations,
   ] = await Promise.all([
     db.sales.toArray(),
     db.saleItems.toArray(),
@@ -66,6 +71,7 @@ export async function loadFinanceData(): Promise<FinanceData> {
     db.bankEntries.toArray(),
     loadSupplierBalances(),
     db.purchases.toArray(),
+    loadObligations(),
   ]);
   return {
     sales: sales.filter((row) => !row.voidedAt),
@@ -80,6 +86,10 @@ export async function loadFinanceData(): Promise<FinanceData> {
     creditMovements,
     bankBalance: bankBalanceOf(bankEntries),
     supplierDebt: supplierBalances.reduce((sum, row) => sum + Math.max(0, row.balance), 0),
+    otherDebts: obligations.filter((row) => row.kind === 'debt').reduce((sum, row) => sum + row.remaining, 0),
+    otherReceivables: obligations
+      .filter((row) => row.kind === 'receivable')
+      .reduce((sum, row) => sum + row.remaining, 0),
     purchasesTotal: purchases.filter((row) => !row.voidedAt).reduce((sum, row) => sum + row.total, 0),
   };
 }
@@ -243,16 +253,18 @@ export function position(data: FinanceData): Position {
     data.sales.reduce((sum, sale) => sum + sale.depositTotal, 0) -
       data.emptyReturns.reduce((sum, row) => sum + row.depositRefund, 0),
   );
-  const assets = cash + data.bankBalance + digital + Math.max(0, stockValue) + receivables;
-  const liabilities = data.supplierDebt + depositLiability;
+  const allReceivables = receivables + data.otherReceivables;
+  const allSupplierDebt = data.supplierDebt + data.otherDebts;
+  const assets = cash + data.bankBalance + digital + Math.max(0, stockValue) + allReceivables;
+  const liabilities = allSupplierDebt + depositLiability;
   return {
     cash,
     bank: data.bankBalance,
     digital,
     stockValue: Math.max(0, stockValue),
-    receivables,
+    receivables: allReceivables,
     assets,
-    supplierDebt: data.supplierDebt,
+    supplierDebt: allSupplierDebt,
     depositLiability,
     liabilities,
     netWorth: assets - liabilities,

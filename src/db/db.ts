@@ -19,6 +19,8 @@ import type {
   DayClosure,
   BankEntry,
   CashPeriod,
+  Obligation,
+  ObligationPayment,
   Delivery,
   DeliveryItem,
   DeliveryPaymentTiming,
@@ -98,6 +100,8 @@ export const db = new Dexie('gazpro-db') as Dexie & {
   dayClosures: EntityTable<DayClosure, 'id'>;
   cashPeriods: EntityTable<CashPeriod, 'id'>;
   bankEntries: EntityTable<BankEntry, 'id'>;
+  obligations: EntityTable<Obligation, 'id'>;
+  obligationPayments: EntityTable<ObligationPayment, 'id'>;
   deliveries: EntityTable<Delivery, 'id'>;
   deliverySettlements: EntityTable<DeliverySettlement, 'id'>;
   auditLog: EntityTable<AuditEntry, 'id'>;
@@ -519,6 +523,42 @@ db.version(13).stores({
   settings: 'key',
 });
 
+// v14 : dettes et créances hors clients/fournisseurs (`obligations`) et leurs règlements.
+db.version(14).stores({
+  suppliers: '++id, name',
+  brands: '++id, name, active',
+  brandSwaps: '++id, date, saleId, customerId',
+  products: '++id, supplierId, brandId, name, active',
+  purchases: '++id, date, supplierId, paymentMode',
+  purchaseItems: '++id, purchaseId, productId',
+  sales: '++id, date, mode, paymentMode, customerId, number, deliveryId',
+  saleItems: '++id, saleId, productId',
+  expenses: '++id, date, category',
+  emptyReturns: '++id, date, productId, customerId',
+  adjustments: '++id, date, productId',
+  inventories: '++id, date, status, number',
+  warehouses: '++id, name, active',
+  transfers: '++id, date, fromWarehouseId, toWarehouseId, number',
+  stockMovements: '++id, date, productId, type, ref, warehouseId',
+  cashMovements: '++id, date, type, ref',
+  customers: '++id, name, active',
+  customerPrices: '++id, customerId, productId, &[customerId+productId]',
+  creditMovements: '++id, date, customerId, type, saleId, ref',
+  creditReminders: '++id, date, customerId, channel',
+  commissionPayments: '++id, date, userId, period',
+  supplierPayments: '++id, date, supplierId',
+  dayClosures: '++id, &day',
+  cashPeriods: '++id, &start, end',
+  bankEntries: '++id, date, kind',
+  obligations: '++id, kind, date, partyName',
+  obligationPayments: '++id, obligationId, date',
+  deliveries: '++id, date, status, customerId, driverId, number, saleId',
+  deliverySettlements: '++id, date, driverId',
+  auditLog: '++id, at, action, entity',
+  users: '++id, name, role, active',
+  settings: 'key',
+});
+
 /**
  * Rattache à une marque tout produit qui n'en a pas. Jusqu'à la v10, la « marque »
  * d'un produit était le nom de son fournisseur : une marque du même nom est créée
@@ -744,6 +784,25 @@ export async function resolvePaymentMethod(
     throw new Error(`Indiquez la référence de la transaction ${method.label}.`);
   }
   return { code: method.code, label: method.label, reference: method.code === CASH_METHOD ? undefined : ref };
+}
+
+/**
+ * Une sortie d'argent ne peut pas dépasser ce que contient le portefeuille : la liquidité n'est
+ * jamais négative. Pour acheter sans disposer de l'argent, on passe à crédit (dette) ou on enregistre
+ * d'abord un apport. À appeler dans la transaction qui écrit la sortie.
+ */
+export async function assertWalletCovers(method: string | undefined, amount: number): Promise<void> {
+  const code = method || CASH_METHOD;
+  const balance = (await db.cashMovements.toArray())
+    .filter((movement) => (movement.method || CASH_METHOD) === code)
+    .reduce((sum, movement) => sum + movement.amount, 0);
+  if (amount > balance + 0.5) {
+    const label = readPaymentMethods((await db.settings.get('paymentMethods'))?.value).find((m) => m.code === code)?.label ?? code;
+    throw new Error(
+      `Solde insuffisant sur « ${label} » : ${Math.max(0, Math.round(balance)).toLocaleString('fr-FR')} FCFA disponibles pour ${Math.round(amount).toLocaleString('fr-FR')} FCFA. ` +
+        'Enregistrez d’abord un apport ou un transfert (Comptabilité → Trésorerie), ou passez à crédit.',
+    );
+  }
 }
 
 /** Code du mode « espèces » (exposé pour la trésorerie). */
@@ -1000,7 +1059,7 @@ export async function recordSupplierPayment(input: {
   const payMethod = await resolvePaymentMethod(input.method, input.reference);
   return db.transaction(
     'rw',
-    [db.supplierPayments, db.cashMovements, db.products, db.purchases, db.suppliers],
+    [db.supplierPayments, db.cashMovements, db.products, db.purchases, db.suppliers, db.settings],
     async () => {
       const due = (await loadSupplierBalances()).find((row) => row.supplierId === input.supplierId);
       if (amount > (due?.balance ?? 0) + 0.5) {
@@ -1008,6 +1067,7 @@ export async function recordSupplierPayment(input: {
           `Ce règlement dépasse ce que vous devez à ${supplier.name} (${Math.max(0, Math.round(due?.balance ?? 0)).toLocaleString('fr-FR')} FCFA).`,
         );
       }
+      await assertWalletCovers(payMethod.code, amount);
       const id = (await db.supplierPayments.add({
         date,
         supplierId: input.supplierId,
@@ -1866,7 +1926,8 @@ export async function saveCommissionPayment(input: {
   const date = input.date ?? new Date().toISOString();
   await assertDayOpen(date);
   const createdAt = new Date().toISOString();
-  return db.transaction('rw', [db.commissionPayments, db.cashMovements], async () => {
+  return db.transaction('rw', [db.commissionPayments, db.cashMovements, db.settings], async () => {
+    await assertWalletCovers(undefined, amount);
     const id = (await db.commissionPayments.add({
       date,
       userId: user.id!,
@@ -3204,6 +3265,7 @@ export async function savePurchase(input: SavePurchaseInput): Promise<number> {
       }
 
       if (paymentMode === 'cash') {
+        await assertWalletCovers(payMethod?.code, total);
         await db.cashMovements.add({
           date,
           type: 'purchase',
@@ -3280,11 +3342,7 @@ export async function saveEmptyReturn(input: SaveEmptyReturnInput): Promise<numb
 
   return db.transaction(
     'rw',
-    db.emptyReturns,
-    db.stockMovements,
-    db.cashMovements,
-    db.creditMovements,
-    db.customers,
+    [db.emptyReturns, db.stockMovements, db.cashMovements, db.creditMovements, db.customers, db.settings],
     async () => {
       const customer = input.customerId ? await db.customers.get(input.customerId) : undefined;
       const customerName = customer?.name ?? input.customer?.trim() ?? '';
@@ -3336,6 +3394,7 @@ export async function saveEmptyReturn(input: SaveEmptyReturnInput): Promise<numb
       }
 
       if (cashRefund > 0) {
+        await assertWalletCovers(undefined, cashRefund);
         await db.cashMovements.add({
           date,
           type: 'empty_return',
@@ -3772,7 +3831,8 @@ export async function saveExpense(input: SaveExpenseInput): Promise<number> {
   const amount = Math.round(input.amount);
   if (amount <= 0) throw new Error('Le montant doit être supérieur à zéro.');
   const payMethod = await resolvePaymentMethod(input.method, input.reference);
-  return db.transaction('rw', db.expenses, db.cashMovements, async () => {
+  return db.transaction('rw', db.expenses, db.cashMovements, db.settings, async () => {
+    await assertWalletCovers(payMethod.code, amount);
     const id = (await db.expenses.add({
       date,
       category: input.category,
@@ -3818,6 +3878,7 @@ export async function saveCashEntry(input: {
   const method = await resolvePaymentMethod(input.method, input.reference);
   const cashAmount = Math.round(input.amount);
   if (cashAmount <= 0) throw new Error('Le montant doit être supérieur à zéro.');
+  if (input.direction === 'out') await assertWalletCovers(method.code, cashAmount);
   const id = (await db.cashMovements.add({
     date,
     type,

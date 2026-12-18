@@ -17,7 +17,7 @@ export class PassphraseRequiredError extends Error {
 }
 
 const APP_ID = 'gazpro-backup';
-const BACKUP_VERSION = 13;
+const BACKUP_VERSION = 14;
 
 export interface BackupFile {
   app: string;
@@ -48,6 +48,8 @@ export interface BackupFile {
   dayClosures?: unknown[];
   cashPeriods?: unknown[];
   bankEntries?: unknown[];
+  obligations?: unknown[];
+  obligationPayments?: unknown[];
   deliveries?: unknown[];
   deliverySettlements?: unknown[];
   auditLog?: unknown[];
@@ -90,6 +92,8 @@ export async function buildBackup(options: BuildOptions = {}): Promise<BackupFil
     dayClosures,
     cashPeriods,
     bankEntries,
+    obligations,
+    obligationPayments,
     deliveries,
     deliverySettlements,
     auditLog,
@@ -121,6 +125,8 @@ export async function buildBackup(options: BuildOptions = {}): Promise<BackupFil
     db.dayClosures.toArray(),
     db.cashPeriods.toArray(),
     db.bankEntries.toArray(),
+    db.obligations.toArray(),
+    db.obligationPayments.toArray(),
     db.deliveries.toArray(),
     db.deliverySettlements.toArray(),
     db.auditLog.toArray(),
@@ -157,6 +163,8 @@ export async function buildBackup(options: BuildOptions = {}): Promise<BackupFil
     dayClosures,
     cashPeriods,
     bankEntries,
+    obligations,
+    obligationPayments,
     deliveries,
     deliverySettlements,
     auditLog,
@@ -269,6 +277,8 @@ export async function readBackup(json: string, passphrase?: string) {
     'dayClosures',
     'cashPeriods',
     'bankEntries',
+    'obligations',
+    'obligationPayments',
     'deliveries',
     'deliverySettlements',
     'auditLog',
@@ -343,6 +353,8 @@ export async function importBackup(json: string, passphrase?: string): Promise<v
       db.dayClosures,
       db.cashPeriods,
       db.bankEntries,
+      db.obligations,
+      db.obligationPayments,
       db.deliveries,
       db.deliverySettlements,
       db.auditLog,
@@ -378,6 +390,8 @@ export async function importBackup(json: string, passphrase?: string): Promise<v
         db.dayClosures.clear(),
         db.cashPeriods.clear(),
         db.bankEntries.clear(),
+        db.obligations.clear(),
+        db.obligationPayments.clear(),
         db.deliveries.clear(),
         db.deliverySettlements.clear(),
         db.auditLog.clear(),
@@ -433,6 +447,12 @@ export async function importBackup(json: string, passphrase?: string): Promise<v
       }
       if (Array.isArray(data.bankEntries)) {
         await db.bankEntries.bulkPut(data.bankEntries as never[]);
+      }
+      if (Array.isArray(data.obligations)) {
+        await db.obligations.bulkPut(data.obligations as never[]);
+      }
+      if (Array.isArray(data.obligationPayments)) {
+        await db.obligationPayments.bulkPut(data.obligationPayments as never[]);
       }
       if (Array.isArray(data.deliveries)) {
         await db.deliveries.bulkPut(data.deliveries as never[]);
@@ -543,6 +563,8 @@ export async function clearHistory(): Promise<void> {
       db.dayClosures,
       db.cashPeriods,
       db.bankEntries,
+      db.obligations,
+      db.obligationPayments,
       db.deliveries,
       db.deliverySettlements,
       db.auditLog,
@@ -570,6 +592,8 @@ export async function clearHistory(): Promise<void> {
         db.dayClosures.clear(),
         db.cashPeriods.clear(),
         db.bankEntries.clear(),
+        db.obligations.clear(),
+        db.obligationPayments.clear(),
         db.deliveries.clear(),
         db.deliverySettlements.clear(),
         // S4 : le journal d'audit est conservé (ajout seul) ; la remise à zéro y est tracée.

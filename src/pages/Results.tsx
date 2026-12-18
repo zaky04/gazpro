@@ -210,7 +210,7 @@ export function ResultsPage() {
           <p className="max-w-xl text-[11.5px] leading-snug text-slate-500">
             Résultat net {formatMoney(now.netResult)} moins {formatMoney(now.unrealizedMargin)} de marge pas encore
             effective : {percent(now.unpaidShare, 1)} du coût des bouteilles vendues est encore dû aux fournisseurs
-            ({formatMoney(pos.supplierDebt)} de dettes en cours). Le bénéfice devient réel quand vous les remboursez.
+            ({formatMoney(finance?.supplierDebt ?? 0)} de dettes fournisseurs en cours). Le bénéfice devient réel quand vous les remboursez.
           </p>
         </div>
       </Card>
@@ -302,7 +302,7 @@ export function ResultsPage() {
               ['Banque', pos.bank],
               ['Mobile money', pos.digital],
               ['Stock de bouteilles pleines (au prix d’achat)', pos.stockValue],
-              ['Créances clients', pos.receivables],
+              ['Créances (clients et autres)', pos.receivables],
             ].map(([label, amount]) => (
               <div key={label as string} className="flex justify-between gap-3 py-1.5 text-[12.5px]">
                 <span className="text-slate-600">{label}</span>
@@ -317,7 +317,7 @@ export function ResultsPage() {
           <div>
             <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-slate-500">Ce que le dépôt doit</p>
             {[
-              ['Dettes fournisseurs', pos.supplierDebt],
+              ['Dettes (fournisseurs, personnel, factures)', pos.supplierDebt],
               [`${settings.labels.deposit} à rembourser aux clients`, pos.depositLiability],
             ].map(([label, amount]) => (
               <div key={label as string} className="flex justify-between gap-3 py-1.5 text-[12.5px]">

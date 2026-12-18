@@ -460,6 +460,9 @@ export async function voidExpense(id: number, options: VoidOptions): Promise<voi
   const expense = await db.expenses.get(id);
   if (!expense) return;
   if (expense.voidedAt) throw new Error('Cette opération est déjà annulée.');
+  if (expense.obligationId) {
+    throw new Error('Cette dépense vient d’une dette à payer : annulez la dette depuis Comptabilité → Dettes & créances.');
+  }
   const { reason, by } = prepare(options, expense.date);
   const now = new Date().toISOString();
   await assertDayOpen(now);
@@ -484,6 +487,9 @@ export async function voidCashEntry(id: number, options: VoidOptions): Promise<v
   const movement = await db.cashMovements.get(id);
   if (!movement || (movement.type !== 'cash_in' && movement.type !== 'cash_out')) return;
   if (movement.voidedAt) throw new Error('Cette opération est déjà annulée.');
+  if (movement.ref?.startsWith('obligation')) {
+    throw new Error('Ce mouvement vient d’une dette ou créance : annulez-le depuis Comptabilité → Dettes & créances.');
+  }
   if (movement.ref?.startsWith('bank:')) {
     throw new Error('Ce mouvement est un versement en banque : annulez-le depuis l’onglet Trésorerie.');
   }
@@ -508,6 +514,59 @@ export async function voidCashEntry(id: number, options: VoidOptions): Promise<v
       ref: movement.ref,
       reason,
       summary: `Mouvement de caisse « ${movement.label} » annulé (${Math.round(movement.amount)} FCFA)`,
+    });
+  });
+}
+
+export async function voidObligationPayment(id: number, options: VoidOptions): Promise<void> {
+  const payment = await db.obligationPayments.get(id);
+  if (!payment) return;
+  if (payment.voidedAt) throw new Error('Cette opération est déjà annulée.');
+  const { reason, by } = prepare(options, payment.date);
+  const now = new Date().toISOString();
+  await assertDayOpen(now);
+  await db.transaction('rw', [db.obligationPayments, db.obligations, db.cashMovements, db.auditLog], async () => {
+    const fresh = await db.obligationPayments.get(id);
+    if (!fresh || fresh.voidedAt) throw new Error('Cette opération est déjà annulée.');
+    await reverseCash(`obligationpay:${id}`, now, by, reason);
+    await db.obligationPayments.update(id, mark(now, by, reason));
+    await audit({
+      at: now,
+      actor: options.actor,
+      action: 'void',
+      entity: 'obligationPayment',
+      entityId: id,
+      reason,
+      summary: `Règlement de dette/créance #${id} annulé (${Math.round(payment.amount)} FCFA)`,
+    });
+  });
+}
+
+export async function voidObligation(id: number, options: VoidOptions): Promise<void> {
+  const obligation = await db.obligations.get(id);
+  if (!obligation) return;
+  if (obligation.voidedAt) throw new Error('Cette opération est déjà annulée.');
+  const { reason, by } = prepare(options, obligation.date);
+  const now = new Date().toISOString();
+  await assertDayOpen(now);
+  await db.transaction('rw', [db.obligations, db.obligationPayments, db.expenses, db.cashMovements, db.auditLog], async () => {
+    const fresh = await db.obligations.get(id);
+    if (!fresh || fresh.voidedAt) throw new Error('Cette opération est déjà annulée.');
+    const live = (await db.obligationPayments.where('obligationId').equals(id).toArray()).filter((p) => !p.voidedAt);
+    if (live.length > 0) {
+      throw new Error('Annulez d’abord les règlements enregistrés sur cette ligne.');
+    }
+    await reverseCash(`obligation:${id}`, now, by, reason);
+    if (obligation.expenseId) await db.expenses.update(obligation.expenseId, mark(now, by, reason));
+    await db.obligations.update(id, mark(now, by, reason));
+    await audit({
+      at: now,
+      actor: options.actor,
+      action: 'void',
+      entity: 'obligation',
+      entityId: id,
+      reason,
+      summary: `${obligation.kind === 'debt' ? 'Dette' : 'Créance'} « ${obligation.partyName} — ${obligation.motive} » annulée (${Math.round(obligation.amount)} FCFA)`,
     });
   });
 }

@@ -62,6 +62,7 @@ import { useToast } from '../components/Toast';
 import { useVoidDialog } from '../components/VoidModal';
 import { AuditLogModal } from '../components/AuditLogModal';
 import { TreasuryPanel } from '../components/TreasuryPanel';
+import { DebtsPanel } from '../components/DebtsPanel';
 import { HistoryButton } from '../components/HistoryButton';
 import type { HistoryEntity } from '../db/history';
 import {
@@ -76,7 +77,7 @@ import {
   voidSupplierPayment,
 } from '../db/voids';
 
-type Tab = 'resume' | 'journal' | 'depenses' | 'tresorerie' | 'cloture' | 'exports';
+type Tab = 'resume' | 'journal' | 'depenses' | 'tresorerie' | 'dettes' | 'cloture' | 'exports';
 
 interface JournalEntry {
   key: string;
@@ -966,6 +967,7 @@ export function AccountingPage() {
     rawTab === 'journal' ||
     rawTab === 'depenses' ||
     rawTab === 'tresorerie' ||
+    rawTab === 'dettes' ||
     rawTab === 'cloture' ||
     rawTab === 'exports'
       ? rawTab
@@ -1307,6 +1309,7 @@ export function AccountingPage() {
             { value: 'journal', label: 'Journal' },
             { value: 'depenses', label: settings.labels.expenses },
             { value: 'tresorerie', label: 'Trésorerie' },
+            { value: 'dettes', label: 'Dettes & créances' },
             { value: 'cloture', label: 'Clôture' },
             { value: 'exports', label: 'Exports' },
           ]}
@@ -1829,6 +1832,8 @@ export function AccountingPage() {
       ) : null}
 
       {tab === 'tresorerie' ? <TreasuryPanel /> : null}
+
+      {tab === 'dettes' ? <DebtsPanel /> : null}
 
       {tab === 'cloture' ? <ClosurePanel /> : null}
 
