@@ -1,10 +1,13 @@
+import Dexie from 'dexie';
 import {
   assertDayOpen,
   buildHoldingsMap,
   db,
   DEFAULT_LABELS,
   getProductStock,
+  readPaymentMethods,
   resolveActiveWarehouseId,
+  walletTotals,
 } from './db';
 import type {
   AuditAction,
@@ -90,6 +93,21 @@ async function reverseCash(ref: string, now: string, by: string | undefined, rea
   const rows = (await db.cashMovements.where('ref').equals(ref).toArray()).filter(
     (m: CashMovement) => !m.voidedAt && m.type !== 'void',
   );
+  // M1 : annuler ne doit jamais rendre un portefeuille négatif (ex. annuler une vente comptant dont
+  // l'argent a déjà été dépensé). Les contre-passations négatives sont totalisées par mode.
+  const outflow = new Map<string, number>();
+  for (const m of rows) outflow.set(m.method || 'cash', (outflow.get(m.method || 'cash') ?? 0) - m.amount);
+  for (const [code, net] of outflow) {
+    if (net >= 0) continue;
+    if (-net <= ((await walletTotals()).get(code) ?? 0) + 0.5) continue;
+    // Lecture des réglages hors transaction : leur table n'est pas dans la portée de l'annulation.
+    const setting = await Dexie.ignoreTransaction(() => db.settings.get('paymentMethods'));
+    const label = readPaymentMethods(setting?.value).find((x) => x.code === code)?.label ?? code;
+    throw new Error(
+      `Annulation impossible : « ${label} » ne contient plus assez d'argent pour rendre ${Math.round(-net).toLocaleString('fr-FR')} FCFA. ` +
+        'Enregistrez d’abord un apport ou un transfert (Comptabilité → Trésorerie), puis annulez.',
+    );
+  }
   for (const m of rows) {
     await db.cashMovements.add({
       date: now,
@@ -589,9 +607,7 @@ export async function voidBankEntry(id: number, options: VoidOptions): Promise<v
       throw new Error('Annulation impossible : le solde bancaire deviendrait négatif (des retraits ont été faits depuis).');
     }
     if (entry.kind === 'withdrawal') {
-      const cash = (await db.cashMovements.toArray())
-        .filter((m) => !m.method || m.method === 'cash')
-        .reduce((sum, m) => sum + m.amount, 0);
+      const cash = (await walletTotals()).get('cash') ?? 0;
       if (cash - entry.amount < -0.5) {
         throw new Error('Annulation impossible : la caisse deviendrait négative.');
       }

@@ -6,7 +6,7 @@ import {
   loadStock,
 } from '../db/db';
 import { computeReport } from './report';
-import { getPeriodRange, isInRange, type PeriodKey } from './dates';
+import { dayKey, getPeriodRange, isInRange, type PeriodKey } from './dates';
 import { formatDate } from './format';
 
 /** Neutralise une valeur qui serait interprétée comme une formule par Excel. */
@@ -37,8 +37,8 @@ function periodSuffix(period: PeriodKey): string {
 
 function periodFile(period: PeriodKey): string {
   const range = getPeriodRange(period);
-  const start = range.start.toISOString().slice(0, 10);
-  const end = range.end.toISOString().slice(0, 10);
+  const start = dayKey(range.start);
+  const end = dayKey(range.end);
   return `${start}_${end}`;
 }
 
@@ -97,9 +97,9 @@ export async function exportSalesCsv(period: PeriodKey): Promise<void> {
 }
 
 export async function exportStockCsv(): Promise<void> {
-  const rowsIn = await loadStock();
+  const [rowsIn, { labels }] = await Promise.all([loadStock(), getSettings()]);
   const rows: (string | number)[][] = [
-    ['Produit', 'Fournisseur', 'Pleines', 'Vides', 'Seuil', 'À recommander', 'Prix achat', 'Prix vente', 'Consigne', 'Valeur stock'],
+    [labels.product, labels.supplier, labels.fullBottles, labels.emptyBottles, 'Seuil', 'À recommander', 'Prix achat', 'Prix vente', 'Consigne', 'Valeur stock'],
   ];
   for (const row of rowsIn) {
     const recommend = row.full <= row.lowStock ? Math.max(0, row.lowStock * 2 - row.full) : 0;
@@ -116,7 +116,7 @@ export async function exportStockCsv(): Promise<void> {
       row.full * row.purchasePrice + row.empty * row.depositPrice,
     ]);
   }
-  downloadCsv(`gazpro-stock-${new Date().toISOString().slice(0, 10)}.csv`, rows);
+  downloadCsv(`gazpro-stock-${dayKey(new Date())}.csv`, rows);
 }
 
 export async function exportReceivablesCsv(): Promise<void> {
@@ -141,7 +141,7 @@ export async function exportReceivablesCsv(): Promise<void> {
       customer.lastActivity ? formatDate(customer.lastActivity) : '',
     ]);
   }
-  downloadCsv(`gazpro-encours-clients-${new Date().toISOString().slice(0, 10)}.csv`, rows);
+  downloadCsv(`gazpro-encours-clients-${dayKey(new Date())}.csv`, rows);
 }
 
 export async function exportExpensesCsv(period: PeriodKey): Promise<void> {

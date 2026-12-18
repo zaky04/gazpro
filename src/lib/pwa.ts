@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { registerSW } from 'virtual:pwa-register';
+import { hasRecentBackup } from './dbstatus';
 
 export type UpdateCheckStatus =
   | 'idle'
@@ -18,6 +19,10 @@ interface PwaUpdateState {
   lastCheck: number | null;
   /** Masque le bandeau tant que l'utilisateur n'a pas rechargé. */
   bannerDismissed: boolean;
+  /** Copie de sécurité en cours avant l'installation d'une mise à jour. */
+  applying: boolean;
+  /** Message affiché quand la copie de sécurité a échoué (installation suspendue). */
+  updateError: string | null;
 }
 
 let updateSW: ((reloadPage?: boolean) => Promise<void>) | null = null;
@@ -31,6 +36,8 @@ let state: PwaUpdateState = {
   status: 'idle',
   lastCheck: null,
   bannerDismissed: false,
+  applying: false,
+  updateError: null,
 };
 
 const listeners = new Set<() => void>();
@@ -176,8 +183,33 @@ export async function checkForUpdates(): Promise<void> {
   }
 }
 
-/** Active la nouvelle version et recharge l'application (données conservées). */
-export async function applyUpdate(): Promise<void> {
+/**
+ * Active la nouvelle version et recharge l'application (données conservées).
+ * Une copie de sécurité est d'abord téléchargée ; si elle échoue, l'installation est suspendue
+ * et l'utilisateur choisit (`skipBackup`) de continuer ou non.
+ */
+export async function applyUpdate(options: { skipBackup?: boolean } = {}): Promise<void> {
+  if (state.applying) return;
+  setState({ applying: true, updateError: null });
+  if (!options.skipBackup) {
+    try {
+      const [{ getSettings }, { downloadBackup }] = await Promise.all([
+        import('../db/db'),
+        import('./backup'),
+      ]);
+      const settings = await getSettings();
+      if (!hasRecentBackup(settings.lastBackupAt)) await downloadBackup();
+    } catch (error) {
+      setState({
+        applying: false,
+        updateError:
+          'La copie de sécurité n’a pas pu être créée' +
+          (error instanceof Error && error.message ? ` (${error.message})` : '') +
+          '. Vos données sont intactes ; l’installation est suspendue.',
+      });
+      return;
+    }
+  }
   if (updateSW) {
     try {
       await updateSW(true);

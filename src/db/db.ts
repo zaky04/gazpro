@@ -1,5 +1,13 @@
 import Dexie, { type EntityTable } from 'dexie';
+import {
+  cloneStockTotals,
+  IncrementalAggregate,
+  type CreditTotals,
+  type StockTotals,
+  type WalletTotals,
+} from './aggregates';
 import { can, type Permission } from '../lib/permissions';
+import { getActorRole } from '../lib/actor';
 import type {
   MethodTotal,
   PaymentMethod,
@@ -559,6 +567,102 @@ db.version(14).stores({
   settings: 'key',
 });
 
+/* -------------------------------------------------------------------------- */
+/*              Soldes cumulés incrémentaux (H2, voir `aggregates.ts`)         */
+/* -------------------------------------------------------------------------- */
+
+const stockAggregate = new IncrementalAggregate<StockMovement, StockTotals>(
+  () => db.stockMovements as never,
+  () => new Map(),
+  (acc, movement) => {
+    if (movement.warehouseId == null) return;
+    const products = acc.get(movement.warehouseId) ?? new Map<number, { full: number; empty: number }>();
+    const current = products.get(movement.productId) ?? { full: 0, empty: 0 };
+    current.full += movement.fullDelta;
+    current.empty += movement.emptyDelta;
+    products.set(movement.productId, current);
+    acc.set(movement.warehouseId, products);
+  },
+  cloneStockTotals,
+  (m) => `${m.id}|${m.date}|${m.productId}|${m.warehouseId}|${m.fullDelta}|${m.emptyDelta}`,
+);
+
+const walletAggregate = new IncrementalAggregate<CashMovement, WalletTotals>(
+  () => db.cashMovements as never,
+  () => new Map(),
+  (acc, movement) => {
+    const code = movement.method || CASH_METHOD;
+    acc.set(code, (acc.get(code) ?? 0) + movement.amount);
+  },
+  (acc) => new Map(acc),
+  (m) => `${m.id}|${m.date}|${m.method ?? ''}|${m.amount}`,
+);
+
+const creditAggregate = new IncrementalAggregate<CreditMovement, CreditTotals>(
+  () => db.creditMovements as never,
+  () => new Map(),
+  (acc, movement) => {
+    acc.set(movement.customerId, (acc.get(movement.customerId) ?? 0) + movement.amount);
+  },
+  (acc) => new Map(acc),
+  (m) => `${m.id}|${m.date}|${m.customerId}|${m.amount}`,
+);
+
+/** À appeler après tout remplacement en bloc des données (import, effacement, démonstration). */
+export function invalidateAggregates(): void {
+  stockAggregate.invalidate();
+  walletAggregate.invalidate();
+  creditAggregate.invalidate();
+}
+
+// Règle sur laquelle repose le cache : les montants d'une ligne écrite ne changent jamais. Si du
+// code les modifiait ou supprimait des lignes, le cache de cet onglet est jeté sur-le-champ
+// (les autres onglets le détectent par le contrôle de nombre de lignes).
+const AMOUNT_FIELDS = ['amount', 'method', 'fullDelta', 'emptyDelta', 'productId', 'warehouseId', 'customerId', 'date'];
+const touchesAmounts = (mods: Record<string, unknown>) => AMOUNT_FIELDS.some((field) => field in mods);
+db.stockMovements.hook('updating', (mods) => {
+  if (touchesAmounts(mods as Record<string, unknown>)) stockAggregate.invalidate();
+});
+db.stockMovements.hook('deleting', () => {
+  stockAggregate.invalidate();
+});
+db.cashMovements.hook('updating', (mods) => {
+  if (touchesAmounts(mods as Record<string, unknown>)) walletAggregate.invalidate();
+});
+db.cashMovements.hook('deleting', () => {
+  walletAggregate.invalidate();
+});
+db.creditMovements.hook('updating', (mods) => {
+  if (touchesAmounts(mods as Record<string, unknown>)) creditAggregate.invalidate();
+});
+db.creditMovements.hook('deleting', () => {
+  creditAggregate.invalidate();
+});
+
+/** Stock cumulé d'un dépôt : produit → pleines / vides (lecture seule). */
+export async function stockTotalsFor(warehouseId: number): Promise<Map<number, { full: number; empty: number }>> {
+  return (await stockAggregate.get()).get(warehouseId) ?? new Map();
+}
+
+/** Pleines en stock par produit, tous dépôts confondus (lecture seule). */
+export async function stockFullByProduct(): Promise<Map<number, number>> {
+  const totals = new Map<number, number>();
+  for (const products of (await stockAggregate.get()).values()) {
+    for (const [productId, value] of products) totals.set(productId, (totals.get(productId) ?? 0) + value.full);
+  }
+  return totals;
+}
+
+/** Solde cumulé de chaque mode de paiement (`cash` = espèces), annulations comprises (lecture seule). */
+export async function walletTotals(): Promise<WalletTotals> {
+  return walletAggregate.get();
+}
+
+/** Solde cumulé de chaque client (lecture seule). */
+export async function creditTotals(): Promise<CreditTotals> {
+  return creditAggregate.get();
+}
+
 /**
  * Rattache à une marque tout produit qui n'en a pas. Jusqu'à la v10, la « marque »
  * d'un produit était le nom de son fournisseur : une marque du même nom est créée
@@ -640,6 +744,8 @@ export const DEFAULT_LABELS: StoreLabels = {
   fullBottles: 'Bouteilles pleines',
   emptyBottle: 'Bouteille vide',
   emptyBottles: 'Bouteilles vides',
+  outOfStock: 'Rupture',
+  reserved: 'Réservé',
   deliveryFee: 'Frais de livraison',
   unassigned: 'Non affecté',
   brand: 'Marque',
@@ -791,15 +897,39 @@ export async function resolvePaymentMethod(
  * jamais négative. Pour acheter sans disposer de l'argent, on passe à crédit (dette) ou on enregistre
  * d'abord un apport. À appeler dans la transaction qui écrit la sortie.
  */
-export async function assertWalletCovers(method: string | undefined, amount: number): Promise<void> {
+export async function assertWalletCovers(method: string | undefined, amount: number, date?: string): Promise<void> {
   const code = method || CASH_METHOD;
-  const balance = (await db.cashMovements.toArray())
-    .filter((movement) => (movement.method || CASH_METHOD) === code)
-    .reduce((sum, movement) => sum + movement.amount, 0);
+  const total = (await walletTotals()).get(code) ?? 0;
+  let balance = total;
+  if (date) {
+    // M2 : une sortie antidatée diminue aussi le solde de tous les jours suivants. Elle n'est
+    // acceptée que si le solde de fin de chaque journée, depuis la sienne, reste couvert. On raisonne
+    // par journée (l'ordre des écritures d'un même jour n'a pas de sens : certaines sont datées à
+    // midi, d'autres à l'heure de saisie).
+    const from = new Date(date);
+    const nextDay = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1).toISOString();
+    const later = (await db.cashMovements.where('date').aboveOrEqual(nextDay).toArray()).filter(
+      (movement) => (movement.method || CASH_METHOD) === code,
+    );
+    if (later.length > 0) {
+      const byDay = new Map<string, number>();
+      for (const movement of later) {
+        const key = dayKey(movement.date);
+        byDay.set(key, (byDay.get(key) ?? 0) + movement.amount);
+      }
+      let running = total - later.reduce((sum, movement) => sum + movement.amount, 0);
+      balance = running;
+      for (const key of [...byDay.keys()].sort()) {
+        running += byDay.get(key) ?? 0;
+        balance = Math.min(balance, running);
+      }
+    }
+  }
   if (amount > balance + 0.5) {
     const label = readPaymentMethods((await db.settings.get('paymentMethods'))?.value).find((m) => m.code === code)?.label ?? code;
+    const backdated = balance < total - 0.5;
     throw new Error(
-      `Solde insuffisant sur « ${label} » : ${Math.max(0, Math.round(balance)).toLocaleString('fr-FR')} FCFA disponibles pour ${Math.round(amount).toLocaleString('fr-FR')} FCFA. ` +
+      `Solde insuffisant sur « ${label} » : ${Math.max(0, Math.round(balance)).toLocaleString('fr-FR')} FCFA disponibles${backdated ? ' à cette date (le solde des jours suivants serait négatif)' : ''} pour ${Math.round(amount).toLocaleString('fr-FR')} FCFA. ` +
         'Enregistrez d’abord un apport ou un transfert (Comptabilité → Trésorerie), ou passez à crédit.',
     );
   }
@@ -813,16 +943,8 @@ export const isCashMovement = (movement: { method?: string }): boolean =>
 
 /** Soldes par mode : espèces (caisse) et modes numériques, annulations comprises. */
 export async function loadMethodBalances(): Promise<MethodTotal[]> {
-  const [movements, settings] = await Promise.all([
-    db.cashMovements.toArray(),
-    db.settings.get('paymentMethods'),
-  ]);
+  const [sums, settings] = await Promise.all([walletTotals(), db.settings.get('paymentMethods')]);
   const methods = readPaymentMethods(settings?.value);
-  const sums = new Map<string, number>();
-  for (const movement of movements) {
-    const code = movement.method || CASH_METHOD;
-    sums.set(code, (sums.get(code) ?? 0) + movement.amount);
-  }
   const rows: MethodTotal[] = methods
     .filter((method) => method.enabled || (sums.get(method.code) ?? 0) !== 0)
     .map((method) => ({ code: method.code, label: method.label, amount: sums.get(method.code) ?? 0 }));
@@ -862,7 +984,7 @@ const DOC_PREFIX = {
 } as const;
 
 /**
- * Génère le prochain numéro de document lisible (ex. VTE-2026-0001).
+ * Génère le prochain numéro de document lisible (ex. VTE-2026-000001). Jusqu'à la v14 les numéros avaient 4 chiffres : les anciens documents gardent le leur.
  * Doit être appelé dans une transaction incluant la table `settings`.
  */
 async function nextDocNumber(
@@ -874,7 +996,7 @@ async function nextDocNumber(
   const row = await db.settings.get(key);
   const next = (Number.parseInt(row?.value ?? '0', 10) || 0) + 1;
   await db.settings.put({ key, value: String(next) });
-  return `${DOC_PREFIX[kind]}-${year}-${String(next).padStart(4, '0')}`;
+  return `${DOC_PREFIX[kind]}-${year}-${String(next).padStart(6, '0')}`;
 }
 
 /** Période comptable de caisse clôturée qui contient ce jour, s'il y en a une. */
@@ -895,7 +1017,9 @@ export async function isDayClosed(date: string | Date): Promise<boolean> {
  * écran l'a affichée par erreur. Sans rôle (import, démo, tests), aucun contrôle n'est fait.
  */
 export function assertRoleCan(role: UserRole | undefined, permission: Permission): void {
-  if (role !== undefined && !can(role, permission)) {
+  // Sécurité : sans rôle transmis, on retombe sur celui de la session ouverte (voir `lib/actor.ts`).
+  const effective = role ?? getActorRole();
+  if (effective !== undefined && !can(effective, permission)) {
     throw new Error('Vous n’avez pas le droit d’effectuer cette opération.');
   }
 }
@@ -959,6 +1083,7 @@ export async function closeDay(input: {
   note?: string;
   createdBy?: string;
 }): Promise<number> {
+  assertRoleCan(undefined, 'cash.manage');
   const existing = await db.dayClosures.where('day').equals(input.day).first();
   if (existing) throw new Error('Cette journée est déjà clôturée.');
   if (!Number.isFinite(input.countedCash) || input.countedCash < 0) {
@@ -1067,7 +1192,7 @@ export async function recordSupplierPayment(input: {
           `Ce règlement dépasse ce que vous devez à ${supplier.name} (${Math.max(0, Math.round(due?.balance ?? 0)).toLocaleString('fr-FR')} FCFA).`,
         );
       }
-      await assertWalletCovers(payMethod.code, amount);
+      await assertWalletCovers(payMethod.code, amount, date);
       const id = (await db.supplierPayments.add({
         date,
         supplierId: input.supplierId,
@@ -1214,20 +1339,13 @@ export async function deleteWarehouse(id: number): Promise<void> {
 
 export async function loadStock(warehouseId?: number): Promise<StockRow[]> {
   const targetId = warehouseId ?? (await resolveActiveWarehouseId());
-  const [products, suppliers, brands, movements, pending] = await Promise.all([
+  const [products, suppliers, brands, totals, pending] = await Promise.all([
     db.products.toArray(),
     db.suppliers.toArray(),
     db.brands.toArray(),
-    db.stockMovements.where('warehouseId').equals(targetId).toArray(),
+    stockTotalsFor(targetId),
     db.deliveries.where('status').equals('pending').toArray(),
   ]);
-  const totals = new Map<number, { full: number; empty: number }>();
-  for (const m of movements) {
-    const current = totals.get(m.productId) ?? { full: 0, empty: 0 };
-    current.full += m.fullDelta;
-    current.empty += m.emptyDelta;
-    totals.set(m.productId, current);
-  }
   const reserved = new Map<number, number>();
   for (const delivery of pending) {
     if ((delivery.warehouseId ?? targetId) !== targetId) continue;
@@ -1254,21 +1372,13 @@ export async function getProductStock(
   warehouseId?: number,
 ): Promise<{ full: number; empty: number }> {
   const targetId = warehouseId ?? (await resolveActiveWarehouseId());
-  const movements = await db.stockMovements
-    .where('warehouseId')
-    .equals(targetId)
-    .filter((m) => m.productId === productId)
-    .toArray();
-  return movements.reduce(
-    (acc, m) => ({ full: acc.full + m.fullDelta, empty: acc.empty + m.emptyDelta }),
-    { full: 0, empty: 0 },
-  );
+  const current = (await stockTotalsFor(targetId)).get(productId);
+  return { full: current?.full ?? 0, empty: current?.empty ?? 0 };
 }
 
 /** Solde de la caisse en espèces (les encaissements numériques sont suivis à part). */
 export async function loadCashBalance(): Promise<number> {
-  const movements = await db.cashMovements.toArray();
-  return movements.filter(isCashMovement).reduce((sum, m) => sum + m.amount, 0);
+  return (await walletTotals()).get(CASH_METHOD) ?? 0;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1353,12 +1463,7 @@ export async function deleteCustomerPrice(id: number): Promise<void> {
 /* -------------------------------------------------------------------------- */
 
 export async function loadCustomerBalances(): Promise<Map<number, number>> {
-  const movements = await db.creditMovements.toArray();
-  const balances = new Map<number, number>();
-  for (const movement of movements) {
-    balances.set(movement.customerId, (balances.get(movement.customerId) ?? 0) + movement.amount);
-  }
-  return balances;
+  return new Map(await creditTotals());
 }
 
 export async function getCustomerBalance(customerId: number): Promise<number> {
@@ -1927,7 +2032,7 @@ export async function saveCommissionPayment(input: {
   await assertDayOpen(date);
   const createdAt = new Date().toISOString();
   return db.transaction('rw', [db.commissionPayments, db.cashMovements, db.settings], async () => {
-    await assertWalletCovers(undefined, amount);
+    await assertWalletCovers(undefined, amount, date);
     const id = (await db.commissionPayments.add({
       date,
       userId: user.id!,
@@ -2345,6 +2450,7 @@ export async function saveSale(input: SaveSaleInput): Promise<number> {
       // B3 : les réservations sont relues dans la transaction (pas avant), sinon deux
       // enregistrements simultanés voient le même stock disponible.
       const reserved = await loadReservedStock(input.excludeDeliveryId, warehouseId);
+      const stockNow = await stockTotalsFor(warehouseId);
       let gasTotal = 0;
       let depositTotal = 0;
       let costTotal = 0;
@@ -2360,12 +2466,7 @@ export async function saveSale(input: SaveSaleInput): Promise<number> {
       for (const [productId, qty] of consolidated) {
         const product = await db.products.get(productId);
         if (!product) throw new Error('Produit introuvable.');
-        const movements = await db.stockMovements
-          .where('warehouseId')
-          .equals(warehouseId)
-          .filter((m) => m.productId === productId)
-          .toArray();
-        const inStock = movements.reduce((sum, m) => sum + m.fullDelta, 0);
+        const inStock = stockNow.get(productId)?.full ?? 0;
         const available = inStock - (reserved.get(productId) ?? 0);
         if (available < qty) {
           throw new Error(
@@ -2742,9 +2843,7 @@ export async function saveDelivery(input: SaveDeliveryInput): Promise<number> {
       const byId = new Map(products.map((product) => [product.id!, product]));
       const reserved = await loadReservedStock(undefined, warehouseId);
       const stock = new Map<number, number>();
-      for (const movement of await db.stockMovements.where('warehouseId').equals(warehouseId).toArray()) {
-        stock.set(movement.productId, (stock.get(movement.productId) ?? 0) + movement.fullDelta);
-      }
+      for (const [productId, totals] of await stockTotalsFor(warehouseId)) stock.set(productId, totals.full);
       const customPrices = customer?.id ? await loadCustomerPriceMap(customer.id) : new Map<number, number>();
       const overridePrices = new Map<number, number>();
       const requestedTiers = new Map<number, PriceTier>();
@@ -2905,6 +3004,8 @@ export async function validateDelivery(
       db.users,
       db.warehouses,
       db.dayClosures,
+      // `saveSale` relit les périodes comptables closes : sans cette table la validation échoue.
+      db.cashPeriods,
       db.brandSwaps,
     ],
     async () => {
@@ -3161,6 +3262,7 @@ export interface SavePurchaseInput {
 }
 
 export async function savePurchase(input: SavePurchaseInput): Promise<number> {
+  assertRoleCan(undefined, 'purchase.manage');
   const labels = input.labels ?? DEFAULT_LABELS;
   const lines = input.lines
     .map((line) => ({
@@ -3210,13 +3312,9 @@ export async function savePurchase(input: SavePurchaseInput): Promise<number> {
         }
       }
 
+      const emptiesNow = await stockTotalsFor(warehouseId);
       for (const [productId, empties] of emptiesByProduct) {
-        const movements = await db.stockMovements
-          .where('warehouseId')
-          .equals(warehouseId)
-          .filter((m) => m.productId === productId)
-          .toArray();
-        const available = movements.reduce((sum, m) => sum + m.emptyDelta, 0);
+        const available = emptiesNow.get(productId)?.empty ?? 0;
         if (empties > available) {
           const name = products.get(productId)?.name ?? 'Produit';
           throw new Error(
@@ -3259,13 +3357,22 @@ export async function savePurchase(input: SavePurchaseInput): Promise<number> {
           createdBy: input.createdBy,
           createdAt,
         });
-        if (line.unitCost !== product.purchasePrice) {
-          await db.products.update(line.productId, { purchasePrice: line.unitCost });
+        // M4 : le coût d'une bouteille est le coût moyen pondéré (stock existant à l'ancien coût +
+        // arrivage à son prix), pas le dernier prix payé. Le dernier prix reste mémorisé pour pré-remplir
+        // le prochain approvisionnement.
+        const stockBefore = Math.max(0, ((await stockFullByProduct()).get(line.productId) ?? 0) - line.qty);
+        const currentCost = (await db.products.get(line.productId))?.purchasePrice ?? product.purchasePrice;
+        const averageCost =
+          stockBefore > 0
+            ? Math.round((stockBefore * currentCost + line.qty * line.unitCost) / (stockBefore + line.qty))
+            : line.unitCost;
+        if (averageCost !== currentCost || line.unitCost !== product.lastPurchasePrice) {
+          await db.products.update(line.productId, { purchasePrice: averageCost, lastPurchasePrice: line.unitCost });
         }
       }
 
       if (paymentMode === 'cash') {
-        await assertWalletCovers(payMethod?.code, total);
+        await assertWalletCovers(payMethod?.code, total, date);
         await db.cashMovements.add({
           date,
           type: 'purchase',
@@ -3297,6 +3404,8 @@ export interface SaveEmptyReturnInput {
   date?: string;
   createdBy?: string;
   labels?: StoreLabels;
+  /** Remarque libre (facultative), conservée dans le journal quand il n'y a pas de client */
+  note?: string;
 }
 
 export async function saveEmptyReturn(input: SaveEmptyReturnInput): Promise<number> {
@@ -3342,7 +3451,7 @@ export async function saveEmptyReturn(input: SaveEmptyReturnInput): Promise<numb
 
   return db.transaction(
     'rw',
-    [db.emptyReturns, db.stockMovements, db.cashMovements, db.creditMovements, db.customers, db.settings],
+    [db.emptyReturns, db.stockMovements, db.cashMovements, db.creditMovements, db.customers, db.settings, db.auditLog],
     async () => {
       const customer = input.customerId ? await db.customers.get(input.customerId) : undefined;
       const customerName = customer?.name ?? input.customer?.trim() ?? '';
@@ -3394,7 +3503,7 @@ export async function saveEmptyReturn(input: SaveEmptyReturnInput): Promise<numb
       }
 
       if (cashRefund > 0) {
-        await assertWalletCovers(undefined, cashRefund);
+        await assertWalletCovers(undefined, cashRefund, date);
         await db.cashMovements.add({
           date,
           type: 'empty_return',
@@ -3403,6 +3512,20 @@ export async function saveEmptyReturn(input: SaveEmptyReturnInput): Promise<numb
           ref: `empty:${id}`,
           createdBy: input.createdBy,
           createdAt,
+        });
+      }
+      // M9 : sans client, la reprise reste libre (plafonnée à quantité × consigne) mais tracée :
+      // chaque remboursement de consigne sans client laisse une ligne au journal, avec son auteur.
+      if (depositRefund > 0 && !customer) {
+        await db.auditLog.add({
+          at: createdAt,
+          userName: input.createdBy,
+          action: 'anonymous_refund',
+          entity: 'emptyReturn',
+          entityId: id,
+          ref: `empty:${id}`,
+          reason: input.note?.trim() || undefined,
+          summary: `${labels.deposit} remboursée sans client : ${depositRefund.toLocaleString('fr-FR')} FCFA pour ${qty} ${labels.bottle.toLowerCase()}(s) — ${product.name}`,
         });
       }
       return id;
@@ -3515,9 +3638,12 @@ export async function createInventory(input: {
   if (stock.length === 0) throw new Error('Aucun produit actif à compter.');
   const counts = new Map((input.lines ?? []).map((line) => [line.productId, line]));
   const createdAt = new Date().toISOString();
+  const markerNow = await lastStockMovementId();
   const lines: InventoryLine[] = stock.map((row) => {
     const count = counts.get(row.id!);
+    const counted = normalizeCount(count?.countedFull) !== undefined && normalizeCount(count?.countedEmpty) !== undefined;
     return {
+      ...(counted ? { countedAtMovementId: markerNow } : {}),
       productId: row.id!,
       productName: row.name,
       brandName: row.brandName,
@@ -3544,6 +3670,12 @@ export async function createInventory(input: {
   });
 }
 
+/** Identifiant du dernier mouvement de stock (repère « à ce moment-là » d'un comptage). */
+async function lastStockMovementId(): Promise<number> {
+  const last = await db.stockMovements.orderBy(':id').last();
+  return last?.id ?? 0;
+}
+
 /** Enregistre les quantités comptées d'un brouillon (refusé une fois clôturé). */
 export async function updateInventoryCounts(
   id: number,
@@ -3555,13 +3687,20 @@ export async function updateInventoryCounts(
     throw new Error('Cet inventaire est clôturé : les quantités ne sont plus modifiables.');
   }
   const byProduct = new Map(counts.map((count) => [count.productId, count]));
+  const markerNow = await lastStockMovementId();
   const lines = inventory.lines.map((line) => {
     const count = byProduct.get(line.productId);
     if (!count) return line;
+    const countedFull = normalizeCount(count.countedFull);
+    const countedEmpty = normalizeCount(count.countedEmpty);
+    const unchanged = countedFull === line.countedFull && countedEmpty === line.countedEmpty;
+    const complete = countedFull !== undefined && countedEmpty !== undefined;
     return {
       ...line,
-      countedFull: normalizeCount(count.countedFull),
-      countedEmpty: normalizeCount(count.countedEmpty),
+      countedFull,
+      countedEmpty,
+      // Le comptage est daté de son enregistrement ; une ligne inchangée garde sa date.
+      countedAtMovementId: !complete ? undefined : unchanged && line.countedAtMovementId !== undefined ? line.countedAtMovementId : markerNow,
     };
   });
   await db.inventories.update(id, { lines });
@@ -3573,8 +3712,9 @@ export async function updateInventoryCounts(
  */
 export async function closeInventory(
   id: number,
-  options: { createdBy?: string } = {},
+  options: { createdBy?: string; actorRole?: UserRole } = {},
 ): Promise<void> {
+  assertRoleCan(options.actorRole, 'stock.adjust');
   const inventory = await db.inventories.get(id);
   if (!inventory) throw new Error('Inventaire introuvable.');
   if (inventory.status === 'closed') return;
@@ -3602,7 +3742,21 @@ export async function closeInventory(
     'rw',
     [db.inventories, db.adjustments, db.stockMovements],
     async () => {
+      // M3 : le statut est relu DANS la transaction (une double validation rapide ne doit pas
+      // doubler les ajustements) et les mouvements postérieurs au comptage sont conservés.
+      const fresh = await db.inventories.get(id);
+      if (!fresh || fresh.status === 'closed') return;
+      const markers = inventory.lines
+        .map((line) => line.countedAtMovementId)
+        .filter((marker): marker is number => marker !== undefined);
+      const afterCount =
+        markers.length === 0
+          ? []
+          : (await db.stockMovements.where(':id').above(Math.min(...markers)).toArray()).filter(
+              (movement) => movement.warehouseId === warehouseId,
+            );
       const reason = `Inventaire ${inventory.number ?? id}`;
+      const totalsNow = await stockTotalsFor(warehouseId);
       const lines: InventoryLine[] = [];
       for (const line of inventory.lines) {
         const row = stock.get(line.productId);
@@ -3610,10 +3764,19 @@ export async function closeInventory(
           lines.push(line);
           continue;
         }
+        let expectedFull = totalsNow.get(line.productId)?.full ?? 0;
+        let expectedEmpty = totalsNow.get(line.productId)?.empty ?? 0;
+        if (line.countedAtMovementId !== undefined) {
+          for (const movement of afterCount) {
+            if (movement.productId !== line.productId || movement.id! <= line.countedAtMovementId) continue;
+            expectedFull -= movement.fullDelta;
+            expectedEmpty -= movement.emptyDelta;
+          }
+        }
         const next: InventoryLine = {
           ...line,
-          expectedFull: row.full,
-          expectedEmpty: row.empty,
+          expectedFull,
+          expectedEmpty,
           purchasePrice: row.purchasePrice,
           depositPrice: row.depositPrice,
         };
@@ -3719,16 +3882,7 @@ export async function saveTransfer(input: SaveTransferInput): Promise<number> {
   // B3 : le stock source est relu dans la transaction qui écrit les mouvements.
   return db.transaction('rw', [db.transfers, db.stockMovements, db.settings, db.products], async () => {
     const products = new Map((await db.products.toArray()).map((product) => [product.id!, product]));
-    const source = new Map<number, { full: number; empty: number }>();
-    for (const movement of await db.stockMovements
-      .where('warehouseId')
-      .equals(input.fromWarehouseId)
-      .toArray()) {
-      const current = source.get(movement.productId) ?? { full: 0, empty: 0 };
-      current.full += movement.fullDelta;
-      current.empty += movement.emptyDelta;
-      source.set(movement.productId, current);
-    }
+    const source = await stockTotalsFor(input.fromWarehouseId);
 
     const prepared: TransferLine[] = [];
     for (const line of lines) {
@@ -3821,6 +3975,7 @@ export interface SaveExpenseInput {
 }
 
 export async function saveExpense(input: SaveExpenseInput): Promise<number> {
+  assertRoleCan(undefined, 'expense.manage');
   const labels = input.labels ?? DEFAULT_LABELS;
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
     throw new Error('Le montant doit être supérieur à zéro.');
@@ -3832,7 +3987,7 @@ export async function saveExpense(input: SaveExpenseInput): Promise<number> {
   if (amount <= 0) throw new Error('Le montant doit être supérieur à zéro.');
   const payMethod = await resolvePaymentMethod(input.method, input.reference);
   return db.transaction('rw', db.expenses, db.cashMovements, db.settings, async () => {
-    await assertWalletCovers(payMethod.code, amount);
+    await assertWalletCovers(payMethod.code, amount, date);
     const id = (await db.expenses.add({
       date,
       category: input.category,
@@ -3867,6 +4022,7 @@ export async function saveCashEntry(input: {
   createdBy?: string;
   labels?: StoreLabels;
 }): Promise<number> {
+  assertRoleCan(undefined, 'cash.manage');
   const labels = input.labels ?? DEFAULT_LABELS;
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
     throw new Error('Le montant doit être supérieur à zéro.');
@@ -3878,7 +4034,7 @@ export async function saveCashEntry(input: {
   const method = await resolvePaymentMethod(input.method, input.reference);
   const cashAmount = Math.round(input.amount);
   if (cashAmount <= 0) throw new Error('Le montant doit être supérieur à zéro.');
-  if (input.direction === 'out') await assertWalletCovers(method.code, cashAmount);
+  if (input.direction === 'out') await assertWalletCovers(method.code, cashAmount, date);
   const id = (await db.cashMovements.add({
     date,
     type,

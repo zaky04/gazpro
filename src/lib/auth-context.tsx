@@ -21,6 +21,7 @@ import {
 } from './auth';
 import { useSettings } from './hooks';
 import { can as roleCan, type Permission } from './permissions';
+import { setActorRole } from './actor';
 
 const LOCK_KEY = 'gazpro-locked-v1';
 /** Fréquence de vérification de l'inactivité. */
@@ -71,6 +72,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [recoveryAdmins, setRecoveryAdmins] = useState<User[]>([]);
   const [locked, setLocked] = useState(false);
   const lastActivity = useRef(Date.now());
+
+  // La couche données applique le rôle de la session même si un écran oublie de le transmettre.
+  useEffect(() => {
+    setActorRole(user?.role);
+    return () => setActorRole(undefined);
+  }, [user]);
 
   useEffect(() => {
     let cancelled = false;

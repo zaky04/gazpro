@@ -22,7 +22,7 @@ export function RoleBadge({ role, className }: { role: UserRole; className?: str
   return (
     <span
       className={cx(
-        'inline-flex items-center rounded-[3px] border px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.05em]',
+        'inline-flex items-center rounded-[3px] border px-1.5 py-0.5 text-[12px] font-semibold uppercase tracking-[0.05em]',
         ROLE_TONES[role],
         className,
       )}
@@ -54,7 +54,7 @@ function AuthShell({ children }: { children: ReactNode }) {
           </div>
         </div>
         {children}
-        <p className="mt-5 text-[11.5px] text-slate-500">
+        <p className="mt-5 text-[12px] text-slate-500">
           Les données restent sur cet appareil. L’application fonctionne sans réseau.
         </p>
       </div>
@@ -162,7 +162,7 @@ function LockScreen() {
             >
               Changer d’utilisateur
             </button>
-            <p className="mt-3 text-center text-[11px] leading-snug text-slate-500">
+            <p className="mt-3 text-center text-[12px] leading-snug text-slate-500">
               Votre saisie en cours est conservée tant que vous ne changez pas d’utilisateur.
             </p>
           </form>
@@ -233,7 +233,7 @@ function RecoveryScreen({ admins }: { admins: User[] }) {
             </select>
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Code PIN" hint="4 à 8 chiffres">
+            <Field label="Code PIN" hint="4 à 8 chiffres · 6 recommandés">
               <input
                 className={cx(inputCls, 'text-center tracking-[0.3em]')}
                 type="password"
@@ -265,7 +265,7 @@ function RecoveryScreen({ admins }: { admins: User[] }) {
             <LockKeyhole className="size-4" />
             {saving ? 'Enregistrement…' : 'Enregistrer et entrer'}
           </Button>
-          <p className="text-center text-[11px] leading-snug text-slate-500">
+          <p className="text-center text-[12px] leading-snug text-slate-500">
             Ensuite, définissez les PIN des autres comptes dans Équipe.
           </p>
         </form>
@@ -340,7 +340,7 @@ function SetupScreen() {
             />
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Code PIN" hint="4 à 8 chiffres">
+            <Field label="Code PIN" hint="4 à 8 chiffres · 6 recommandés">
               <input
                 className={cx(inputCls, 'text-center tracking-[0.3em]')}
                 type="password"
@@ -374,7 +374,7 @@ function SetupScreen() {
             <LockKeyhole className="size-4" />
             {saving ? 'Création…' : 'Créer mon compte'}
           </Button>
-          <p className="text-center text-[11px] leading-snug text-slate-500">
+          <p className="text-center text-[12px] leading-snug text-slate-500">
             Ce compte pourra ensuite créer les comptes propriétaire, gérant et vendeur dans
             Paramètres → Utilisateurs.
           </p>
@@ -450,7 +450,7 @@ function LoginScreen() {
                     }}
                     className="flex w-full items-center gap-3 rounded-[4px] border border-slate-200 bg-surface px-3 py-2.5 text-left transition hover:border-brand-300 hover:bg-brand-50/40"
                   >
-                    <span className="grid size-9 shrink-0 place-items-center rounded-[4px] bg-slate-100 text-[11px] font-semibold text-slate-600">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-[4px] bg-slate-100 text-[12px] font-semibold text-slate-600">
                       {initials(user.name)}
                     </span>
                     <span className="min-w-0 flex-1">

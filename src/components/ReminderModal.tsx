@@ -160,7 +160,7 @@ export function ReminderModal({
           >
             <Copy className="size-4" /> Copier
           </Button>
-          <span className="inline-flex items-center gap-1.5 self-center text-[10.5px] text-slate-400">
+          <span className="inline-flex items-center gap-1.5 self-center text-[12px] text-slate-400">
             <Send className="size-3.5" />
             {row.phone ? row.phone : 'Sans téléphone'}
           </span>
@@ -187,7 +187,7 @@ export function ReminderModal({
           </Field>
         </div>
 
-        <p className="rounded-md border-l-2 border-brand-300 bg-brand-50/60 px-3 py-2 text-[11px] leading-snug text-brand-800">
+        <p className="rounded-md border-l-2 border-brand-300 bg-brand-50/60 px-3 py-2 text-[12px] leading-snug text-brand-800">
           En enregistrant, la relance est datée et visible dans l’historique. Pour une relance par
           WhatsApp, envoyez d’abord le message puis marquez-la comme relancée.
         </p>

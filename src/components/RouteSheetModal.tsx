@@ -97,8 +97,8 @@ export function RouteSheetModal({
               <LogoMark className="size-11" />
               <div className="leading-tight">
                 <p className="text-[17px] font-semibold text-slate-900">{store.storeName}</p>
-                <p className="text-[11px] text-slate-500">{dateLabel}</p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[12px] text-slate-500">{dateLabel}</p>
+                <p className="text-[12px] text-slate-500">
                   Livreur : {driverName ?? 'tous les livreurs'}
                 </p>
               </div>
@@ -117,7 +117,7 @@ export function RouteSheetModal({
             <p className="text-[15px] font-semibold text-slate-800">
               Feuille de route — {deliveries.length} {store.labels.deliveries.toLowerCase()}
             </p>
-            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
+            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-slate-500">
               <span>{totalBottles} {store.labels.bottles.toLowerCase()} à remettre</span>
               {emptiesToTake > 0 ? <span>{emptiesToTake} {store.labels.emptyBottles.toLowerCase()} à reprendre</span> : null}
               <span className="font-semibold text-slate-700">
@@ -129,13 +129,13 @@ export function RouteSheetModal({
           <div className="mt-4 space-y-4">
             {orderedAreas.map((area, groupIndex) => (
               <div key={area}>
-                <p className="mb-1.5 border-b border-slate-200 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                <p className="mb-1.5 border-b border-slate-200 pb-1 text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                   {groupIndex + 1}. {area} · {(groups.get(area) ?? []).length} arrêt(s)
                 </p>
                 <ul className="space-y-2.5">
                   {(groups.get(area) ?? []).map((delivery, index) => (
                     <li key={delivery.id} className="flex items-start gap-2.5">
-                      <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded border border-slate-300 text-[10px] font-semibold text-slate-500">
+                      <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded border border-slate-300 text-[12px] font-semibold text-slate-500">
                         {index + 1}
                       </span>
                       <div className="min-w-0 flex-1">
@@ -145,11 +145,11 @@ export function RouteSheetModal({
                             <span className="ml-1.5 font-normal text-slate-500">{delivery.phone}</span>
                           ) : null}
                         </p>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-[12px] text-slate-500">
                           {[delivery.address, delivery.landmark].filter(Boolean).join(' · ') ||
                             'Adresse à confirmer par téléphone'}
                         </p>
-                        <p className="text-[11px] text-slate-600">
+                        <p className="text-[12px] text-slate-600">
                           {delivery.items
                             .map(
                               (item) =>
@@ -159,7 +159,7 @@ export function RouteSheetModal({
                           {delivery.mode === 'exchange' ? ` · reprise des ${store.labels.emptyBottles.toLowerCase()}` : ''}
                         </p>
                         {delivery.note ? (
-                          <p className="text-[10.5px] italic text-slate-400">{delivery.note}</p>
+                          <p className="text-[12px] italic text-slate-400">{delivery.note}</p>
                         ) : null}
                       </div>
                       <div className="shrink-0 text-right">
@@ -171,7 +171,7 @@ export function RouteSheetModal({
                               ? 'Crédit'
                               : 'Payé'}
                         </p>
-                        <p className="text-[9.5px] uppercase tracking-[0.04em] text-slate-400">
+                        <p className="text-[12px] uppercase tracking-[0.04em] text-slate-400">
                           {delivery.number}
                         </p>
                       </div>

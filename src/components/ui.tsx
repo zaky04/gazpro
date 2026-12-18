@@ -1,4 +1,4 @@
-import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cx } from '../lib/cx';
@@ -73,16 +73,27 @@ export function Field({
   className?: string;
   htmlFor?: string;
 }) {
+  // Le libellé est relié au premier champ qu'il contient, même quand l'écran n'a pas passé `htmlFor`
+  // (lecteurs d'écran, clic sur le libellé qui place le curseur dans le champ).
+  const generated = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const controlId = htmlFor ?? generated;
+  useEffect(() => {
+    if (htmlFor) return;
+    const control = box.current?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea');
+    if (control && !control.id) control.id = generated;
+    else if (control?.id && label) box.current?.querySelector('label')?.setAttribute('for', control.id);
+  });
   return (
-    <div className={cx('space-y-1.5', className)}>
+    <div ref={box} className={cx('space-y-1.5', className)}>
       <label
-        htmlFor={htmlFor}
-        className="block text-[11.5px] font-semibold tracking-[0.01em] text-slate-600"
+        htmlFor={controlId}
+        className="block text-[12px] font-semibold tracking-[0.01em] text-slate-600"
       >
         {label}
       </label>
       {children}
-      {hint ? <p className="text-[11px] leading-snug text-slate-500">{hint}</p> : null}
+      {hint ? <p className="text-[12px] leading-snug text-slate-500">{hint}</p> : null}
     </div>
   );
 }
@@ -125,7 +136,7 @@ export function CardHeader({
           {title}
         </h2>
         {subtitle ? (
-          <p className="mt-0.5 text-[11.5px] leading-relaxed text-slate-500">{subtitle}</p>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-slate-500">{subtitle}</p>
         ) : null}
       </div>
       {action}
@@ -173,7 +184,7 @@ export function Stat({
     <div className={cx('bg-surface p-4', className)}>
       <p className="text-[12px] font-medium text-slate-500">{label}</p>
       <p className={cx('figure mt-2 text-[26px] leading-none', statValueTones[tone])}>{value}</p>
-      {hint ? <p className="mt-2 text-[11.5px] leading-relaxed text-slate-500">{hint}</p> : null}
+      {hint ? <p className="mt-2 text-[12px] leading-relaxed text-slate-500">{hint}</p> : null}
     </div>
   );
 }
@@ -203,7 +214,7 @@ export function Badge({
   return (
     <span
       className={cx(
-        'inline-flex items-center gap-1 rounded-[3px] border px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.055em]',
+        'inline-flex items-center gap-1 rounded-[3px] border px-1.5 py-0.5 text-[12px] font-semibold uppercase tracking-[0.055em]',
         badgeTones[tone],
         className,
       )}
@@ -259,6 +270,7 @@ export function Modal({
   children,
   footer,
   width = 'md',
+  guardClose = true,
 }: {
   open: boolean;
   onClose: () => void;
@@ -267,11 +279,79 @@ export function Modal({
   children: ReactNode;
   footer?: ReactNode;
   width?: keyof typeof widthClasses;
+  /** Demande confirmation avant de fermer (Échap, fond, croix) si un champ a été modifié. */
+  guardClose?: boolean;
 }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const dirty = useRef(false);
+  const closing = useRef(false);
+
+  // Fermeture « accidentelle » (Échap, clic sur le fond, croix) : si le formulaire a été modifié,
+  // on demande confirmation pour ne pas perdre une saisie en cours. Les boutons Annuler/Enregistrer
+  // du pied de la fenêtre appellent `onClose` directement.
+  const requestClose = useRef(() => undefined as void);
+  requestClose.current = () => {
+    if (!guardClose || !dirty.current) {
+      onClose();
+      return;
+    }
+    if (closing.current) return;
+    closing.current = true;
+    void import('./Dialog')
+      .then(({ confirmDialog }) =>
+        confirmDialog({
+          title: 'Fermer sans enregistrer ?',
+          message: 'Ce que vous avez saisi dans cette fenêtre sera perdu.',
+          confirmLabel: 'Fermer',
+        }),
+      )
+      .then((ok) => {
+        if (ok) onClose();
+      })
+      .finally(() => {
+        closing.current = false;
+      });
+  };
+
   useEffect(() => {
     if (!open) return;
+    dirty.current = false;
+    const returnTo = document.activeElement as HTMLElement | null;
+    const dialog = dialogRef.current;
+    // Le focus entre dans la fenêtre (premier champ, sinon la fenêtre elle-même)…
+    const focusables = () =>
+      Array.from(
+        dialog?.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      );
+    const first = dialog?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea');
+    (first ?? dialog)?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      // Seule la fenêtre la plus haute réagit (une confirmation ouverte par-dessus garde la main).
+      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      if (dialogs[dialogs.length - 1] !== dialog) return;
+      if (event.key === 'Escape') {
+        requestClose.current();
+        return;
+      }
+      // … et ne s'en échappe pas avec Tab.
+      if (event.key !== 'Tab') return;
+      const items = focusables();
+      if (items.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const head = items[0];
+      const tail = items[items.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === head || active === dialog)) {
+        event.preventDefault();
+        tail.focus();
+      } else if (!event.shiftKey && active === tail) {
+        event.preventDefault();
+        head.focus();
+      }
     };
     window.addEventListener('keydown', onKey);
     const previous = document.body.style.overflow;
@@ -279,8 +359,10 @@ export function Modal({
     return () => {
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = previous;
+      // … puis le focus revient à l'élément qui avait ouvert la fenêtre.
+      if (returnTo && document.contains(returnTo)) returnTo.focus({ preventScroll: true });
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -288,9 +370,16 @@ export function Modal({
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
       <div
         className="absolute inset-0 bg-ink/55 backdrop-blur-[2px] animate-fade-in no-print"
-        onClick={onClose}
+        onClick={() => requestClose.current()}
       />
       <div
+        ref={dialogRef}
+        tabIndex={-1}
+        onInput={(event) => {
+          // Un champ de recherche ou de filtre n'est pas une saisie à protéger.
+          const target = event.target as HTMLInputElement;
+          if (target.type !== 'search' && !target.closest('[data-no-guard]')) dirty.current = true;
+        }}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -305,12 +394,12 @@ export function Modal({
               {title}
             </h2>
             {subtitle ? (
-              <p className="mt-0.5 text-[11.5px] leading-relaxed text-slate-500">{subtitle}</p>
+              <p className="mt-0.5 text-[12px] leading-relaxed text-slate-500">{subtitle}</p>
             ) : null}
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => requestClose.current()}
             className="-mr-1 -mt-1 grid size-8 place-items-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
             aria-label="Fermer"
           >

@@ -1,4 +1,4 @@
-import { assertDayOpen, assertRoleCan, CASH_METHOD_CODE, db, isCashMovement, readPaymentMethods } from './db';
+import { assertDayOpen, assertRoleCan, CASH_METHOD_CODE, db, isCashMovement, readPaymentMethods, walletTotals } from './db';
 import type { BankEntry, BankEntryKind, CashMovement, CashPeriod, CashPeriodMode, UserRole } from './types';
 import { addDays, dayKey } from '../lib/dates';
 
@@ -57,9 +57,7 @@ export async function loadBankBalance(): Promise<number> {
 }
 
 async function cashOnHand(): Promise<number> {
-  return (await db.cashMovements.toArray())
-    .filter(isCashMovement)
-    .reduce((sum, movement) => sum + movement.amount, 0);
+  return (await walletTotals()).get(CASH_METHOD_CODE) ?? 0;
 }
 
 /** À appeler dans une transaction qui couvre `bankEntries` et `cashMovements`. */
@@ -319,9 +317,7 @@ export async function saveWalletTransfer(input: {
   const asMethod = (code: string) => (code === CASH_METHOD_CODE ? undefined : code);
 
   await db.transaction('rw', [db.cashMovements, db.expenses], async () => {
-    const available = (await db.cashMovements.toArray())
-      .filter((movement) => (movement.method || CASH_METHOD_CODE) === input.from)
-      .reduce((sum, movement) => sum + movement.amount, 0);
+    const available = (await walletTotals()).get(input.from) ?? 0;
     if (amount + fee > available + 0.5) {
       throw new Error(
         `Solde insuffisant sur ${from.label} (${Math.round(available)} FCFA disponibles).`,

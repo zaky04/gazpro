@@ -1,3 +1,4 @@
+import { dayKey } from '../lib/dates';
 import { confirmDialog } from '../components/Dialog';
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -147,7 +148,7 @@ function WarehouseModal({
           />
         </Field>
         {warehouse?.isDefault ? (
-          <p className="rounded-md border-l-2 border-brand-600 bg-brand-50/60 px-3 py-2 text-[11px] text-brand-900">
+          <p className="rounded-md border-l-2 border-brand-600 bg-brand-50/60 px-3 py-2 text-[12px] text-brand-900">
             {settings.labels.warehouseDefault} : il ne peut être ni désactivé ni supprimé.
           </p>
         ) : (
@@ -342,11 +343,11 @@ function TransferModal({
                         {row.name}
                         <span className="ml-1.5 font-normal text-slate-400">· {row.brandName}</span>
                       </p>
-                      <p className="text-[10.5px] text-slate-400">
+                      <p className="text-[12px] text-slate-400">
                         Disponible : {row.full} {settings.labels.fullBottles.toLowerCase()} · {row.empty} {settings.labels.emptyBottles.toLowerCase()}
                       </p>
                     </div>
-                    <label className="text-[9.5px] font-medium uppercase tracking-[0.04em] text-slate-400">
+                    <label className="text-[12px] font-medium uppercase tracking-[0.04em] text-slate-400">
                       {settings.labels.fullBottles}
                       <input
                         type="number"
@@ -358,7 +359,7 @@ function TransferModal({
                         onChange={(event) => setLine(row.id!, 'qty', event.target.value)}
                       />
                     </label>
-                    <label className="text-[9.5px] font-medium uppercase tracking-[0.04em] text-slate-400">
+                    <label className="text-[12px] font-medium uppercase tracking-[0.04em] text-slate-400">
                       {settings.labels.emptyBottles}
                       <input
                         type="number"
@@ -382,11 +383,11 @@ function TransferModal({
         </Field>
 
         {error ? (
-          <p className="rounded-md border-l-2 border-rose-500 bg-rose-50/60 px-3 py-2 text-[11px] text-rose-700">
+          <p className="rounded-md border-l-2 border-rose-500 bg-rose-50/60 px-3 py-2 text-[12px] text-rose-700">
             {error}
           </p>
         ) : (
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[12px] text-slate-500">
             {filled.length === 0
               ? 'Saisissez les quantités à déplacer. Le stock total du magasin reste identique.'
               : `${filled.length} produit(s) à transférer. Le stock total du magasin reste identique.`}
@@ -612,7 +613,7 @@ export function WarehousesPage() {
                             <Badge tone="rose">{summary.alerts} alerte(s)</Badge>
                           ) : null}
                         </div>
-                        <p className="flex flex-wrap items-center gap-x-3 text-[11px] text-slate-500">
+                        <p className="flex flex-wrap items-center gap-x-3 text-[12px] text-slate-500">
                           <span className="tabular-nums">
                             {formatNumber(summary.full)} {settings.labels.fullBottles.toLowerCase()} · {formatNumber(summary.empty)} {settings.labels.emptyBottles.toLowerCase()}
                           </span>
@@ -628,13 +629,13 @@ export function WarehousesPage() {
                           ) : null}
                         </p>
                         {warehouse.note ? (
-                          <p className="mt-0.5 text-[11px] text-slate-400">{warehouse.note}</p>
+                          <p className="mt-0.5 text-[12px] text-slate-400">{warehouse.note}</p>
                         ) : null}
                       </div>
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-12">
                       {isActive ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-700">
+                        <span className="inline-flex items-center gap-1 text-[12px] font-medium text-brand-700">
                           <CheckCircle2 className="size-3.5" /> {settings.labels.sales} et stock sur ce {settings.labels.warehouse.toLowerCase()}
                         </span>
                       ) : (
@@ -715,7 +716,7 @@ export function WarehousesPage() {
                   (sum, line) => sum + line.qty + line.emptyQty,
                   0,
                 );
-                const open = transfer.date.slice(0, 10) === new Date().toISOString().slice(0, 10);
+                const open = dayKey(transfer.date) === dayKey(new Date());
                 return (
                   <li key={transfer.id} className="flex items-start gap-3 px-4 py-3">
                     <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-md bg-sky-50 text-sky-700">
@@ -728,17 +729,17 @@ export function WarehousesPage() {
                         </p>
                         <Badge tone="blue">{formatNumber(items)} {settings.labels.bottles.toLowerCase()}</Badge>
                       </div>
-                      <p className="text-[11px] text-slate-600">
+                      <p className="text-[12px] text-slate-600">
                         {names.get(transfer.fromWarehouseId) ?? `${settings.labels.warehouse} supprimé`}
                         <ArrowRight className="mx-1 inline size-3 text-slate-400" />
                         {names.get(transfer.toWarehouseId) ?? `${settings.labels.warehouse} supprimé`}
                       </p>
-                      <p className="text-[10.5px] text-slate-400">
+                      <p className="text-[12px] text-slate-400">
                         {formatDate(transfer.date)} · {formatDateTime(transfer.createdAt)}
                         {transfer.createdBy ? ` · par ${transfer.createdBy}` : ''}
                         {transfer.note ? ` · ${transfer.note}` : ''}
                       </p>
-                      <p className="mt-0.5 text-[10.5px] text-slate-500">
+                      <p className="mt-0.5 text-[12px] text-slate-500">
                         {transfer.lines
                           .map(
                             (line) =>

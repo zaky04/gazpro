@@ -140,7 +140,7 @@ function SupplierAccountModal({
             { label: 'Reste dû', value: Math.max(0, live.balance) },
           ].map((item) => (
             <div key={item.label} className="rounded-md border border-slate-200 bg-slate-50/60 px-3 py-2.5">
-              <p className="text-[10px] font-medium text-slate-500">{item.label}</p>
+              <p className="text-[12px] font-medium text-slate-500">{item.label}</p>
               <p className="mt-1 text-[13px] font-semibold tabular-nums text-slate-800">
                 {formatMoney(item.value)}
               </p>
@@ -149,7 +149,7 @@ function SupplierAccountModal({
         </div>
 
         <div className="rounded-md border border-slate-200 p-3">
-          <p className="mb-2 text-[11.5px] font-semibold text-slate-600">
+          <p className="mb-2 text-[12px] font-semibold text-slate-600">
             Enregistrer un règlement
           </p>
           <div className="space-y-2.5">
@@ -185,7 +185,7 @@ function SupplierAccountModal({
               />
             </Field>
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[10.5px] text-slate-400">
+              <p className="text-[12px] text-slate-400">
                 Reste dû après règlement :{' '}
                 <span className="font-semibold text-slate-600">{formatMoney(remaining)}</span>
               </p>
@@ -197,11 +197,11 @@ function SupplierAccountModal({
         </div>
 
         <div>
-          <p className="mb-1.5 text-[11.5px] font-semibold text-slate-600">
+          <p className="mb-1.5 text-[12px] font-semibold text-slate-600">
             Historique des règlements
           </p>
           {payments.length === 0 ? (
-            <p className="rounded-md border border-dashed border-slate-200 px-3 py-5 text-center text-[11.5px] text-slate-400">
+            <p className="rounded-md border border-dashed border-slate-200 px-3 py-5 text-center text-[12px] text-slate-400">
               Aucun règlement enregistré.
             </p>
           ) : (
@@ -213,7 +213,7 @@ function SupplierAccountModal({
                     <p className="truncate text-[12px] font-medium text-slate-800">
                       {payment.note || 'Règlement fournisseur'}
                     </p>
-                    <p className="text-[10.5px] text-slate-400">
+                    <p className="text-[12px] text-slate-400">
                       {formatDate(payment.date)} · par {payment.createdBy ?? 'non renseigné'}
                     </p>
                   </div>
@@ -244,7 +244,7 @@ function SupplierAccountModal({
           )}
         </div>
 
-        <p className="text-[10.5px] leading-snug text-slate-400">
+        <p className="text-[12px] leading-snug text-slate-400">
           Un règlement sort de la caisse et réduit la dette fournisseur. Les achats à crédit
           n’affectent pas la caisse tant qu’ils ne sont pas réglés.
         </p>
@@ -304,7 +304,7 @@ export function PurchasesPage() {
           key: keyRef.current++,
           productId: first.id!,
           qty: '10',
-          unitCost: String(first.purchasePrice),
+          unitCost: String(first.lastPurchasePrice ?? first.purchasePrice),
           empties: '0',
         },
       ]);
@@ -362,7 +362,7 @@ export function PurchasesPage() {
         key: keyRef.current++,
         productId: candidate.id!,
         qty: '10',
-        unitCost: String(candidate.purchasePrice),
+        unitCost: String(candidate.lastPurchasePrice ?? candidate.purchasePrice),
         empties: '0',
       },
     ]);
@@ -378,7 +378,7 @@ export function PurchasesPage() {
     const product = productsById.get(productId);
     updateLine(key, {
       productId,
-      unitCost: String(product?.purchasePrice ?? 0),
+      unitCost: String(product?.lastPurchasePrice ?? product?.purchasePrice ?? 0),
       empties: '0',
     });
   }
@@ -427,7 +427,7 @@ export function PurchasesPage() {
             key: keyRef.current++,
             productId: first.id!,
             qty: '10',
-            unitCost: String(first.purchasePrice),
+            unitCost: String(first.lastPurchasePrice ?? first.purchasePrice),
             empties: '0',
           },
         ]);
@@ -528,7 +528,7 @@ export function PurchasesPage() {
 
             <div>
               <div className="mb-2 flex items-center justify-between">
-                <p className="text-[11.5px] font-semibold text-slate-500">
+                <p className="text-[12px] font-semibold text-slate-500">
                   {settings.labels.bottles} reçues
                 </p>
                 <Button variant="secondary" size="sm" onClick={addLine}>
@@ -553,7 +553,7 @@ export function PurchasesPage() {
                       >
                         <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_72px_108px_92px_auto] sm:items-end">
                           <div>
-                            <label className="mb-1 block text-[10.5px] font-semibold text-slate-500 sm:hidden">
+                            <label className="mb-1 block text-[12px] font-semibold text-slate-500 sm:hidden">
                               Produit
                             </label>
                             <select
@@ -571,7 +571,7 @@ export function PurchasesPage() {
                             </select>
                           </div>
                           <div>
-                            <label className="mb-1 block text-[10.5px] font-semibold text-slate-500 sm:hidden">
+                            <label className="mb-1 block text-[12px] font-semibold text-slate-500 sm:hidden">
                               Qté
                             </label>
                             <input
@@ -586,7 +586,7 @@ export function PurchasesPage() {
                             />
                           </div>
                           <div>
-                            <label className="mb-1 block text-[10.5px] font-semibold text-slate-500 sm:hidden">
+                            <label className="mb-1 block text-[12px] font-semibold text-slate-500 sm:hidden">
                               {settings.labels.purchasePrice} (F)
                             </label>
                             <input
@@ -601,7 +601,7 @@ export function PurchasesPage() {
                             />
                           </div>
                           <div>
-                            <label className="mb-1 block text-[10.5px] font-semibold text-slate-500 sm:hidden">
+                            <label className="mb-1 block text-[12px] font-semibold text-slate-500 sm:hidden">
                               Vides repris
                             </label>
                             <input
@@ -624,7 +624,7 @@ export function PurchasesPage() {
                             <Trash2 className="size-4" />
                           </button>
                         </div>
-                        <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-slate-400">
+                        <div className="mt-1.5 flex items-center justify-between text-[12px] text-slate-400">
                           <span>
                             Vides en stock : {row?.empty ?? 0}
                             {Number.parseInt(line.empties, 10) > (row?.empty ?? 0)
@@ -638,7 +638,7 @@ export function PurchasesPage() {
                         <button
                           type="button"
                           onClick={() => removeLine(line.key)}
-                          className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-red-600 sm:hidden"
+                          className="mt-2 inline-flex items-center gap-1 text-[12px] font-semibold text-red-600 sm:hidden"
                         >
                           <Trash2 className="size-3.5" /> Retirer
                         </button>
@@ -660,14 +660,14 @@ export function PurchasesPage() {
 
             <div className="flex flex-col gap-3 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="text-[11px] font-semibold text-slate-500">
+                <p className="text-[12px] font-semibold text-slate-500">
                   Total à payer
                 </p>
                 <p className="text-[20px] font-semibold leading-tight tabular-nums text-slate-900">
                   {formatMoney(total)}
                 </p>
-                <p className="mt-0.5 flex items-center gap-1 text-[10.5px] text-slate-400">
-                  <Info className="size-3" /> Le {settings.labels.purchasePrice.toLowerCase()} des produits sera mis à jour.
+                <p className="mt-0.5 flex items-center gap-1 text-[12px] text-slate-400">
+                  <Info className="size-3" /> Le {settings.labels.purchasePrice.toLowerCase()} moyen des produits sera recalculé (stock existant + arrivage).
                 </p>
               </div>
               <Button size="lg" onClick={submit} disabled={saving || lines.length === 0}>
@@ -707,7 +707,7 @@ export function PurchasesPage() {
                     <p className="truncate text-[12.5px] font-semibold text-slate-700">
                       {row.supplierName}
                     </p>
-                    <p className="text-[10.5px] text-slate-400">
+                    <p className="text-[12px] text-slate-400">
                       Crédit : {formatMoney(row.creditPurchases)} · Réglé : {formatMoney(row.paid)}
                     </p>
                   </div>
@@ -801,7 +801,7 @@ export function PurchasesPage() {
                               <Badge tone="amber">À {settings.labels.credit.toLowerCase()}</Badge>
                             ) : null}
                           </div>
-                          <p className="text-[10.5px] text-slate-400">
+                          <p className="text-[12px] text-slate-400">
                             {formatDate(purchase.date)}
                             {purchase.number ? ` · ${purchase.number}` : ''} · {items.length}{' '}
                             {settings.labels.product.toLowerCase()}(s)
@@ -841,7 +841,7 @@ export function PurchasesPage() {
                           return (
                             <div
                               key={item.id}
-                              className="flex items-center justify-between gap-2 text-[11.5px]"
+                              className="flex items-center justify-between gap-2 text-[12px]"
                             >
                               <span className="text-slate-600">
                                 {product?.name ?? 'Produit supprimé'} × {item.qty}
@@ -856,7 +856,7 @@ export function PurchasesPage() {
                           );
                         })}
                         {purchase.notes ? (
-                          <p className="border-t border-slate-200 pt-1.5 text-[10.5px] text-slate-400">
+                          <p className="border-t border-slate-200 pt-1.5 text-[12px] text-slate-400">
                             {purchase.notes}
                           </p>
                         ) : null}

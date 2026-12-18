@@ -132,14 +132,14 @@ export function CustomerPricesModal({
           </Button>
         </div>
 
-        <p className="rounded-md border-l-2 border-clay-400 bg-clay-50/60 px-3 py-2 text-[10.5px] leading-snug text-clay-800">
+        <p className="rounded-md border-l-2 border-clay-400 bg-clay-50/60 px-3 py-2 text-[12px] leading-snug text-clay-800">
           Un prix saisi ici s’applique à chaque <strong>{settings.labels.sale.toLowerCase()}</strong> et{' '}
           <strong>{settings.labels.delivery.toLowerCase()}</strong> de ce {settings.labels.customer.toLowerCase()},
           quel que soit le vendeur. {negotiatedCount} prix négocié(s) sur cette fiche.
         </p>
 
         {(rows ?? []).length === 0 ? (
-          <p className="py-6 text-center text-[11.5px] text-slate-400">
+          <p className="py-6 text-center text-[12px] text-slate-400">
             Aucun {settings.labels.product.toLowerCase()} dans le catalogue.
           </p>
         ) : (
@@ -157,7 +157,7 @@ export function CustomerPricesModal({
                           · {row.brandName}
                         </span>
                       </p>
-                      <p className="text-[10.5px] text-slate-400">
+                      <p className="text-[12px] text-slate-400">
                         Standard : {formatMoney(row.standard.unitPrice)}
                         {row.standard.tier === 'wholesale' ? ' (gros)' : ''}
                         {row.product.wholesalePrice ? (

@@ -110,6 +110,8 @@ export interface Product {
   /** Taille / modèle, ex : « 6 kg », « 12,5 kg » */
   name: string;
   /** Prix d'achat de la recharge (dernier prix fournisseur connu) */
+  /** Dernier prix payé au fournisseur (pré-remplit l'approvisionnement) ; `purchasePrice` est le coût moyen pondéré (M4). */
+  lastPurchasePrice?: number;
   purchasePrice: number;
   /** Prix de vente de la recharge au client (tarif détail) */
   salePrice: number;
@@ -320,6 +322,12 @@ export interface InventoryLine {
   /** Quantité comptée ; absente tant que la ligne n'a pas été comptée (B25). */
   countedFull?: number;
   countedEmpty?: number;
+  /**
+   * Dernier mouvement de stock existant quand la ligne a été comptée (M3). À la clôture, les
+   * mouvements postérieurs (ventes entre le comptage et la clôture) sont conservés : l'écart est
+   * calculé sur le théorique **au moment du comptage**, pas à la clôture.
+   */
+  countedAtMovementId?: number;
   /** Prix d'achat de la recharge au moment du comptage */
   purchasePrice: number;
   /** Consigne unitaire au moment du comptage */
@@ -601,6 +609,10 @@ export interface StoreLabels {
   fullBottles: string;
   emptyBottle: string;
   emptyBottles: string;
+  /** Produit épuisé (étiquette d'une carte produit) */
+  outOfStock: string;
+  /** Produit entièrement réservé par des livraisons en attente */
+  reserved: string;
   deliveryFee: string;
   unassigned: string;
   brand: string;
@@ -956,7 +968,8 @@ export type AuditAction =
   | 'reopen_period'
   | 'import'
   | 'reset'
-  | 'brand_swap_close';
+  | 'brand_swap_close'
+  | 'anonymous_refund';
 
 /** Journal en ajout seul : aucune fonction ne le modifie ni ne le supprime. */
 export interface AuditEntry {

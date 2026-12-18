@@ -19,10 +19,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Récupérer le code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Installer Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -33,21 +33,19 @@ jobs:
       - name: Audit des dépendances de production
         run: npm audit --omit=dev
 
-      # Tests de non-régression (AUDIT.md). Certains sont volontairement rouges tant que
-      # les bugs connus ne sont pas corrigés (phases P1 à P4) : non bloquant pour l'instant.
-      # Retirer `continue-on-error` dès que la suite est entièrement verte.
+      # Tests de non-régression : bloquants. Les données étant locales à chaque appareil,
+      # un déploiement fautif ne peut pas être annulé côté serveur ; une suite rouge n'est jamais publiée.
       - name: Tests (Vitest)
         run: npm test
-        continue-on-error: true
 
       - name: Construire l’application (typecheck + build + PWA)
         run: npm run build
 
       - name: Préparer GitHub Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
 
       - name: Téléverser le dossier dist
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: dist
 
@@ -60,4 +58,4 @@ jobs:
     steps:
       - name: Déployer sur GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

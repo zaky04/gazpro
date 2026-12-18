@@ -101,7 +101,7 @@ function CustomerDetailModal({
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-md border border-slate-200 bg-slate-50/60 px-3.5 py-3">
-            <p className="text-[11.5px] font-medium text-slate-500">
+            <p className="text-[12px] font-medium text-slate-500">
               Dette
             </p>
             <p
@@ -114,7 +114,7 @@ function CustomerDetailModal({
             </p>
           </div>
           <div className="rounded-md border border-slate-200 bg-slate-50/60 px-3.5 py-3">
-            <p className="text-[11.5px] font-medium text-slate-500">
+            <p className="text-[12px] font-medium text-slate-500">
               Dernier mouvement
             </p>
             <p className="mt-1 text-[12px] font-medium text-slate-700">
@@ -125,7 +125,7 @@ function CustomerDetailModal({
 
         {limit > 0 ? (
           <div className="rounded-md border border-slate-200 px-3.5 py-2.5">
-            <div className="flex items-center justify-between text-[11px]">
+            <div className="flex items-center justify-between text-[12px]">
               <span className="font-medium text-slate-500">
                 Plafond de {settings.labels.credit.toLowerCase()}
               </span>
@@ -142,7 +142,7 @@ function CustomerDetailModal({
                 style={{ width: `${limitRatio}%` }}
               />
             </div>
-            <p className="mt-1 text-[10.5px] text-slate-400">
+            <p className="mt-1 text-[12px] text-slate-400">
               {available !== null && available > 0
                 ? `${formatMoney(available)} encore disponible`
                 : 'Plafond atteint : les nouvelles ventes à crédit sont bloquées.'}
@@ -151,7 +151,7 @@ function CustomerDetailModal({
         ) : null}
 
         <div>
-          <p className="mb-1.5 text-[11px] font-semibold text-slate-500">
+          <p className="mb-1.5 text-[12px] font-semibold text-slate-500">
             Balance âgée — {settings.labels.credit}
           </p>
           <div className="grid grid-cols-4 gap-1.5">
@@ -168,8 +168,8 @@ function CustomerDetailModal({
                   bucket.value > 0 ? 'border-clay-200 bg-clay-50/70' : 'border-slate-200 bg-slate-50/50',
                 )}
               >
-                <p className="text-[9.5px] font-medium text-slate-400">{bucket.label}</p>
-                <p className="mt-0.5 text-[11.5px] font-semibold tabular-nums text-slate-700">
+                <p className="text-[12px] font-medium text-slate-400">{bucket.label}</p>
+                <p className="mt-0.5 text-[12px] font-semibold tabular-nums text-slate-700">
                   {formatMoney(bucket.value)}
                 </p>
               </div>
@@ -179,20 +179,20 @@ function CustomerDetailModal({
 
         <div>
           <div className="mb-1.5 flex items-center justify-between gap-2">
-            <p className="text-[11px] font-semibold text-slate-500">
+            <p className="text-[12px] font-semibold text-slate-500">
               Bouteilles & {settings.labels.deposit.toLowerCase()} détenues
             </p>
             <Button
               variant="outline"
               size="sm"
               onClick={() => setStatementOpen(true)}
-              className="h-7 px-2 text-[11px]"
+              className="h-7 px-2 text-[12px]"
             >
               <FileText className="size-3.5" /> Relevé
             </Button>
           </div>
           {data.holdings.rows.length === 0 ? (
-            <p className="rounded-md border border-dashed border-slate-200 px-3 py-4 text-center text-[11.5px] text-slate-400">
+            <p className="rounded-md border border-dashed border-slate-200 px-3 py-4 text-center text-[12px] text-slate-400">
               Aucune {settings.labels.bottle.toLowerCase()} détenue par ce client.
             </p>
           ) : (
@@ -200,13 +200,13 @@ function CustomerDetailModal({
               {data.holdings.rows.map((row) => (
                 <li key={row.productId} className="flex items-center justify-between gap-2 px-3 py-2">
                   <span className="text-[12px] text-slate-700">{row.productName}</span>
-                  <span className="flex items-center gap-3 text-[11.5px] tabular-nums">
+                  <span className="flex items-center gap-3 text-[12px] tabular-nums">
                     <span className="font-semibold text-slate-800">{row.qty}</span>
                     <span className="text-slate-500">{formatMoney(row.depositValue)}</span>
                   </span>
                 </li>
               ))}
-              <li className="flex items-center justify-between gap-2 bg-slate-50 px-3 py-2 text-[11.5px] font-semibold text-slate-800">
+              <li className="flex items-center justify-between gap-2 bg-slate-50 px-3 py-2 text-[12px] font-semibold text-slate-800">
                 <span>Total</span>
                 <span className="flex items-center gap-3 tabular-nums">
                   <span>{data.holdings.bottles}</span>
@@ -224,7 +224,7 @@ function CustomerDetailModal({
         ) : null}
 
         <div>
-          <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+          <p className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-slate-500">
             <History className="size-3.5" /> Historique — {settings.labels.credit.toLowerCase()}
           </p>
           {movements.length === 0 ? (
@@ -251,7 +251,7 @@ function CustomerDetailModal({
                     <p className="truncate text-[12px] font-medium text-slate-800">
                       {movement.label}
                     </p>
-                    <p className="text-[10.5px] text-slate-400">
+                    <p className="text-[12px] text-slate-400">
                       {formatDateTime(movement.date)} · par{' '}
                       {movement.createdBy ?? 'non renseigné'}
                     </p>
@@ -463,7 +463,7 @@ export function CustomersPage() {
               {filtered.map((row) => (
                 <li key={row.id} className="py-3">
                   <div className="flex items-start gap-3">
-                    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-800 text-[11.5px] font-semibold text-white">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-800 text-[12px] font-semibold text-white">
                       {row.name
                         .trim()
                         .split(/\s+/)
@@ -485,7 +485,7 @@ export function CustomersPage() {
                           <Badge tone="slate">À jour</Badge>
                         )}
                       </div>
-                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10.5px] text-slate-400">
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-slate-400">
                         {row.phone ? (
                           <span className="inline-flex items-center gap-1">
                             <Phone className="size-3" /> {row.phone}

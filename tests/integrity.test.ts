@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { cashTotal, db, dbm, resetDb, seedProduct } from './helpers';
+import { cashTotal, db, dbm, fundCash, resetDb, seedProduct } from './helpers';
 import * as voids from '../src/db/voids';
 
 const admin = { name: 'admin', role: 'admin' as const };
@@ -76,6 +76,7 @@ describe('B2 : cohérence des suppressions', () => {
   });
 
   it('B2b : supprimer un achat dont les bouteilles sont vendues ne rend pas le stock négatif', async () => {
+    await fundCash(10 * 1840);
     const purchaseId = await dbm.savePurchase({
       supplierId, lines: [{ productId, qty: 10, unitCost: 1840, emptiesReturned: 0 }], createdBy: 'admin',
     } as never);
@@ -111,6 +112,7 @@ describe('B3 : concurrence', () => {
   it('deux livraisons de 4 sur un stock de 5 : une seule est acceptée', async () => {
     await db.stockMovements.clear();
     await db.cashMovements.clear();
+    await fundCash(5 * 1840);
     await dbm.savePurchase({
       supplierId, lines: [{ productId, qty: 5, unitCost: 1840, emptiesReturned: 0 }], createdBy: 'admin',
     } as never);
@@ -124,6 +126,7 @@ describe('B3 : concurrence', () => {
 
   it('deux transferts de 4 sur un stock de 5 : le stock source reste ≥ 0', async () => {
     await db.stockMovements.clear();
+    await fundCash(5 * 1840);
     await dbm.savePurchase({
       supplierId, lines: [{ productId, qty: 5, unitCost: 1840, emptiesReturned: 0 }], createdBy: 'admin',
     } as never);

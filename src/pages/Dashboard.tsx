@@ -1,4 +1,4 @@
-import { BackupReminder, DailySummaryButton } from '../components/DashboardNotices';
+import { BackupReminder, DailySummaryButton, StorageNotice } from '../components/DashboardNotices';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -48,7 +48,7 @@ function KpiCard({
     <div className="bg-surface p-4">
       <p className="text-[12px] font-medium text-slate-500">{label}</p>
       <p className={cx('figure mt-2 text-[27px] leading-none', valueTone)}>{value}</p>
-      {hint ? <p className="mt-2 text-[11.5px] leading-relaxed text-slate-500">{hint}</p> : null}
+      {hint ? <p className="mt-2 text-[12px] leading-relaxed text-slate-500">{hint}</p> : null}
     </div>
   );
 }
@@ -123,6 +123,7 @@ export function DashboardPage() {
       />
 
       <BackupReminder />
+      <StorageNotice />
 
       <div
         className={`${statBandCls} grid-cols-2 [&>*:last-child:nth-child(odd)]:col-span-2 lg:grid-cols-[repeat(var(--n),minmax(0,1fr))] lg:[&>*:last-child:nth-child(odd)]:col-span-1`}
@@ -168,13 +169,13 @@ export function DashboardPage() {
                       style={{ width: `${myStats.progress}%` }}
                     />
                   </div>
-                  <p className="mt-1.5 text-[11px] font-medium text-slate-400">
+                  <p className="mt-1.5 text-[12px] font-medium text-slate-400">
                     {Math.round(myStats.progress)} % de {formatMoney(myStats.salesTarget)}
                   </p>
                 </>
               ) : null}
               {myStats.commissionRate ? (
-                <p className="mt-1.5 text-[11px] font-medium text-slate-400">
+                <p className="mt-1.5 text-[12px] font-medium text-slate-400">
                   {settings.labels.commission} {formatMoney(myStats.commissionDue)} · reste{' '}
                   {formatMoney(myStats.remaining)}
                 </p>
@@ -248,7 +249,7 @@ export function DashboardPage() {
                     >
                       <span
                         className={cx(
-                          'hidden text-[10px] font-medium tabular-nums sm:block',
+                          'hidden text-[12px] font-medium tabular-nums sm:block',
                           isToday ? 'text-clay-700' : 'text-slate-500',
                         )}
                       >
@@ -268,7 +269,7 @@ export function DashboardPage() {
                       />
                       <span
                         className={cx(
-                          'truncate text-[10px] capitalize',
+                          'truncate text-[12px] capitalize',
                           isToday ? 'font-semibold text-clay-800' : 'text-slate-500',
                         )}
                       >
@@ -301,7 +302,7 @@ export function DashboardPage() {
                   <CheckCircle2 className="size-5" />
                 </span>
                 <p className="mt-2 text-[12.5px] font-medium text-slate-700">Stock suffisant</p>
-                <p className="mt-0.5 text-[11.5px] text-slate-500">
+                <p className="mt-0.5 text-[12px] text-slate-500">
                   Aucun produit sous le seuil d’alerte.
                 </p>
               </div>
@@ -321,7 +322,7 @@ export function DashboardPage() {
                       <p className="truncate text-[12.5px] font-medium text-slate-700">
                         {row.brandName} · {row.name}
                       </p>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="text-[12px] text-slate-500">
                         Seuil {row.lowStock} · {row.empty} {settings.labels.emptyBottles.toLowerCase()}
                       </p>
                     </div>
@@ -375,7 +376,7 @@ export function DashboardPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-[12.5px]">
                 <thead>
-                  <tr className="border-b border-slate-100 text-[11px] text-slate-500">
+                  <tr className="border-b border-slate-100 text-[12px] text-slate-500">
                     <th className="px-4 py-2 font-medium">{settings.labels.customer}</th>
                     <th className="hidden px-4 py-2 font-medium sm:table-cell">Type</th>
                     <th className="hidden px-4 py-2 font-medium md:table-cell">Enregistrée par</th>

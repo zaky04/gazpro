@@ -123,6 +123,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
       {children}
       {pending?.kind === 'confirm' ? (
         <Modal
+          guardClose={false}
           open
           onClose={() => close(false)}
           title={pending.options.title}
@@ -148,7 +149,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
         </Modal>
       ) : null}
       {askOptions ? (
-        <Modal open onClose={() => close(null)} title={askOptions.title} width="sm">
+        <Modal open guardClose={false} onClose={() => close(null)} title={askOptions.title} width="sm">
           <form onSubmit={submitAsk} className="space-y-3">
             {askOptions.message ? (
               <div className="text-[13px] leading-relaxed text-slate-600">{askOptions.message}</div>

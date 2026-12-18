@@ -27,6 +27,7 @@ import type { StoreLabels } from '../db/types';
 import { cx } from '../lib/cx';
 import { RoleBadge, initials } from './AuthGate';
 import { UpdateBanner } from './UpdateBanner';
+import { BackupReminder } from './DashboardNotices';
 import { ErrorBoundary } from './ErrorBoundary';
 
 function buildNav(labels: StoreLabels): {
@@ -184,7 +185,7 @@ export function Layout() {
         </div>
 
         <div className="flex-1 overflow-y-auto px-3 py-5 thin-scrollbar">
-          <p className="px-2.5 pb-2 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-white/30">
+          <p className="px-2.5 pb-2 text-[12px] font-semibold uppercase tracking-[0.18em] text-white/30">
             Navigation
           </p>
           <nav className="space-y-0.5">
@@ -227,14 +228,14 @@ export function Layout() {
         <div className="shrink-0 space-y-2.5 border-t border-white/10 p-3">
           {can('finance.view') ? (
             <div className="rounded-[4px] border border-white/10 bg-white/[0.04] px-3 py-2.5">
-              <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-white/40">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-white/40">
                 {settings.labels.cash}
               </p>
               <p className="figure mt-1 text-[18px] leading-none text-paper">{formatMoney(cash)}</p>
             </div>
           ) : null}
 
-          <p className="flex items-center gap-1.5 px-1 text-[10.5px] text-white/40">
+          <p className="flex items-center gap-1.5 px-1 text-[12px] text-white/40">
             {online ? (
               <Wifi className="size-3.5 text-white/35" />
             ) : (
@@ -245,12 +246,12 @@ export function Layout() {
 
           {user ? (
             <div className="flex items-center gap-2 border-t border-white/10 pt-3">
-              <span className="grid size-8 shrink-0 place-items-center rounded-[4px] bg-white/10 text-[11px] font-semibold text-white/80">
+              <span className="grid size-8 shrink-0 place-items-center rounded-[4px] bg-white/10 text-[12px] font-semibold text-white/80">
                 {initials(user.name)}
               </span>
               <div className="min-w-0 flex-1 leading-tight">
                 <p className="truncate text-[12.5px] font-semibold text-paper/90">{user.name}</p>
-                <p className="truncate text-[10.5px] text-white/40">{ROLE_LABELS[user.role]}</p>
+                <p className="truncate text-[12px] text-white/40">{ROLE_LABELS[user.role]}</p>
               </div>
               <button
                 type="button"
@@ -273,7 +274,7 @@ export function Layout() {
             </div>
           ) : null}
 
-          <p className="px-1 text-[9.5px] uppercase tracking-[0.1em] text-white/25">
+          <p className="px-1 text-[12px] uppercase tracking-[0.1em] text-white/25">
             Données locales · cet appareil
           </p>
         </div>
@@ -287,7 +288,7 @@ export function Layout() {
             <p className="truncate font-serif text-[16px] font-medium leading-none text-slate-900">
               {settings.storeName}
             </p>
-            <p className="mt-1 truncate text-[9.5px] uppercase tracking-[0.1em] text-slate-500">
+            <p className="mt-1 truncate text-[12px] uppercase tracking-[0.1em] text-slate-500">
               {formatLongDate()}
             </p>
           </div>
@@ -301,7 +302,7 @@ export function Layout() {
             <button
               type="button"
               onClick={() => setMenuOpen((open) => !open)}
-              className="grid size-8 place-items-center rounded-[4px] border border-slate-300 bg-surface text-[10.5px] font-semibold text-slate-700"
+              className="grid size-8 place-items-center rounded-[4px] border border-slate-300 bg-surface text-[12px] font-semibold text-slate-700"
               aria-label="Mon compte"
               aria-expanded={menuOpen}
             >
@@ -345,6 +346,7 @@ export function Layout() {
       <main className="pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-60">
         <div className="mx-auto w-full max-w-[1400px] px-4 py-5 sm:px-5 lg:px-7 lg:py-7">
           <UpdateBanner />
+          {location.pathname !== '/' ? <BackupReminder onlyUrgent /> : null}
           <Suspense
             fallback={
               <div className="grid min-h-[55vh] place-items-center">
@@ -377,7 +379,7 @@ export function Layout() {
                 end={item.end}
                 className={({ isActive }) =>
                   cx(
-                    'relative flex flex-1 flex-col items-center gap-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors',
+                    'relative flex flex-1 flex-col items-center gap-1 pb-2 pt-2.5 text-[12px] font-medium transition-colors',
                     isActive ? 'text-brand-800' : 'text-slate-500',
                   )
                 }
@@ -410,7 +412,7 @@ export function Layout() {
                 onClick={() => setMoreOpen((open) => !open)}
                 aria-expanded={moreOpen}
                 className={cx(
-                  'relative z-50 flex w-full flex-col items-center gap-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors',
+                  'relative z-50 flex w-full flex-col items-center gap-1 pb-2 pt-2.5 text-[12px] font-medium transition-colors',
                   mobileOverflow.some((item) => item.to === location.pathname)
                     ? 'text-brand-800'
                     : 'text-slate-500',

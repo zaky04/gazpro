@@ -173,7 +173,7 @@ function CartContent({
           </span>
           <div>
             <p className="text-[16px] font-medium leading-tight text-slate-900">Panier</p>
-            <p className="text-[10.5px] text-slate-500">
+            <p className="text-[12px] text-slate-500">
               {totalQty} {settings.labels.bottles.toLowerCase()} ·{' '}
               {mode === 'exchange'
                 ? settings.labels.exchange.toLowerCase()
@@ -224,7 +224,7 @@ function CartContent({
             <ShoppingCart className="size-5" />
           </div>
           <p className="mt-3 text-[14px] font-medium text-slate-600">Panier vide</p>
-          <p className="mt-1 max-w-[200px] text-[11px] text-slate-400">
+          <p className="mt-1 max-w-[200px] text-[12px] text-slate-400">
             Touchez une {settings.labels.bottle.toLowerCase()} à gauche pour l’ajouter à l’opération.
           </p>
         </div>
@@ -237,7 +237,7 @@ function CartContent({
                   <p className="truncate text-[12.5px] font-semibold text-slate-800">
                     {line.row.brandName} · {line.row.name}
                   </p>
-                  <p className="text-[10.5px] text-slate-400">
+                  <p className="text-[12px] text-slate-400">
                     {formatMoney(line.unitPrice)} l’unité
                     {line.priceTier === 'wholesale'
                       ? ' · tarif gros'
@@ -291,7 +291,7 @@ function CartContent({
               {settings.officialPriceAlert &&
               line.row.officialPrice &&
               line.unitPrice > line.row.officialPrice ? (
-                <p className="mt-1.5 rounded-[4px] bg-clay-50 px-2 py-1 text-[10.5px] font-medium text-clay-800">
+                <p className="mt-1.5 rounded-[4px] bg-clay-50 px-2 py-1 text-[12px] font-medium text-clay-800">
                   Au-dessus du prix officiel ({formatMoney(line.row.officialPrice)}) de{' '}
                   {formatMoney(line.unitPrice - line.row.officialPrice)}.
                 </p>
@@ -300,10 +300,10 @@ function CartContent({
               channel === 'counter' &&
               line.row.kind !== 'accessory' &&
               brandChoices.length > 1 ? (
-                <label className="mt-2 flex items-center gap-2 text-[10.5px] text-slate-500">
+                <label className="mt-2 flex items-center gap-2 text-[12px] text-slate-500">
                   <span className="shrink-0">Vide rapporté</span>
                   <select
-                    className="min-w-0 flex-1 rounded-[4px] border border-slate-200 bg-surface px-2 py-1 text-[11.5px] text-slate-700"
+                    className="min-w-0 flex-1 rounded-[4px] border border-slate-200 bg-surface px-2 py-1 text-[12px] text-slate-700"
                     value={line.returnedProductId ?? line.productId}
                     onChange={(event) => {
                       const value = Number(event.target.value);
@@ -321,7 +321,7 @@ function CartContent({
                 </label>
               ) : null}
               {line.returnedProductId && line.returnedProductId !== line.productId ? (
-                <p className="mt-1 text-[10.5px] font-medium text-clay-700">
+                <p className="mt-1 text-[12px] font-medium text-clay-700">
                   {settings.labels.exchange} de {settings.labels.brand.toLowerCase()} suivi : le client sera à rétablir.
                 </p>
               ) : null}
@@ -358,7 +358,7 @@ function CartContent({
               className="w-full [&>button]:flex-1"
             />
           ) : (
-            <p className="flex items-center gap-1.5 rounded-md border-l-2 border-brand-600 bg-brand-50 px-3 py-2 text-[11.5px] font-medium text-brand-800">
+            <p className="flex items-center gap-1.5 rounded-md border-l-2 border-brand-600 bg-brand-50 px-3 py-2 text-[12px] font-medium text-brand-800">
               <Wallet className="size-3.5" /> Réglé en {settings.labels.cash.toLowerCase()}
             </p>
           )}
@@ -399,7 +399,7 @@ function CartContent({
               </div>
             </Field>
             {selected ? (
-              <p className="flex items-start gap-1.5 rounded-md border-l-2 border-brand-600 bg-brand-50/70 px-3 py-2 text-[11px] leading-snug text-brand-900">
+              <p className="flex items-start gap-1.5 rounded-md border-l-2 border-brand-600 bg-brand-50/70 px-3 py-2 text-[12px] leading-snug text-brand-900">
                 <MapPin className="mt-0.5 size-3.5 shrink-0" />
                 <span>
                   {selected.phone ? (
@@ -489,13 +489,13 @@ function CartContent({
                 />
               </Field>
             ) : (
-              <p className="rounded-md border-l-2 border-clay-500 bg-clay-50 px-3 py-2 text-[11px] leading-snug text-clay-800">
+              <p className="rounded-md border-l-2 border-clay-500 bg-clay-50 px-3 py-2 text-[12px] leading-snug text-clay-800">
                 Vente à {settings.labels.credit.toLowerCase()} : le livreur remet les {settings.labels.bottles.toLowerCase()}
                 sans encaisser. La dette est ajoutée à la fiche client.
               </p>
             )}
             {overLimit ? (
-              <p className="rounded-md border-l-2 border-red-500 bg-red-50 px-3 py-2 text-[11px] font-medium leading-snug text-red-800">
+              <p className="rounded-md border-l-2 border-red-500 bg-red-50 px-3 py-2 text-[12px] font-medium leading-snug text-red-800">
                 Plafond de {settings.labels.credit.toLowerCase()} dépassé de{' '}
                 {formatMoney(afterCredit - creditLimit)} : la livraison à{' '}
                 {settings.labels.credit.toLowerCase()} est bloquée.
@@ -536,8 +536,8 @@ function CartContent({
               <div
                 className={
                   overLimit
-                    ? 'rounded-md border-l-2 border-red-500 bg-red-50 px-3 py-2 text-[11px] leading-snug text-red-800'
-                    : 'rounded-md border-l-2 border-clay-500 bg-clay-50 px-3 py-2 text-[11px] leading-snug text-clay-800'
+                    ? 'rounded-md border-l-2 border-red-500 bg-red-50 px-3 py-2 text-[12px] leading-snug text-red-800'
+                    : 'rounded-md border-l-2 border-clay-500 bg-clay-50 px-3 py-2 text-[12px] leading-snug text-clay-800'
                 }
               >
                 <p className="font-semibold">
@@ -566,13 +566,13 @@ function CartContent({
                   </p>
                 ) : null}
                 {selected.creditDays ? (
-                  <p className="mt-0.5 text-[10.5px] opacity-80">
+                  <p className="mt-0.5 text-[12px] opacity-80">
                     Délai de paiement habituel : {selected.creditDays} jour(s).
                   </p>
                 ) : null}
               </div>
             ) : (
-              <p className="text-[10.5px] leading-snug text-clay-700">
+              <p className="text-[12px] leading-snug text-clay-700">
                 Sélectionnez le client (ou créez-le) : le montant sera ajouté à sa fiche{' '}
                 {settings.labels.credit.toLowerCase()}.
               </p>
@@ -636,7 +636,7 @@ function CartContent({
             </div>
           ) : null}
           <div className="flex items-center justify-between border-t border-slate-200/80 pt-2">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+            <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">
               Total
             </span>
             <span className="text-[22px] font-medium leading-none tabular-nums text-brand-800">
@@ -674,7 +674,7 @@ function CartContent({
                 : `Encaisser ${formatMoney(grandTotal)}`}
         </Button>
         {channel === 'delivery' ? (
-          <p className="text-center text-[10.5px] leading-snug text-slate-400">
+          <p className="text-center text-[12px] leading-snug text-slate-400">
             {paymentMode === 'credit'
               ? 'La commande est réservée ; la vente sera comptée à la validation par le livreur.'
               : deliveryTiming === 'order'
@@ -682,13 +682,13 @@ function CartContent({
                 : `Le livreur encaisse le montant à la remise des ${settings.labels.bottles.toLowerCase()}.`}
           </p>
         ) : mode === 'exchange' ? (
-          <p className="text-center text-[10.5px] leading-snug text-slate-400">
+          <p className="text-center text-[12px] leading-snug text-slate-400">
             {totalQty > 0
               ? `${totalQty} ${settings.labels.emptyBottles.toLowerCase()} seront rapportées et remises en stock.`
               : `Le client rapporte une ${settings.labels.emptyBottle.toLowerCase()} en ${settings.labels.exchange.toLowerCase()}.`}
           </p>
         ) : (
-          <p className="text-center text-[10.5px] leading-snug text-slate-400">
+          <p className="text-center text-[12px] leading-snug text-slate-400">
             Le montant remboursable est restitué lorsque la {settings.labels.emptyBottle.toLowerCase()} est rapportée.
           </p>
         )}
@@ -1091,7 +1091,7 @@ export function SalePage() {
                     <span className="block text-[12.5px] font-semibold text-slate-800">
                       {option.title}
                     </span>
-                    <span className="mt-0.5 block text-[11px] leading-snug text-slate-500">
+                    <span className="mt-0.5 block text-[12px] leading-snug text-slate-500">
                       {option.description}
                     </span>
                   </span>
@@ -1160,12 +1160,12 @@ export function SalePage() {
                     )}
                   >
                     <div className="flex w-full items-center justify-between gap-1">
-                      <span className="truncate text-[11px] font-medium text-slate-400">
+                      <span className="truncate text-[12px] font-medium text-slate-400">
                         {row.brandName}
                       </span>
                       <span
                         className={cx(
-                          'shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums',
+                          'shrink-0 rounded border px-1.5 py-0.5 text-[12px] font-semibold tabular-nums',
                           row.full <= row.lowStock
                             ? 'border-clay-200 bg-clay-50 text-clay-700'
                             : 'border-slate-200 bg-slate-50 text-slate-500',
@@ -1180,29 +1180,29 @@ export function SalePage() {
                     <p className="mt-2 text-[14px] font-medium tabular-nums text-brand-800">
                       {formatMoney(shownPrice.unitPrice)}
                       {shownPrice.tier === 'wholesale' ? (
-                        <span className="ml-1.5 text-[9.5px] font-semibold uppercase tracking-[0.05em] text-clay-600">
+                        <span className="ml-1.5 text-[12px] font-semibold uppercase tracking-[0.05em] text-clay-600">
                           gros
                         </span>
                       ) : shownPrice.tier === 'custom' ? (
-                        <span className="ml-1.5 text-[9.5px] font-semibold uppercase tracking-[0.05em] text-brand-600">
+                        <span className="ml-1.5 text-[12px] font-semibold uppercase tracking-[0.05em] text-brand-600">
                           négocié
                         </span>
                       ) : null}
                     </p>
-                    <p className="mt-0.5 text-[10px] text-slate-400">
+                    <p className="mt-0.5 text-[12px] text-slate-400">
                       {mode === 'with_bottle' && row.depositPrice > 0
                         ? `+ ${formatMoney(row.depositPrice)} ${settings.labels.deposit.toLowerCase()}`
                         : settings.labels.exchange}
                       {(row.reserved ?? 0) > 0 ? ` · ${row.reserved} en ${settings.labels.delivery.toLowerCase()}` : ''}
                     </p>
                     {inCart > 0 ? (
-                      <span className="absolute -right-1.5 -top-1.5 grid size-6 place-items-center rounded bg-brand-700 text-[10.5px] font-semibold text-white">
+                      <span className="absolute -right-1.5 -top-1.5 grid size-6 place-items-center rounded bg-brand-700 text-[12px] font-semibold text-white">
                         {inCart}
                       </span>
                     ) : null}
                     {available === 0 ? (
-                      <span className="-mx-3 -mb-3 mt-2 rounded-b-md bg-red-50 py-1 text-center text-[9.5px] font-semibold uppercase tracking-[0.08em] text-red-600">
-                        {row.full > 0 ? 'Réservé' : 'Rupture'}
+                      <span className="-mx-3 -mb-3 mt-2 rounded-b-md bg-red-50 py-1 text-center text-[12px] font-semibold uppercase tracking-[0.08em] text-red-600">
+                        {row.full > 0 ? settings.labels.reserved : settings.labels.outOfStock}
                       </span>
                     ) : null}
                   </button>
@@ -1230,7 +1230,7 @@ export function SalePage() {
             <span className="flex items-center gap-2 text-[12.5px] font-semibold">
               <span className="relative grid size-8 place-items-center rounded-md bg-white/10">
                 <ShoppingCart className="size-4" />
-                <span className="absolute -right-1 -top-1 grid size-4.5 place-items-center rounded bg-clay-400 text-[9.5px] font-semibold text-clay-950">
+                <span className="absolute -right-1 -top-1 grid size-4.5 place-items-center rounded bg-clay-400 text-[12px] font-semibold text-clay-950">
                   {totalQty}
                 </span>
               </span>

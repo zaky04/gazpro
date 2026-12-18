@@ -84,7 +84,7 @@ export function PaymentModal({
     >
       <div className="space-y-3">
         <div className="rounded-md border-l-2 border-clay-500 bg-clay-50 px-3.5 py-3 text-clay-900">
-          <p className="text-[9.5px] font-semibold uppercase tracking-[0.1em] text-clay-700/80">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-clay-700/80">
             Dette actuelle
           </p>
           <p className="mt-1 text-[22px] font-semibold leading-none tabular-nums">

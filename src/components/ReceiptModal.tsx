@@ -97,10 +97,10 @@ export function ReceiptModal({ data, onClose }: { data: ReceiptData | null; onCl
                   {data.store.storeName}
                 </p>
                 {data.store.address ? (
-                  <p className="text-[11px] text-slate-500">{data.store.address}</p>
+                  <p className="text-[12px] text-slate-500">{data.store.address}</p>
                 ) : null}
                 {data.store.phone ? (
-                  <p className="text-[11px] text-slate-500">Tél. {data.store.phone}</p>
+                  <p className="text-[12px] text-slate-500">Tél. {data.store.phone}</p>
                 ) : null}
                 <LegalIds store={data.store} />
               </div>
@@ -121,7 +121,7 @@ export function ReceiptModal({ data, onClose }: { data: ReceiptData | null; onCl
                 Reçu — {documentLabel}
               </p>
               <span className="flex shrink-0 flex-wrap justify-end gap-1">
-                <span className="rounded bg-slate-100 px-1.5 py-[3px] text-[9px] font-semibold uppercase tracking-[0.06em] text-slate-600">
+                <span className="rounded bg-slate-100 px-1.5 py-[3px] text-[12px] font-semibold uppercase tracking-[0.06em] text-slate-600">
                   {data.mode === 'exchange'
                     ? data.store.labels.exchange
                     : data.store.labels.withBottle}
@@ -129,8 +129,8 @@ export function ReceiptModal({ data, onClose }: { data: ReceiptData | null; onCl
                 <span
                   className={
                     data.paymentMode === 'credit'
-                      ? 'rounded bg-clay-100 px-1.5 py-[3px] text-[9px] font-semibold uppercase tracking-[0.06em] text-clay-800'
-                      : 'rounded bg-brand-50 px-1.5 py-[3px] text-[9px] font-semibold uppercase tracking-[0.06em] text-brand-700'
+                      ? 'rounded bg-clay-100 px-1.5 py-[3px] text-[12px] font-semibold uppercase tracking-[0.06em] text-clay-800'
+                      : 'rounded bg-brand-50 px-1.5 py-[3px] text-[12px] font-semibold uppercase tracking-[0.06em] text-brand-700'
                   }
                 >
                   {data.paymentMode === 'credit'
@@ -139,12 +139,12 @@ export function ReceiptModal({ data, onClose }: { data: ReceiptData | null; onCl
                 </span>
               </span>
             </div>
-            <p className="mt-1 text-[11px] text-slate-500">{formatDateTime(data.date)}</p>
-            <p className="text-[11px] text-slate-500">
+            <p className="mt-1 text-[12px] text-slate-500">{formatDateTime(data.date)}</p>
+            <p className="text-[12px] text-slate-500">
               Client : {data.customer || data.store.labels.walkInCustomer}
             </p>
             {data.userName ? (
-              <p className="text-[11px] text-slate-500">Servi par : {data.userName}</p>
+              <p className="text-[12px] text-slate-500">Servi par : {data.userName}</p>
             ) : null}
           </div>
 
@@ -155,7 +155,7 @@ export function ReceiptModal({ data, onClose }: { data: ReceiptData | null; onCl
                   <p className="truncate text-[13px] font-semibold text-slate-800">
                     {line.qty} × {line.supplier} {line.name}
                   </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[12px] text-slate-500">
                     {formatMoney(line.unitPrice)} / unité
                     {line.unitDeposit > 0
                       ? ` + ${formatMoney(line.unitDeposit)} ${data.store.labels.deposit.toLowerCase()}`
@@ -193,7 +193,7 @@ export function ReceiptModal({ data, onClose }: { data: ReceiptData | null; onCl
               </div>
             ) : null}
             <div className="flex items-center justify-between border-t border-slate-200 pt-2">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+              <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                 {data.paymentMode === 'credit'
                   ? `Total à ${data.store.labels.credit.toLowerCase()}`
                   : 'Total payé'}
@@ -205,7 +205,7 @@ export function ReceiptModal({ data, onClose }: { data: ReceiptData | null; onCl
           </div>
 
           {data.paymentMode === 'credit' ? (
-            <div className="mt-3 rounded-md border-l-2 border-clay-500 bg-clay-50 px-3 py-2 text-[11px] leading-snug text-clay-800">
+            <div className="mt-3 rounded-md border-l-2 border-clay-500 bg-clay-50 px-3 py-2 text-[12px] leading-snug text-clay-800">
               <p className="font-semibold">
                 Montant ajouté à la fiche {data.store.labels.customer.toLowerCase()} (
                 {data.store.labels.credit.toLowerCase()}).
@@ -219,13 +219,13 @@ export function ReceiptModal({ data, onClose }: { data: ReceiptData | null; onCl
           ) : null}
 
           {data.depositTotal > 0 ? (
-            <p className="mt-3 rounded-md border-l-2 border-clay-500 bg-clay-50 px-3 py-2 text-[11px] leading-snug text-clay-800">
+            <p className="mt-3 rounded-md border-l-2 border-clay-500 bg-clay-50 px-3 py-2 text-[12px] leading-snug text-clay-800">
               Montant remboursable : {formatMoney(data.depositTotal)} — la {data.store.labels.emptyBottle.toLowerCase()} doit être
               rapportée.
             </p>
           ) : null}
 
-          <p className="mt-4 text-center text-[11px] text-slate-400">
+          <p className="mt-4 text-center text-[12px] text-slate-400">
             Merci de votre confiance — {data.store.storeName}
           </p>
 
@@ -244,7 +244,7 @@ export function ReceiptModal({ data, onClose }: { data: ReceiptData | null; onCl
               <Printer className="size-4" /> Imprimer
             </Button>
           </div>
-          <div className="no-print mt-2 flex items-center justify-center gap-2 text-[10.5px] text-slate-400">
+          <div className="no-print mt-2 flex items-center justify-center gap-2 text-[12px] text-slate-400">
             <button
               type="button"
               onClick={() => setA4((value) => !value)}

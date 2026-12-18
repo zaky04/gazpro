@@ -1,19 +1,15 @@
-import { db, loadSupplierBalances } from '../db/db';
+import { creditTotals, db, loadSupplierBalances, stockFullByProduct, walletTotals } from '../db/db';
 import { bankBalanceOf } from '../db/treasury';
 import { loadObligations } from '../db/obligations';
 import type {
-  CashMovement,
   CashPeriod,
   CommissionPayment,
-  CreditMovement,
   EmptyReturn,
   Expense,
   Product,
   Sale,
   SaleItem,
-  StockMovement,
 } from '../db/types';
-import { isCashMovement } from '../db/db';
 import { addDays, endOfDay, isInRange, startOfDay, type DateRange } from './dates';
 
 /**
@@ -29,9 +25,12 @@ export interface FinanceData {
   emptyReturns: EmptyReturn[];
   cashPeriods: CashPeriod[];
   products: Product[];
-  stockMovements: StockMovement[];
-  cashMovements: CashMovement[];
-  creditMovements: CreditMovement[];
+  /** Pleines en stock par produit (tous dépôts) : soldes cumulés incrémentaux (H2). */
+  stockFull: Map<number, number>;
+  /** Solde de chaque mode de paiement (`cash` = espèces). */
+  wallets: Map<string, number>;
+  /** Solde de chaque client. */
+  creditBalances: Map<number, number>;
   bankBalance: number;
   supplierDebt: number;
   /** Total de tous les approvisionnements non annulés */
@@ -50,9 +49,9 @@ export async function loadFinanceData(): Promise<FinanceData> {
     emptyReturns,
     cashPeriods,
     products,
-    stockMovements,
-    cashMovements,
-    creditMovements,
+    stockFull,
+    wallets,
+    creditBalances,
     bankEntries,
     supplierBalances,
     purchases,
@@ -65,9 +64,9 @@ export async function loadFinanceData(): Promise<FinanceData> {
     db.emptyReturns.toArray(),
     db.cashPeriods.toArray(),
     db.products.toArray(),
-    db.stockMovements.toArray(),
-    db.cashMovements.toArray(),
-    db.creditMovements.toArray(),
+    stockFullByProduct(),
+    walletTotals(),
+    creditTotals(),
     db.bankEntries.toArray(),
     loadSupplierBalances(),
     db.purchases.toArray(),
@@ -81,9 +80,9 @@ export async function loadFinanceData(): Promise<FinanceData> {
     emptyReturns: emptyReturns.filter((row) => !row.voidedAt),
     cashPeriods,
     products,
-    stockMovements,
-    cashMovements,
-    creditMovements,
+    stockFull,
+    wallets,
+    creditBalances,
     bankBalance: bankBalanceOf(bankEntries),
     supplierDebt: supplierBalances.reduce((sum, row) => sum + Math.max(0, row.balance), 0),
     otherDebts: obligations.filter((row) => row.kind === 'debt').reduce((sum, row) => sum + row.remaining, 0),
@@ -234,20 +233,13 @@ export interface Position {
 
 /** Situation à ce jour : ce que le dépôt possède, ce qu'il doit, valeur nette. */
 export function position(data: FinanceData): Position {
-  const cash = data.cashMovements.filter(isCashMovement).reduce((sum, m) => sum + m.amount, 0);
-  const digital = data.cashMovements
-    .filter((m) => !isCashMovement(m))
-    .reduce((sum, m) => sum + m.amount, 0);
+  const cash = data.wallets.get('cash') ?? 0;
+  let digital = 0;
+  for (const [code, amount] of data.wallets) if (code !== 'cash') digital += amount;
   const priceById = new Map(data.products.map((p) => [p.id!, p.purchasePrice]));
-  const stockValue = data.stockMovements.reduce(
-    (sum, m) => sum + m.fullDelta * (priceById.get(m.productId) ?? 0),
-    0,
-  );
-  const balances = new Map<number, number>();
-  for (const movement of data.creditMovements) {
-    balances.set(movement.customerId, (balances.get(movement.customerId) ?? 0) + movement.amount);
-  }
-  const receivables = [...balances.values()].filter((balance) => balance > 0.5).reduce((a, b) => a + b, 0);
+  let stockValue = 0;
+  for (const [productId, full] of data.stockFull) stockValue += full * (priceById.get(productId) ?? 0);
+  const receivables = [...data.creditBalances.values()].filter((balance) => balance > 0.5).reduce((a, b) => a + b, 0);
   const depositLiability = Math.max(
     0,
     data.sales.reduce((sum, sale) => sum + sale.depositTotal, 0) -

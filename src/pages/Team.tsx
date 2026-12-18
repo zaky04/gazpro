@@ -86,14 +86,14 @@ function Kpi({
   return (
     <Card className={cx('flex flex-col justify-between border-t-2 p-4', accents[tone], className)}>
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+        <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-500">
           {label}
         </p>
         <span className={cx('shrink-0', tones[tone])}>{icon}</span>
       </div>
       <div className="mt-3">
         <p className="figure text-[27px] leading-none text-slate-900">{value}</p>
-        <p className="mt-2.5 text-[11px] leading-relaxed text-slate-500">{hint}</p>
+        <p className="mt-2.5 text-[12px] leading-relaxed text-slate-500">{hint}</p>
       </div>
     </Card>
   );
@@ -176,7 +176,7 @@ function CommissionModal({
               key={item.label}
               className="rounded-md border border-slate-200 bg-slate-50/60 px-3 py-2.5"
             >
-              <p className="text-[10px] font-medium text-slate-500">{item.label}</p>
+              <p className="text-[12px] font-medium text-slate-500">{item.label}</p>
               <p className="mt-1 text-[13px] font-semibold tabular-nums text-slate-900">
                 {formatMoney(item.value)}
               </p>
@@ -184,7 +184,7 @@ function CommissionModal({
           ))}
         </div>
 
-        <p className="rounded-md border-l-2 border-brand-300 bg-brand-50/60 px-3 py-2 text-[11px] leading-snug text-brand-800">
+        <p className="rounded-md border-l-2 border-brand-300 bg-brand-50/60 px-3 py-2 text-[12px] leading-snug text-brand-800">
           {settings.labels.commission} = {row.commissionRate ?? 0} % × chiffre d’affaires, soit{' '}
           {formatMoney(row.commissionDue)}. Le versement sort de la caisse du {settings.labels.warehouse.toLowerCase()} et apparaît au
           journal.
@@ -354,7 +354,7 @@ export function TeamPage() {
                 return (
                   <li key={row.userId} className="py-3.5">
                     <div className="flex items-start gap-3">
-                      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-800 text-[11.5px] font-semibold text-white">
+                      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-800 text-[12px] font-semibold text-white">
                         {initials(row.name)}
                       </span>
                       <div className="min-w-0 flex-1">
@@ -366,7 +366,7 @@ export function TeamPage() {
                           {reached ? <Badge tone="brand">Objectif atteint</Badge> : null}
                           {!row.active ? <Badge tone="slate">Désactivé</Badge> : null}
                         </div>
-                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10.5px] text-slate-400">
+                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-slate-400">
                           <span>
                             {row.salesCount} {settings.labels.sales.toLowerCase()} ·{' '}
                             {formatMoney(row.revenue)}
@@ -397,13 +397,13 @@ export function TeamPage() {
                                 style={{ width: `${row.progress}%` }}
                               />
                             </div>
-                            <span className="shrink-0 text-[10.5px] font-medium tabular-nums text-slate-500">
+                            <span className="shrink-0 text-[12px] font-medium tabular-nums text-slate-500">
                               {Math.round(row.progress)} %
                             </span>
                           </div>
                         ) : null}
                         {row.commissionRate ? (
-                          <p className="mt-1.5 text-[10.5px] text-slate-400">
+                          <p className="mt-1.5 text-[12px] text-slate-400">
                             Versé : {formatMoney(row.paid)} ·{" "}
                             <span className={row.remaining > 0 ? 'font-semibold text-clay-700' : ''}>
                               reste {formatMoney(row.remaining)}
@@ -420,11 +420,11 @@ export function TeamPage() {
                         <p className="text-[14px] font-semibold tabular-nums text-slate-900">
                           {formatMoney(row.revenue)}
                         </p>
-                        <p className="mt-0.5 text-[10px] text-slate-400">chiffre d’affaires</p>
+                        <p className="mt-0.5 text-[12px] text-slate-400">chiffre d’affaires</p>
                         {row.commissionRate ? (
                           <p
                             className={cx(
-                              'mt-1 text-[10.5px] font-semibold tabular-nums',
+                              'mt-1 text-[12px] font-semibold tabular-nums',
                               row.remaining > 0 ? 'text-clay-700' : 'text-brand-700',
                             )}
                           >
@@ -480,12 +480,12 @@ export function TeamPage() {
                         · {formatMoney(payment.amount)}
                       </span>
                     </p>
-                    <p className="text-[10.5px] text-slate-400">
+                    <p className="text-[12px] text-slate-400">
                       {formatDateTime(payment.date)} · {monthLabel(payment.period)} · par{' '}
                       {payment.createdBy ?? 'non renseigné'}
                     </p>
                     {payment.note ? (
-                      <p className="mt-0.5 text-[10.5px] text-slate-500">{payment.note}</p>
+                      <p className="mt-0.5 text-[12px] text-slate-500">{payment.note}</p>
                     ) : null}
                   </div>
                   <HistoryButton entity="commissionPayment" id={payment.id!} title={`Versement ${payment.userName}`} />
@@ -506,7 +506,7 @@ export function TeamPage() {
         </div>
       </Card>
 
-      <p className="mt-3 flex items-start gap-2 px-1 text-[10.5px] leading-snug text-slate-400">
+      <p className="mt-3 flex items-start gap-2 px-1 text-[12px] leading-snug text-slate-400">
         <Users className="mt-0.5 size-3.5 shrink-0" />
         Les ventes sont rattachées au nom du compte qui les a enregistrées. Renommer un compte ne
         réattribue pas l’historique : faites-le en début de mois, puis ajustez les objectifs dans

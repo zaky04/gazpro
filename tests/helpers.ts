@@ -28,6 +28,15 @@ export async function seedProduct(initialQty = 20) {
     createdAt: now,
   } as never)) as number;
   if (initialQty > 0) {
+    // La liquidité ne peut pas être négative : l'achat initial est financé par un apport de
+    // départ du montant exact, de sorte que la caisse repart de zéro (et non en négatif).
+    await db.cashMovements.add({
+      date: now,
+      type: 'cash_in',
+      amount: initialQty * 1840,
+      label: 'Apport de départ (tests)',
+      createdAt: now,
+    } as never);
     await dbm.savePurchase({
       supplierId,
       lines: [{ productId, qty: initialQty, unitCost: 1840, emptiesReturned: 0 }],
@@ -39,4 +48,17 @@ export async function seedProduct(initialQty = 20) {
 
 export async function cashTotal(): Promise<number> {
   return (await db.cashMovements.toArray()).reduce((s, m) => s + m.amount, 0);
+}
+
+/** Apport de caisse (ou d'un mode non espèces) : la liquidité ne pouvant pas être négative, un test qui dépense doit d'abord financer. */
+export async function fundCash(amount: number, method?: string): Promise<void> {
+  const now = new Date().toISOString();
+  await db.cashMovements.add({
+    date: now,
+    type: 'cash_in',
+    amount,
+    label: 'Apport (tests)',
+    method,
+    createdAt: now,
+  } as never);
 }

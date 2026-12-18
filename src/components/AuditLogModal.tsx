@@ -16,6 +16,7 @@ const ACTION_LABELS: Record<AuditEntry['action'], string> = {
   import: 'Import',
   reset: 'Remise à zéro',
   brand_swap_close: 'Échange de marque clôturé',
+  anonymous_refund: 'Consigne remboursée sans client',
 };
 
 /** Lecture seule du journal d'audit : qui a annulé quoi, quand et pourquoi. */
@@ -58,7 +59,7 @@ export function AuditLogModal({ onClose, initialPeriod = 'all' }: { onClose: () 
                 </Badge>
                 <span className="text-[12px] font-medium text-slate-800">{entry.summary}</span>
               </div>
-              <p className="mt-1 text-[10.5px] text-slate-500">
+              <p className="mt-1 text-[12px] text-slate-500">
                 {formatDateTime(entry.at)} · {entry.userName ?? 'système'}
                 {entry.reason ? ` · motif : ${entry.reason}` : ''}
               </p>

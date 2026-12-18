@@ -63,10 +63,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-[80] flex flex-col items-center gap-2 px-4 lg:bottom-6">
+      <div
+        aria-live="polite"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-[80] flex flex-col items-center gap-2 px-4 lg:bottom-6"
+      >
         {items.map((item) => (
           <div
             key={item.id}
+            role={item.kind === 'error' ? 'alert' : 'status'}
             className={cx(
               'pointer-events-auto flex w-full max-w-sm items-start gap-2.5 rounded-md border px-3.5 py-3 shadow-[0_14px_36px_-16px_rgba(35,32,25,0.4)] animate-slide-up',
               kindStyles[item.kind].box,

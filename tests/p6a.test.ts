@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { db, dbm, resetDb, seedProduct } from './helpers';
+import { db, dbm, fundCash, resetDb, seedProduct } from './helpers';
 import { ensureProductBrands, findBrandReferences } from '../src/db/db';
 import { buildBackup, importBackup } from '../src/lib/backup';
 
@@ -17,6 +17,7 @@ describe('P6a : marques indépendantes des fournisseurs', () => {
   it('un achat peut se faire auprès de n’importe quel fournisseur, pour n’importe quelle marque', async () => {
     const { productId } = await seedProduct(5);
     const other = (await db.suppliers.add({ name: 'Rechargeur B', createdAt: new Date().toISOString() } as never)) as number;
+    await fundCash(3 * 1800);
     await dbm.savePurchase({
       supplierId: other,
       lines: [{ productId, qty: 3, unitCost: 1800, emptiesReturned: 0 }],
@@ -34,6 +35,7 @@ describe('P6a : marques indépendantes des fournisseurs', () => {
       brandId: brand2, name: 'B6', purchasePrice: 1840, salePrice: 2000, depositPrice: 6000,
       lowStock: 3, active: true, createdAt: now,
     } as never)) as number;
+    await fundCash(6 * 1840);
     await dbm.savePurchase({
       supplierId: a.supplierId,
       lines: [
@@ -63,7 +65,7 @@ describe('P6a : marques indépendantes des fournisseurs', () => {
     await seedProduct(2);
     await db.users.add({ name: 'Admin', role: 'admin', pinHash: 'x', pinSalt: 'y', active: true, createdAt: new Date().toISOString() } as never);
     const backup = (await buildBackup()) as unknown as Record<string, unknown>;
-    expect(backup.version).toBe(12);
+    expect(backup.version).toBe(14);
     delete backup.brands;
     backup.version = 10;
     (backup.products as { brandId?: number }[]).forEach((p) => delete p.brandId);

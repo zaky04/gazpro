@@ -36,12 +36,12 @@ function Bars({ values, labels }: { values: number[]; labels: string[] }) {
     <div className="flex h-36 items-end gap-1.5 px-4 pb-3 pt-4">
       {values.map((v, i) => (
         <div key={labels[i]} className="flex min-w-0 flex-1 flex-col items-center gap-1">
-          <span className="text-[10px] text-slate-500">{v > 0 ? formatNumber(v) : ''}</span>
+          <span className="text-[12px] text-slate-500">{v > 0 ? formatNumber(v) : ''}</span>
           <div
             className="w-full rounded-[2px] bg-brand-700"
             style={{ height: `${Math.max(2, (v / max) * 80)}px`, opacity: v > 0 ? 1 : 0.2 }}
           />
-          <span className="truncate text-[10px] text-slate-500">{labels[i]}</span>
+          <span className="truncate text-[12px] text-slate-500">{labels[i]}</span>
         </div>
       ))}
     </div>
@@ -105,7 +105,7 @@ export function AnalyticsPage() {
             />
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="text-[10px] uppercase tracking-[0.12em] text-slate-500">
+                <thead className="text-[12px] uppercase tracking-[0.12em] text-slate-500">
                   <tr>
                     <th className="px-4 py-2">Produit</th>
                     <th className="px-4 py-2 text-right">Vendues</th>

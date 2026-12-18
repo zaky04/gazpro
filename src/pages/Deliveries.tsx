@@ -346,7 +346,7 @@ export function DeliveriesPage() {
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-mono text-[10.5px] font-semibold text-slate-400">
+              <span className="font-mono text-[12px] font-semibold text-slate-400">
                 {delivery.number}
               </span>
               <Badge
@@ -372,7 +372,7 @@ export function DeliveriesPage() {
             <p className="mt-1.5 text-[14px] font-semibold leading-tight text-slate-900">
               {delivery.customerName}
             </p>
-            <p className="mt-0.5 flex items-start gap-1 text-[11.5px] leading-snug text-slate-500">
+            <p className="mt-0.5 flex items-start gap-1 text-[12px] leading-snug text-slate-500">
               <MapPin className="mt-0.5 size-3.5 shrink-0 text-slate-400" />
               <span>
                 {[delivery.area, delivery.address, delivery.landmark]
@@ -391,12 +391,12 @@ export function DeliveriesPage() {
           </div>
         </div>
 
-        <p className="mt-2 text-[11.5px] text-slate-600">
+        <p className="mt-2 text-[12px] text-slate-600">
           {itemsLabel(delivery, productNames, settings.labels)}
           {delivery.mode === 'exchange' ? ` · reprise des ${settings.labels.emptyBottles.toLowerCase()}` : ''}
         </p>
         {delivery.note ? (
-          <p className="mt-1 rounded bg-slate-50 px-2 py-1 text-[10.5px] italic text-slate-500">
+          <p className="mt-1 rounded bg-slate-50 px-2 py-1 text-[12px] italic text-slate-500">
             {delivery.note}
           </p>
         ) : null}
@@ -406,7 +406,7 @@ export function DeliveriesPage() {
             <>
               <a
                 href={`tel:${delivery.phone.replace(/\s/g, '')}`}
-                className="inline-flex h-7 items-center gap-1 rounded border border-slate-300 px-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                className="inline-flex h-7 items-center gap-1 rounded border border-slate-300 px-2 text-[12px] font-semibold text-slate-600 hover:bg-slate-50"
               >
                 <Phone className="size-3" /> Appeler
               </a>
@@ -414,7 +414,7 @@ export function DeliveriesPage() {
                 href={`https://wa.me/${toWhatsAppNumber(delivery.phone, settings.phonePrefix)}`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex h-7 items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                className="inline-flex h-7 items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 text-[12px] font-semibold text-emerald-700 hover:bg-emerald-100"
               >
                 <MessageCircle className="size-3" /> WhatsApp
               </a>
@@ -422,7 +422,7 @@ export function DeliveriesPage() {
           ) : null}
           {delivery.status === 'pending' && can('delivery.manage') ? (
             <select
-              className="h-7 max-w-[150px] rounded-[3px] border border-slate-300 bg-surface px-1.5 text-[11px] text-slate-600"
+              className="h-7 max-w-[150px] rounded-[3px] border border-slate-300 bg-surface px-1.5 text-[12px] text-slate-600"
               value={delivery.driverId ?? ''}
               onChange={(event) => void assign(delivery, event.target.value)}
               title="Affecter à un livreur"
@@ -435,7 +435,7 @@ export function DeliveriesPage() {
               ))}
             </select>
           ) : delivery.driverName ? (
-            <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+            <span className="inline-flex items-center gap-1 text-[12px] text-slate-500">
               <UserRound className="size-3" /> {delivery.driverName}
             </span>
           ) : null}
@@ -482,14 +482,14 @@ export function DeliveriesPage() {
               ) : null}
             </>
           ) : delivery.status === 'delivered' ? (
-            <span className="text-[10.5px] text-slate-400">
+            <span className="text-[12px] text-slate-400">
               {delivery.deliveredAt
                 ? `Livrée le ${formatDate(delivery.deliveredAt)} à ${formatTime(delivery.deliveredAt)}`
                 : 'Livrée'}
               {delivery.deliveredBy ? ` · ${delivery.deliveredBy}` : ''}
             </span>
           ) : (
-            <span className="max-w-[190px] text-right text-[10.5px] text-slate-400">
+            <span className="max-w-[190px] text-right text-[12px] text-slate-400">
               {delivery.failedReason || STATUS_LABELS[delivery.status]}
             </span>
           )}
@@ -685,7 +685,7 @@ export function DeliveriesPage() {
       )}
 
       {cancelled.length > 0 && tab === 'pending' ? (
-        <p className="mt-3 text-center text-[11px] text-slate-400">
+        <p className="mt-3 text-center text-[12px] text-slate-400">
           {cancelled.length} {settings.labels.deliveries.toLowerCase()} annulée(s) ou non aboutie(s) sur cette période.
         </p>
       ) : null}
@@ -695,7 +695,7 @@ export function DeliveriesPage() {
           <CardHeader
             title={`Remise de ${settings.labels.cash.toLowerCase()} des livreurs`}
             subtitle={`Espèces encaissées à la livraison et pas encore reversées au ${settings.labels.warehouse.toLowerCase()}.`}
-            action={<Banknote className="size-4 text-clay-500" />}
+            action={<Banknote className="size-4 text-clay-700" />}
           />
           <div className="divide-y divide-slate-100">
             {driverCash.map((row) => (
@@ -705,7 +705,7 @@ export function DeliveriesPage() {
               >
                 <div className="min-w-0">
                   <p className="text-[13px] font-semibold text-slate-800">{row.driverName}</p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[12px] text-slate-500">
                     {row.count} livraison(s) encaissée(s)
                   </p>
                 </div>
@@ -722,14 +722,14 @@ export function DeliveriesPage() {
           </div>
           {settlements.length > 0 ? (
             <div className="border-t border-slate-100 px-4 py-2.5">
-              <p className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-slate-400">
+              <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-slate-400">
                 Dernières remises
               </p>
               <ul className="space-y-1">
                 {settlements.slice(0, 4).map((row) => (
                   <li
                     key={row.id}
-                    className="flex items-center justify-between gap-2 text-[11.5px] text-slate-500"
+                    className="flex items-center justify-between gap-2 text-[12px] text-slate-500"
                   >
                     <span className="truncate">
                       {formatDate(row.date)} · {row.driverName}
@@ -757,7 +757,7 @@ export function DeliveriesPage() {
       ) : null}
 
       {isDriver && cashHeld > 0 ? (
-        <p className="mt-3 rounded-md border-l-2 border-clay-500 bg-clay-50 px-3 py-2 text-[11.5px] leading-snug text-clay-800">
+        <p className="mt-3 rounded-md border-l-2 border-clay-500 bg-clay-50 px-3 py-2 text-[12px] leading-snug text-clay-800">
           Vous détenez {formatMoney(cashHeld)} d’espèces. Remettez-les au {settings.labels.warehouse.toLowerCase()} en fin de tournée :
           le gérant enregistrera la remise de caisse.
         </p>
@@ -797,7 +797,7 @@ export function DeliveriesPage() {
         {settleRow ? (
           <div className="space-y-3">
             <div className="rounded-md border border-slate-200 bg-slate-50 px-3.5 py-3">
-              <p className="text-[11px] font-medium text-slate-500">Attendu d’après les {settings.labels.deliveries.toLowerCase()}</p>
+              <p className="text-[12px] font-medium text-slate-500">Attendu d’après les {settings.labels.deliveries.toLowerCase()}</p>
               <p className="mt-0.5 text-[22px] font-semibold tabular-nums text-slate-900">
                 {formatMoney(settleRow.amount)}
               </p>
@@ -815,7 +815,7 @@ export function DeliveriesPage() {
             </Field>
             <div
               className={cx(
-                'rounded-md border-l-2 px-3 py-2 text-[11.5px] leading-snug',
+                'rounded-md border-l-2 px-3 py-2 text-[12px] leading-snug',
                 (Number.parseInt(settleCounted, 10) || 0) - settleRow.amount === 0
                   ? 'border-brand-600 bg-brand-50 text-brand-800'
                   : 'border-clay-500 bg-clay-50 text-clay-800',
@@ -838,7 +838,7 @@ export function DeliveriesPage() {
                 maxLength={160}
               />
             </Field>
-            <p className="text-[11px] leading-snug text-slate-500">
+            <p className="text-[12px] leading-snug text-slate-500">
               La remise solde les {settings.labels.deliveries.toLowerCase()} encaissées de ce livreur. Les espèces sont considérées
               comme reversées au {settings.labels.warehouse.toLowerCase()}.
             </p>

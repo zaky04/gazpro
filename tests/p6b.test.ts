@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { db, dbm, resetDb, seedProduct } from './helpers';
+import { db, dbm, fundCash, resetDb, seedProduct } from './helpers';
 import * as voids from '../src/db/voids';
 import { closeBrandSwap, loadBrandSwaps } from '../src/db/db';
 import { buildBackup, importBackup } from '../src/lib/backup';
@@ -23,6 +23,7 @@ beforeEach(async () => {
     lowStock: 3, active: true, createdAt: now,
   } as never)) as number;
   const supplierId = (await db.suppliers.toArray())[0].id!;
+  await fundCash(10 * 1840);
   await dbm.savePurchase({ supplierId, lines: [{ productId: petro, qty: 10, unitCost: 1840, emptiesReturned: 0 }], createdBy: 'admin' } as never);
   customerId = (await dbm.saveCustomer({ name: 'Awa' } as never)) as number;
 });

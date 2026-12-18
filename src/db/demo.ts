@@ -1,3 +1,4 @@
+import { dayKey } from '../lib/dates';
 import {
   closeInventory,
   createInventory,
@@ -245,7 +246,7 @@ export async function loadDemoData(createdBy?: string): Promise<void> {
         amount: row.balance,
         channel,
         date: isoAt(index + 1, 10 + index),
-        promisedDate: index === 0 ? promiseDate.toISOString().slice(0, 10) : null,
+        promisedDate: index === 0 ? dayKey(promiseDate) : null,
         note: 'Relance de démonstration',
         createdBy,
       });
@@ -304,27 +305,35 @@ export async function loadDemoData(createdBy?: string): Promise<void> {
     { daysAgo: 1, category: 'Entretien / réparation', amount: 3000, note: 'Réparation balance' },
   ];
   for (const expense of expensePlan) {
-    await saveExpense({
-      category: expense.category,
-      amount: expense.amount,
-      note: expense.note,
-      date: isoAt(expense.daysAgo, 17),
-      createdBy,
-      labels,
-    });
+    try {
+      await saveExpense({
+        category: expense.category,
+        amount: expense.amount,
+        note: expense.note,
+        date: isoAt(expense.daysAgo, 17),
+        createdBy,
+        labels,
+      });
+    } catch {
+      // La caisse ne couvre pas cette dépense (liquidité jamais négative) : on l'ignore.
+    }
   }
 
   for (const daysAgo of [3, 1]) {
     const product = sample(activeProducts);
-    await saveEmptyReturn({
-      productId: product.id!,
-      qty: 1,
-      depositRefund: product.depositPrice,
-      customer: sample(CUSTOMERS),
-      date: isoAt(daysAgo, 16),
-      createdBy,
-      labels,
-    });
+    try {
+      await saveEmptyReturn({
+        productId: product.id!,
+        qty: 1,
+        depositRefund: product.depositPrice,
+        customer: sample(CUSTOMERS),
+        date: isoAt(daysAgo, 16),
+        createdBy,
+        labels,
+      });
+    } catch {
+      // Remboursement de consigne non couvert par la caisse : on l'ignore.
+    }
   }
 
   // Tournée de démonstration : commandes du jour, une livraison déjà effectuée

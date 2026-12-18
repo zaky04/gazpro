@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Database,
   Download,
+  Share2,
   Info,
   Package,
   Settings2,
@@ -52,7 +53,16 @@ import {
   selectCls,
 } from '../components/ui';
 import { useToast } from '../components/Toast';
-import { clearHistory, downloadBackup, importBackup, isEncryptedBackup, readBackup } from '../lib/backup';
+import {
+  canShareBackup,
+  clearHistory,
+  downloadBackup,
+  importBackup,
+  isEncryptedBackup,
+  readBackup,
+  ShareNotAllowedError,
+  shareBackup,
+} from '../lib/backup';
 import { MIN_PASSPHRASE_LENGTH } from '../lib/vault';
 import { askDialog, confirmDialog } from '../components/Dialog';
 import { loadDemoData } from '../db/demo';
@@ -420,14 +430,14 @@ function ProductModal({
 
         <div className="flex items-center justify-between rounded-md border-l-2 border-brand-600 bg-brand-50/70 px-3.5 py-2.5">
           <div>
-            <p className="text-[9.5px] font-semibold uppercase tracking-[0.1em] text-brand-700/70">
+            <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-brand-700/70">
               Marge unitaire
             </p>
             <p className="text-[17px] font-semibold leading-tight tabular-nums text-brand-800">
               {formatMoney(sale - purchase)}
             </p>
             {wholesale > 0 ? (
-              <p className="mt-0.5 text-[10px] font-medium text-brand-700/70">
+              <p className="mt-0.5 text-[12px] font-medium text-brand-700/70">
                 Marge gros : {formatMoney(wholesale - purchase)}
               </p>
             ) : null}
@@ -752,9 +762,9 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
     }
   }
 
-  async function onExport() {
+  async function onExport(share = false) {
     const first = await askDialog({
-      title: 'Exporter la sauvegarde',
+      title: share ? 'Envoyer la sauvegarde' : 'Exporter la sauvegarde',
       message:
         'Un mot de passe chiffre le fichier (clients, ventes, comptes et codes PIN). Sans mot de passe, le fichier est en clair et ne contient pas les codes PIN.',
       label: 'Mot de passe (facultatif)',
@@ -783,6 +793,17 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
       passphrase = first;
     }
     try {
+      if (share) {
+        try {
+          const sent = await shareBackup({ passphrase });
+          if (sent) show('Sauvegarde envoyée.');
+          return;
+        } catch (error) {
+          // Délai de geste dépassé : le fichier est alors simplement téléchargé.
+          if (!(error instanceof ShareNotAllowedError)) throw error;
+          show('Partage refusé par le navigateur : le fichier est téléchargé à la place.', 'error');
+        }
+      }
       await downloadBackup({ passphrase });
       show(passphrase ? 'Sauvegarde chiffrée exportée.' : 'Sauvegarde exportée (sans codes PIN).');
     } catch (error) {
@@ -999,7 +1020,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
           />
           <div className="flex flex-1 flex-col gap-3 p-4 pt-3 sm:p-5 sm:pt-3">
             {install.installed ? (
-              <div className="flex items-center gap-2 rounded-md border-l-2 border-brand-600 bg-brand-50 px-3 py-2.5 text-[11.5px] font-medium text-brand-800">
+              <div className="flex items-center gap-2 rounded-md border-l-2 border-brand-600 bg-brand-50 px-3 py-2.5 text-[12px] font-medium text-brand-800">
                 <CheckCircle2 className="size-4" /> Application installée
               </div>
             ) : install.canInstall ? (
@@ -1007,7 +1028,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                 <Download className="size-4" /> Installer l’application
               </Button>
             ) : (
-              <div className="rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-[11.5px] leading-snug text-slate-500">
+              <div className="rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-[12px] leading-snug text-slate-500">
                 Pour installer : ouvrez le menu du navigateur puis{' '}
                 <span className="font-semibold">« Installer l’application »</span> ou{' '}
                 <span className="font-semibold">« Ajouter à l’écran d’accueil »</span>.
@@ -1016,13 +1037,30 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
             <div className="rounded-md border border-slate-200 bg-slate-50/50 p-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-[11.5px] font-semibold text-slate-800">Mises à jour</p>
-                  <p className="mt-0.5 text-[10.5px] leading-snug text-slate-500" aria-live="polite">
+                  <p className="text-[12px] font-semibold text-slate-800">Mises à jour</p>
+                  <p className="mt-0.5 text-[12px] leading-snug text-slate-500" aria-live="polite">
                     {updateMessageFor(update.status, update.needRefresh)}
                   </p>
+                  {update.needRefresh ? (
+                    <p className="mt-0.5 text-[12px] leading-snug text-slate-600">
+                      Une copie de sécurité est téléchargée avant l’installation.
+                    </p>
+                  ) : null}
+                  {update.updateError ? (
+                    <p role="alert" className="mt-1 text-[12px] font-medium leading-snug text-red-700">
+                      {update.updateError}{' '}
+                      <button
+                        type="button"
+                        className="underline"
+                        onClick={() => void update.applyUpdate({ skipBackup: true })}
+                      >
+                        Installer sans copie
+                      </button>
+                    </p>
+                  ) : null}
                 </div>
                 {update.needRefresh ? (
-                  <Button size="sm" onClick={() => void update.applyUpdate()}>
+                  <Button size="sm" onClick={() => void update.applyUpdate()} disabled={update.applying}>
                     <RefreshCw className="size-3.5" /> Recharger
                   </Button>
                 ) : (
@@ -1040,7 +1078,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                 )}
               </div>
             </div>
-            <div className="space-y-1.5 text-[11.5px] text-slate-500">
+            <div className="space-y-1.5 text-[12px] text-slate-500">
               <p className="flex items-start gap-2">
                 <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-brand-600" />
                 Fonctionne sans internet une fois chargée.
@@ -1050,11 +1088,11 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                 Données enregistrées sur cet appareil (IndexedDB).
               </p>
               <p className="flex items-start gap-2">
-                <Info className="mt-0.5 size-3.5 shrink-0 text-clay-500" />
+                <Info className="mt-0.5 size-3.5 shrink-0 text-clay-700" />
                 Exportez une sauvegarde régulièrement.
               </p>
             </div>
-            <p className="mt-auto border-t border-slate-100 pt-2 text-[10.5px] text-slate-400">
+            <p className="mt-auto border-t border-slate-100 pt-2 text-[12px] text-slate-400">
               {settings.storeName} · stockage local
             </p>
           </div>
@@ -1111,6 +1149,8 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                 ['bottle', 'Bouteille'],
                 ['fullBottle', 'Bouteille pleine'],
                 ['emptyBottle', 'Bouteille vide'],
+                ['outOfStock', 'Produit épuisé'],
+                ['reserved', 'Produit réservé'],
                 ['deliveryFee', 'Frais de livraison'],
                 ['unassigned', 'Sans livreur'],
               ] as [keyof StoreLabels, string][]
@@ -1139,7 +1179,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
               Rétablir les termes par défaut
             </Button>
           </div>
-          <p className="mt-3 text-[11.5px] leading-snug text-slate-500">
+          <p className="mt-3 text-[12px] leading-snug text-slate-500">
             Les codes internes et l’historique déjà enregistré ne changent pas. Seuls les libellés
             affichés sont personnalisés.
           </p>
@@ -1161,7 +1201,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
               <p className="truncate text-[13px] font-semibold text-slate-800">
                 {currentUser?.name ?? 'Utilisateur'}
               </p>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[12px] text-slate-400">
                 {currentUser ? ROLE_LABELS[currentUser.role] : ''} · connecté sur cet appareil
               </p>
             </div>
@@ -1243,7 +1283,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                     )}
                   >
                     <LogoGlyph style={style} className="size-12" />
-                    <span className="text-[11px] font-medium leading-tight text-slate-700">
+                    <span className="text-[12px] font-medium leading-tight text-slate-700">
                       {LOGO_STYLE_LABELS[style]}
                     </span>
                   </button>
@@ -1268,7 +1308,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
               />
               <span>
                 <span className="block text-[12.5px] font-semibold text-slate-800">{title}</span>
-                <span className="block text-[11px] text-slate-500">{hint}</span>
+                <span className="block text-[12px] text-slate-500">{hint}</span>
               </span>
             </label>
           ))}
@@ -1406,9 +1446,9 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                     />
                   </label>
                   {isCash ? (
-                    <span className="text-[10.5px] text-slate-400">Toujours actif</span>
+                    <span className="text-[12px] text-slate-400">Toujours actif</span>
                   ) : (
-                    <label className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                    <label className="flex items-center gap-1.5 text-[12px] text-slate-500">
                       <input
                         type="checkbox"
                         checked={Boolean(method.requireRef)}
@@ -1473,7 +1513,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                 <li key={brand.id} className="flex items-center gap-3 py-2.5">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[12.5px] font-semibold text-slate-800">{brand.name}</p>
-                    <p className="text-[10.5px] text-slate-400">{count} produit(s)</p>
+                    <p className="text-[12px] text-slate-400">{count} produit(s)</p>
                   </div>
                   <Button variant="ghost" size="sm" onClick={() => renameBrand(brand)} aria-label="Renommer">
                     <Pencil className="size-3.5" />
@@ -1538,7 +1578,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                     <p className="truncate text-[12.5px] font-semibold text-slate-800">
                       {supplier.name}
                     </p>
-                    <p className="text-[10.5px] text-slate-400">
+                    <p className="text-[12px] text-slate-400">
                       {supplier.phone || 'Sans téléphone'}
                     </p>
                   </div>
@@ -1599,7 +1639,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
             groups.map(({ brand, products: groupProducts }) =>
               groupProducts.length === 0 ? null : (
                 <div key={brand.id ?? brand.name}>
-                  <p className="mb-1.5 text-[11px] font-semibold text-slate-500">
+                  <p className="mb-1.5 text-[12px] font-semibold text-slate-500">
                     {brand.name}
                   </p>
                   <div className="space-y-2">
@@ -1627,7 +1667,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                                   Marge {formatMoney(margin)}
                                 </Badge>
                               </div>
-                              <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[10.5px] text-slate-500">
+                              <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-slate-500">
                                 <span>{settings.labels.purchase} : {formatMoney(product.purchasePrice)}</span>
                                 <span>{settings.labels.sale} : {formatMoney(product.salePrice)}</span>
                                 {product.wholesalePrice ? (
@@ -1640,7 +1680,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                                 ) : null}
                                 <span>{settings.labels.deposit} : {formatMoney(product.depositPrice)}</span>
                               </div>
-                              <p className="mt-1 text-[10.5px] text-slate-400">
+                              <p className="mt-1 text-[12px] text-slate-400">
                                 Stock : {row?.full ?? 0} {settings.labels.fullBottles.toLowerCase()} · {row?.empty ?? 0} {settings.labels.emptyBottles.toLowerCase()} ·
                                 seuil {product.lowStock}
                               </p>
@@ -1668,7 +1708,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                                 type="button"
                                 onClick={() => toggleProduct(product)}
                                 className={cx(
-                                  'text-[10px] font-semibold underline-offset-2 hover:underline',
+                                  'text-[12px] font-semibold underline-offset-2 hover:underline',
                                   product.active ? 'text-slate-400' : 'text-brand-700',
                                 )}
                               >
@@ -1699,7 +1739,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
             }
           />
           <div className="p-4 pt-3 sm:p-5 sm:pt-3">
-            <div className="mb-3 flex items-start gap-2 rounded-md border-l-2 border-brand-600 bg-brand-50/70 px-3.5 py-2.5 text-[11px] leading-snug text-brand-900">
+            <div className="mb-3 flex items-start gap-2 rounded-md border-l-2 border-brand-600 bg-brand-50/70 px-3.5 py-2.5 text-[12px] leading-snug text-brand-900">
               <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brand-700" />
               <span>
                 Administrateur : accès total. Propriétaire : tout le dépôt sauf remise à zéro.
@@ -1716,7 +1756,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                 const isSelf = account.id === currentUser?.id;
                 return (
                   <li key={account.id} className="flex items-start gap-3 py-3">
-                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-800 text-[10.5px] font-semibold text-white">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-800 text-[12px] font-semibold text-white">
                       {initials(account.name)}
                     </span>
                     <div className="min-w-0 flex-1">
@@ -1728,13 +1768,13 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                         <RoleBadge role={account.role} />
                         {!account.active ? <Badge tone="slate">Désactivé</Badge> : null}
                       </div>
-                      <p className="mt-0.5 text-[10.5px] text-slate-400">
+                      <p className="mt-0.5 text-[12px] text-slate-400">
                         {account.lastLoginAt
                           ? `Dernière ouverture : ${formatDateTime(account.lastLoginAt)}`
                           : 'Ne s’est pas encore connecté'}
                       </p>
                       {account.salesTarget || account.commissionRate ? (
-                        <p className="mt-0.5 flex flex-wrap gap-x-3 text-[10.5px] text-slate-500">
+                        <p className="mt-0.5 flex flex-wrap gap-x-3 text-[12px] text-slate-500">
                           {account.salesTarget ? (
                             <span>
                               {settings.labels.salesTarget} : {formatMoney(account.salesTarget)}
@@ -1795,7 +1835,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
           {can('backup.export') ? (
             <button
               type="button"
-              onClick={onExport}
+              onClick={() => void onExport(false)}
               className="flex items-start gap-3 rounded-md border border-slate-200 p-3.5 text-left transition hover:border-slate-400 hover:bg-slate-50/70"
             >
               <span className="grid size-9 shrink-0 place-items-center rounded-md border border-slate-200 bg-slate-50 text-slate-500">
@@ -1805,8 +1845,28 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                 <span className="block text-[12.5px] font-semibold text-slate-800">
                   Exporter la sauvegarde
                 </span>
-                <span className="mt-0.5 block text-[10.5px] leading-snug text-slate-400">
+                <span className="mt-0.5 block text-[12px] leading-snug text-slate-400">
                   Fichier JSON à conserver (clé USB, e-mail…).
+                </span>
+              </span>
+            </button>
+          ) : null}
+
+          {can('backup.export') && canShareBackup() ? (
+            <button
+              type="button"
+              onClick={() => void onExport(true)}
+              className="flex items-start gap-3 rounded-md border border-clay-300 bg-clay-50/60 p-3.5 text-left transition hover:border-clay-500"
+            >
+              <span className="grid size-9 shrink-0 place-items-center rounded-md border border-clay-200 bg-surface text-clay-700">
+                <Share2 className="size-4" />
+              </span>
+              <span>
+                <span className="block text-[12.5px] font-semibold text-slate-800">
+                  Envoyer la sauvegarde…
+                </span>
+                <span className="mt-0.5 block text-[12px] leading-snug text-slate-600">
+                  Vers Drive, WhatsApp, e-mail : la seule copie qui quitte cet appareil.
                 </span>
               </span>
             </button>
@@ -1826,7 +1886,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                   <span className="block text-[12.5px] font-semibold text-slate-800">
                     Importer une sauvegarde
                   </span>
-                  <span className="mt-0.5 block text-[10.5px] leading-snug text-slate-400">
+                  <span className="mt-0.5 block text-[12px] leading-snug text-slate-400">
                     Remplace toutes les données actuelles.
                   </span>
                 </span>
@@ -1859,7 +1919,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                 <span className="block text-[12.5px] font-semibold text-slate-800">
                   Données de démonstration
                 </span>
-                <span className="mt-0.5 block text-[10.5px] leading-snug text-slate-400">
+                <span className="mt-0.5 block text-[12px] leading-snug text-slate-400">
                   Ajoute 7 jours de {settings.labels.sales.toLowerCase()} et {settings.labels.expenses.toLowerCase()} fictives.
                 </span>
               </span>
@@ -1880,7 +1940,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                 <span className="block text-[12.5px] font-semibold text-[#853024]">
                   Effacer l’historique
                 </span>
-                <span className="mt-0.5 block text-[10.5px] leading-snug text-slate-400">
+                <span className="mt-0.5 block text-[12px] leading-snug text-slate-400">
                   Vide {settings.labels.sales.toLowerCase()}, stock et caisse. Produits conservés.
                 </span>
               </span>

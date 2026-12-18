@@ -96,6 +96,8 @@ mode **GitHub Actions** (`build_type: workflow`) dans les réglages du dépôt.
   `visibilitychange`), via `registration.update()`.
 - Bandeau **« Nouvelle version prête »** (`UpdateBanner`) avec **Recharger / Plus tard**.
 - Bouton **Vérifier les mises à jour** dans **Paramètres → Application**.
+- **Copie de sécurité avant installation** (`applyUpdate`, `src/lib/pwa.ts`) : une sauvegarde JSON est téléchargée avant de recharger, sauf si la dernière date de moins de 2 h (`hasRecentBackup`, `src/lib/dbstatus.ts`). Si elle échoue, l'installation est suspendue ; « Installer sans copie » reste possible.
+- **Base inutilisable au démarrage** : `DbErrorScreen` explique la cause (stockage plein, navigation privée, échec de migration…) au lieu d'un écran vide. **Autre onglet mis à niveau** : `db.on('versionchange')` affiche une bannière « Cette fenêtre doit être rechargée » (ne jamais renvoyer `false` dans ce handler : cela bloquerait la migration de l'autre onglet).
 - Aucun rechargement silencieux : une vente en cours ne doit jamais être perdue.
 - Après rechargement : données IndexedDB et session conservées (testé).
 
@@ -173,6 +175,9 @@ Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossie
   automatique entre téléphone et PC.
 - `navigator.storage.persist()` est demandé au démarrage pour limiter l'éviction.
 - **Sauvegarde JSON v14** : `Paramètres → Sauvegarde & données` (administrateur seulement).
+  - **Export compact par lots** (`buildBackupBlob`, `src/lib/backup.ts`) : table par table, 2 000 lignes par lot, une seule transaction de lecture, JSON non indenté. `BACKUP_TABLES` doit lister **toutes** les tables (un test le vérifie) : tout nouveau store s'y ajoute. La sauvegarde chiffrée garde l'ancien chemin (tout en mémoire).
+  - **Partage natif** (`shareBackup`, bouton « Envoyer la sauvegarde… » si `navigator.canShare` accepte un fichier) : seule copie qui quitte réellement l'appareil ; `lastBackupAt` n'est mis à jour qu'après un envoi abouti.
+  - **Rappel gradué** (`src/lib/backup-status.ts`) : rappel simple après `backupReminderDays`, **urgent** (rouge, sur toutes les pages) après max(14 j, 2× le délai) ou si jamais sauvegardé, dès qu'il y a des opérations non couvertes. **Stockage** (`src/lib/storage.ts`, `StorageNotice`) : alerte à 80 % / 95 % du quota et information si `persist()` est refusé.
   - `Exporter la sauvegarde` → `gazpro-sauvegarde-AAAA-MM-JJ.json`.
   - `Importer une sauvegarde` → validation stricte (application, version, sections)
     puis **remplacement** de toutes les données.
@@ -300,6 +305,11 @@ Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossie
 - Le bouton « Vérifier les mises à jour » est volontairement indisponible en mode
   développement (`devOptions.enabled: false`) : tester sur `npm run preview` ou sur le
   site GitHub Pages.
+
+- **Soldes incrémentaux (H2, `src/db/aggregates.ts`)** : stock par dépôt/produit, solde de chaque mode de paiement et solde de chaque client ne sont plus recalculés en relisant toute la table : un total est gardé en mémoire avec le dernier identifiant lu, contrôlé à chaque lecture (ligne repère + nombre de lignes) et reconstruit à la moindre incohérence. **Règle à respecter** : une ligne de `stockMovements`, `cashMovements` ou `creditMovements` déjà écrite ne voit **jamais** ses montants, son mode, son produit, son dépôt ou son client modifiés (on ajoute une écriture inverse ; seuls `voidedAt` et `ref` se modifient). Tout remplacement en bloc (import, effacement) doit appeler `invalidateAggregates()`. Dans une transaction, le cache n'est jamais mis à jour (une transaction annulée ne peut pas le polluer). Pour lire ces soldes : `stockTotalsFor`, `walletTotals`, `creditTotals`, `stockFullByProduct` (lecture seule) ; ne plus faire `db.cashMovements.toArray()` pour sommer. Test de référence : `tests/p9-aggregates.test.ts`, `tests/p9-report-equivalence.test.ts` (ancien calcul complet conservé dans `tests/reference-report.ts`).
+- **Liquidité et dates** : `assertWalletCovers(mode, montant, date)` vérifie aussi le solde de fin de chaque journée depuis la date de l'écriture (antidatage) ; toute annulation (`reverseCash`) est refusée si elle rendrait un portefeuille négatif. **Coût** : `Product.purchasePrice` est le coût moyen pondéré, `lastPurchasePrice` le dernier prix payé (pré-remplissage des achats). **Inventaire** : chaque ligne porte `countedAtMovementId` ; l'écart se calcule sur le théorique au moment du comptage. **Numéros de documents** : 6 chiffres (`VTE-2026-000001`), les anciens gardent 4 chiffres. **Dates** : utiliser `dayKey()`, jamais `toISOString().slice(0, 10)`.
+- **Rôles** : `assertRoleCan(role, permission)` retombe sur le rôle de la session (`src/lib/actor.ts`, tenu à jour par `AuthProvider`) quand l'appelant n'en transmet pas ; sans session (import, démo, tests) aucun contrôle. **Modales** (`ui.tsx`) : focus piégé et restitué, confirmation de fermeture si un champ a été saisi (`guardClose`, champs `type=search` ignorés). **`Field`** relie son libellé au premier champ contenu. Aucune taille de texte sous 12 px ; texte secondaire = `slate-500` ou plus foncé (contraste ≥ 4,5:1).
+- `computeReport` lit seulement la période demandée (index `date`, marge d'un jour) ; les consignes ne lisent que les ventes `with_bottle`.
 
 ---
 

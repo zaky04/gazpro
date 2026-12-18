@@ -79,7 +79,7 @@ function SettleModal({ target, onClose }: { target: SettleTarget; onClose: () =>
           label={target.direction === 'in' ? 'Reçu dans le portefeuille' : 'Payé avec le portefeuille'}
         />
         {walletCount < 2 ? (
-          <p className="text-[11px] text-slate-400">
+          <p className="text-[12px] text-slate-400">
             Portefeuille : {settings.labels.cash}. Activez un mobile money dans Paramètres pour en proposer d’autres.
           </p>
         ) : null}
@@ -220,7 +220,7 @@ function ObligationModal({ initialKind, onClose }: { initialKind: 'debt' | 'rece
 function Origin({ lines }: { lines: { key: string; date: string; text: string; amount: number }[] }) {
   if (lines.length === 0) return null;
   return (
-    <ul className="mt-2 space-y-0.5 border-l-2 border-slate-200 pl-3 text-[11px] text-slate-500">
+    <ul className="mt-2 space-y-0.5 border-l-2 border-slate-200 pl-3 text-[12px] text-slate-500">
       {lines.map((line) => (
         <li key={line.key} className="flex justify-between gap-3">
           <span className="min-w-0 truncate">
@@ -282,7 +282,7 @@ export function DebtsPanel() {
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
           <p className="text-[12.5px] font-semibold text-slate-800">{row.partyName}</p>
-          <p className="text-[10.5px] text-slate-400">
+          <p className="text-[12px] text-slate-400">
             {row.motive} · {formatDate(row.date)}
             {row.dueDate ? ` · échéance ${formatDate(row.dueDate)}` : ''}
             {row.dueDate && row.dueDate < today && row.remaining > 0.5 ? ' (en retard)' : ''}
@@ -329,7 +329,7 @@ export function DebtsPanel() {
         ) : null}
       </div>
       {row.payments.filter((p) => !p.voidedAt).length > 0 ? (
-        <ul className="mt-1.5 space-y-0.5 border-l-2 border-slate-200 pl-3 text-[11px] text-slate-500">
+        <ul className="mt-1.5 space-y-0.5 border-l-2 border-slate-200 pl-3 text-[12px] text-slate-500">
           {row.payments
             .filter((p) => !p.voidedAt)
             .map((p) => (
@@ -343,7 +343,7 @@ export function DebtsPanel() {
                   {allowed ? (
                     <button
                       type="button"
-                      className="text-[10px] font-semibold text-red-600 hover:underline"
+                      className="text-[12px] font-semibold text-red-600 hover:underline"
                       onClick={() =>
                         askVoid({
                           title: 'Annuler ce règlement',
@@ -370,21 +370,21 @@ export function DebtsPanel() {
       {voidDialog}
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-md border border-brand-200 bg-slate-50/60 px-3.5 py-3">
-          <p className="text-[11px] font-medium text-slate-500">On me doit (créances)</p>
+          <p className="text-[12px] font-medium text-slate-500">On me doit (créances)</p>
           <p className="figure mt-1 text-[22px] leading-none">{formatMoney(totalReceivable)}</p>
         </div>
         <div className="rounded-md border border-clay-200 bg-slate-50/60 px-3.5 py-3">
-          <p className="text-[11px] font-medium text-slate-500">Je dois (dettes)</p>
+          <p className="text-[12px] font-medium text-slate-500">Je dois (dettes)</p>
           <p className="figure mt-1 text-[22px] leading-none">{formatMoney(totalDebt)}</p>
         </div>
         <div className="rounded-md border border-slate-200 bg-slate-50/60 px-3.5 py-3">
-          <p className="text-[11px] font-medium text-slate-500">Solde net</p>
+          <p className="text-[12px] font-medium text-slate-500">Solde net</p>
           <p className={cx('figure mt-1 text-[22px] leading-none', totalReceivable - totalDebt < 0 && 'text-red-600')}>
             {formatMoney(totalReceivable - totalDebt)}
           </p>
         </div>
       </div>
-      <p className="text-[11px] text-slate-500">
+      <p className="text-[12px] text-slate-500">
         Ces montants ne sont pas dans la trésorerie : ils n’y entrent ou n’en sortent qu’au moment d’un règlement,
         par le portefeuille que vous choisissez.
       </p>
@@ -419,7 +419,7 @@ export function DebtsPanel() {
                           {row.name}
                           <ChevronDown className={cx('size-3.5 text-slate-400 transition', open === key && 'rotate-180')} />
                         </p>
-                        <p className="text-[10.5px] text-slate-400">Client · ventes à crédit</p>
+                        <p className="text-[12px] text-slate-400">Client · ventes à crédit</p>
                       </button>
                       <p className="text-[13px] font-semibold tabular-nums">{formatMoney(row.balance)}</p>
                       <Button
@@ -480,7 +480,7 @@ export function DebtsPanel() {
                           {row.supplierName}
                           <ChevronDown className={cx('size-3.5 text-slate-400 transition', open === key && 'rotate-180')} />
                         </p>
-                        <p className="text-[10.5px] text-slate-400">Fournisseur · {settings.labels.purchases.toLowerCase()} à crédit</p>
+                        <p className="text-[12px] text-slate-400">Fournisseur · {settings.labels.purchases.toLowerCase()} à crédit</p>
                       </button>
                       <p className="text-[13px] font-semibold tabular-nums">{formatMoney(row.balance)}</p>
                       <Button

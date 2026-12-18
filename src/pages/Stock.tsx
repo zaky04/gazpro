@@ -55,6 +55,7 @@ function EmptyReturnModal({
   const [refund, setRefund] = useState(String(firstRow?.depositPrice ?? 0));
   const [customer, setCustomer] = useState('');
   const [customerId, setCustomerId] = useState(0);
+  const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
 
   const selected = rows.find((row) => row.id === productId);
@@ -83,6 +84,7 @@ function EmptyReturnModal({
         depositRefund: Math.max(0, Number.parseInt(refund, 10) || 0),
         customer: customerId ? undefined : customer,
         customerId: customerId || undefined,
+        note,
         createdBy: user?.name,
         labels: settings.labels,
       });
@@ -185,7 +187,18 @@ function EmptyReturnModal({
             />
           </Field>
         ) : null}
-        <div className="rounded-md border-l-2 border-clay-500 bg-clay-50 px-3 py-2.5 text-[11px] leading-snug text-clay-800">
+        {customerId === 0 && (Number.parseInt(refund, 10) || 0) > 0 ? (
+          <Field label="Remarque (facultative)" hint="Conservée au journal : un remboursement sans client est toujours tracé">
+            <input
+              className={inputCls}
+              placeholder="Ex. client de passage, bouteille d’un voisin…"
+              value={note}
+              maxLength={200}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          </Field>
+        ) : null}
+        <div className="rounded-md border-l-2 border-clay-500 bg-clay-50 px-3 py-2.5 text-[12px] leading-snug text-clay-800">
           La {settings.labels.emptyBottle.toLowerCase()} entre en stock. Le remboursement sort de la {settings.labels.cash.toLowerCase()}.
           {selectedCustomer && selectedCustomer.balance > 0
             ? ` La ${settings.labels.deposit.toLowerCase()} sera d’abord imputée sur la dette de ${selectedCustomer.name} (${formatMoney(
@@ -325,7 +338,7 @@ function AdjustModal({
         </div>
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2">
-            <p className="text-[11px] font-medium text-slate-400">
+            <p className="text-[12px] font-medium text-slate-400">
               Écart {settings.labels.fullBottles.toLowerCase()}
             </p>
             <p
@@ -339,7 +352,7 @@ function AdjustModal({
             </p>
           </div>
           <div className="rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2">
-            <p className="text-[11px] font-medium text-slate-400">
+            <p className="text-[12px] font-medium text-slate-400">
               Écart {settings.labels.emptyBottles.toLowerCase()}
             </p>
             <p
@@ -483,7 +496,7 @@ export function StockPage() {
 
       <div className={`${statBandCls} grid-cols-2 lg:grid-cols-4`}>
         <Stat
-          label="Pleines"
+          label={settings.labels.fullBottles}
           value={totalFull}
           hint={`prêtes à la ${settings.labels.sale.toLowerCase()}`}
           icon={<Package className="size-4" />}
@@ -559,7 +572,7 @@ export function StockPage() {
         <div className="hidden overflow-x-auto lg:block">
           <table className="w-full border-t border-slate-100 text-left">
             <thead>
-              <tr className="text-[10.5px] font-bold uppercase tracking-[0.06em] text-slate-400">
+              <tr className="text-[12px] font-bold uppercase tracking-[0.06em] text-slate-400">
                 <th className="px-5 py-2.5">{settings.labels.product}</th>
                 <th className="px-3 py-2.5 text-center">{settings.labels.fullBottles}</th>
                 <th className="px-3 py-2.5 text-center">{settings.labels.emptyBottles}</th>
@@ -577,7 +590,7 @@ export function StockPage() {
                   <tr key={row.id} className="hover:bg-slate-50/60">
                     <td className="px-5 py-3">
                       <p className="text-[13px] font-bold text-slate-800">{row.name}</p>
-                      <p className="text-[11px] text-slate-400">{row.brandName}</p>
+                      <p className="text-[12px] text-slate-400">{row.brandName}</p>
                     </td>
                     <td className="px-3 py-3 text-center">
                       <span
@@ -605,7 +618,7 @@ export function StockPage() {
                       {recommend > 0 ? (
                         <Link
                           to={`/achats?produit=${row.id}`}
-                          className="inline-flex items-center gap-1 rounded bg-clay-50 px-2 py-1 text-[11px] font-semibold text-clay-700 hover:bg-clay-100"
+                          className="inline-flex items-center gap-1 rounded bg-clay-50 px-2 py-1 text-[12px] font-semibold text-clay-700 hover:bg-clay-100"
                           title={`${settings.labels.purchase} : ${recommend} ${settings.labels.bottles.toLowerCase()}`}
                         >
                           <Truck className="size-3" /> {recommend}
@@ -668,7 +681,7 @@ export function StockPage() {
                     <p className="truncate text-[15px] font-medium text-slate-800">
                       {row.name}
                     </p>
-                    <p className="text-[10.5px] text-slate-400">{row.brandName}</p>
+                    <p className="text-[12px] text-slate-400">{row.brandName}</p>
                   </div>
                   {low ? (
                     <Badge tone="amber">
@@ -681,7 +694,7 @@ export function StockPage() {
                 {recommend > 0 ? (
                   <Link
                     to={`/achats?produit=${row.id}`}
-                    className="mt-2 flex items-center justify-between rounded-md border border-clay-200 bg-clay-50 px-2.5 py-1.5 text-[11px] font-medium text-clay-800"
+                    className="mt-2 flex items-center justify-between rounded-md border border-clay-200 bg-clay-50 px-2.5 py-1.5 text-[12px] font-medium text-clay-800"
                   >
                     <span className="inline-flex items-center gap-1">
                       <Truck className="size-3.5" /> Réapprovisionner
@@ -691,7 +704,7 @@ export function StockPage() {
                 ) : null}
                 <div className="mt-2.5 grid grid-cols-2 gap-2">
                   <div className="rounded-md border border-slate-200 bg-slate-50/60 px-2.5 py-1.5">
-                    <p className="text-[10.5px] font-medium text-slate-400">
+                    <p className="text-[12px] font-medium text-slate-400">
                       {settings.labels.fullBottles}
                     </p>
                     <p className="text-[17px] font-semibold leading-tight tabular-nums text-slate-900">
@@ -699,7 +712,7 @@ export function StockPage() {
                     </p>
                   </div>
                   <div className="rounded-md border border-slate-200 bg-slate-50/60 px-2.5 py-1.5">
-                    <p className="text-[10.5px] font-medium text-slate-400">
+                    <p className="text-[12px] font-medium text-slate-400">
                       {settings.labels.emptyBottles}
                     </p>
                     <p className="text-[17px] font-semibold leading-tight tabular-nums text-slate-600">
@@ -756,7 +769,7 @@ export function StockPage() {
                       {stockTypeLabel(movement.type, settings.labels)} · {movement.brandName}{' '}
                       {movement.productName}
                     </p>
-                    <p className="text-[10px] text-slate-400">
+                    <p className="text-[12px] text-slate-400">
                       {formatDateTime(movement.date)}
                       {movement.note ? ` · ${movement.note}` : ''}
                       {' · '}
@@ -767,7 +780,7 @@ export function StockPage() {
                     {movement.fullDelta !== 0 ? (
                       <span
                         className={cx(
-                          'rounded-md px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums',
+                          'rounded-md px-1.5 py-0.5 text-[12px] font-bold tabular-nums',
                           movement.fullDelta > 0
                             ? 'bg-brand-50 text-brand-700'
                             : 'bg-red-50 text-red-600',
@@ -780,7 +793,7 @@ export function StockPage() {
                     {movement.emptyDelta !== 0 ? (
                       <span
                         className={cx(
-                          'rounded-md px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums',
+                          'rounded-md px-1.5 py-0.5 text-[12px] font-bold tabular-nums',
                           movement.emptyDelta > 0
                             ? 'bg-brand-50 text-brand-700'
                             : 'bg-clay-50 text-clay-700',

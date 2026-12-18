@@ -57,7 +57,7 @@ export class ErrorBoundary extends Component<Props, State> {
             Vos données sont intactes : rien n’a été modifié. Rechargez la page pour continuer. Si
             le problème revient, exportez une sauvegarde depuis Paramètres puis contactez le support.
           </p>
-          <p className="mt-3 break-words rounded-[4px] bg-slate-100 px-3 py-2 font-mono text-[11px] text-slate-500">
+          <p className="mt-3 break-words rounded-[4px] bg-slate-100 px-3 py-2 font-mono text-[12px] text-slate-500">
             {this.state.error.message || 'Erreur inconnue'}
           </p>
           <button

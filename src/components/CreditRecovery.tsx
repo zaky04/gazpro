@@ -83,14 +83,14 @@ function Kpi({
   return (
     <Card className={cx('flex flex-col justify-between border-t-2 p-4', accents[tone], className)}>
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+        <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-500">
           {label}
         </p>
         <span className={cx('shrink-0', tones[tone])}>{icon}</span>
       </div>
       <div className="mt-3">
         <p className="figure text-[27px] leading-none text-slate-900">{value}</p>
-        <p className="mt-2.5 text-[11px] leading-relaxed text-slate-500">{hint}</p>
+        <p className="mt-2.5 text-[12px] leading-relaxed text-slate-500">{hint}</p>
       </div>
     </Card>
   );
@@ -241,7 +241,7 @@ export function CreditRecovery() {
                 return (
                   <li key={row.customerId} className="py-3.5">
                     <div className="flex items-start gap-3">
-                      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-800 text-[11.5px] font-semibold text-white">
+                      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-800 text-[12px] font-semibold text-white">
                         {row.name
                           .trim()
                           .split(/\s+/)
@@ -268,7 +268,7 @@ export function CreditRecovery() {
                             <Badge tone="amber">Promesse dépassée</Badge>
                           ) : null}
                         </div>
-                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10.5px] text-slate-400">
+                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-slate-400">
                           <span className="inline-flex items-center gap-1">
                             <Phone className="size-3" /> {row.phone || 'Sans téléphone'}
                           </span>
@@ -287,7 +287,7 @@ export function CreditRecovery() {
                           ) : null}
                         </div>
                         {row.holdingBottles > 0 ? (
-                          <p className="mt-1 inline-flex items-center gap-1 text-[10.5px] text-clay-600">
+                          <p className="mt-1 inline-flex items-center gap-1 text-[12px] text-clay-600">
                             <PackageOpen className="size-3" />
                             {row.holdingBottles} {settings.labels.bottles.toLowerCase()} consignée(s)
                             {row.holdingDays !== undefined ? ` · depuis ${row.holdingDays} j` : ''}
@@ -298,10 +298,10 @@ export function CreditRecovery() {
                         <p className="text-[14px] font-semibold tabular-nums text-slate-900">
                           {formatMoney(row.balance)}
                         </p>
-                        <p className="mt-0.5 text-[10px] text-slate-400">
+                        <p className="mt-0.5 text-[12px] text-slate-400">
                           0–30 j : {formatMoney(row.aging.current)}
                         </p>
-                        <p className="text-[10px] text-slate-400">
+                        <p className="text-[12px] text-slate-400">
                           31 j et + : {formatMoney(row.aging.d31 + row.aging.d61 + row.aging.d90)}
                         </p>
                       </div>
@@ -377,7 +377,7 @@ export function CreditRecovery() {
                         </p>
                         <Badge tone="amber">{alert.days} j</Badge>
                       </div>
-                      <p className="mt-0.5 text-[10.5px] text-slate-400">
+                      <p className="mt-0.5 text-[12px] text-slate-400">
                         {alert.bottles} {settings.labels.bottles.toLowerCase()} · {formatMoney(alert.depositValue)} de{' '}
                         {settings.labels.deposit.toLowerCase()} · depuis le{' '}
                         {formatDate(alert.oldestDate)}
@@ -424,7 +424,7 @@ export function CreditRecovery() {
                         · {REMINDER_CHANNEL_LABELS[reminder.channel]}
                       </span>
                     </p>
-                    <p className="text-[10.5px] text-slate-400">
+                    <p className="text-[12px] text-slate-400">
                       {formatDateTime(reminder.date)} · {formatMoney(reminder.amount)} · par{' '}
                       {reminder.createdBy ?? 'non renseigné'}
                       {reminder.promisedDate
@@ -432,7 +432,7 @@ export function CreditRecovery() {
                         : ''}
                     </p>
                     {reminder.note ? (
-                      <p className="mt-0.5 text-[10.5px] text-slate-500">{reminder.note}</p>
+                      <p className="mt-0.5 text-[12px] text-slate-500">{reminder.note}</p>
                     ) : null}
                   </div>
                   {can('records.delete') ? (

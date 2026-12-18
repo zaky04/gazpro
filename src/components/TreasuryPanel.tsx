@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AlertTriangle, ArrowLeftRight, ArrowDownToLine, ArrowUpFromLine, Landmark, Lock, Unlock, Wallet } from 'lucide-react';
-import { db, isCashMovement, loadMethodBalances, saveCashEntry } from '../db/db';
+import { CASH_METHOD_CODE, db, loadMethodBalances, saveCashEntry, walletTotals } from '../db/db';
 import type { BankEntry, CashPeriod } from '../db/types';
 import {
   bankBalanceOf,
@@ -46,9 +46,9 @@ function Tile({ label, value, hint, tone }: { label: string; value: string; hint
         tone === 'brand' ? 'border-brand-200' : tone === 'clay' ? 'border-clay-200' : 'border-slate-200',
       )}
     >
-      <p className="text-[11px] font-medium text-slate-500">{label}</p>
+      <p className="text-[12px] font-medium text-slate-500">{label}</p>
       <p className="figure mt-1 text-[20px] leading-none text-slate-900">{value}</p>
-      {hint ? <p className="mt-1.5 text-[10.5px] text-slate-400">{hint}</p> : null}
+      {hint ? <p className="mt-1.5 text-[12px] text-slate-400">{hint}</p> : null}
     </div>
   );
 }
@@ -65,8 +65,7 @@ function BankModal({ initialKind, onClose }: { initialKind: 'deposit' | 'withdra
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const cash = useLiveQuery(
-    async () =>
-      (await db.cashMovements.toArray()).filter(isCashMovement).reduce((sum, m) => sum + m.amount, 0),
+    async () => (await walletTotals()).get(CASH_METHOD_CODE) ?? 0,
     [],
     0,
   );
@@ -125,7 +124,7 @@ function BankModal({ initialKind, onClose }: { initialKind: 'deposit' | 'withdra
             { value: 'withdrawal', label: 'Retrait de la banque' },
           ]}
         />
-        <p className="text-[11px] text-slate-500">
+        <p className="text-[12px] text-slate-500">
           {settings.labels.cash} : <b>{formatMoney(cash)}</b> · Banque : <b>{formatMoney(bank)}</b>
         </p>
         <div className="grid grid-cols-2 gap-3">
@@ -255,7 +254,7 @@ function ClosePeriodModal({ start, onClose }: { start: string; onClose: () => vo
           />
         </Field>
 
-        <div className="rounded-md border border-slate-200 bg-slate-50/50 px-3 py-2.5 text-[11.5px]">
+        <div className="rounded-md border border-slate-200 bg-slate-50/50 px-3 py-2.5 text-[12px]">
           {rows.map(([label, amount]) => (
             <div key={label} className="flex justify-between gap-2 py-0.5">
               <span className="text-slate-500">{label}</span>
@@ -274,7 +273,7 @@ function ClosePeriodModal({ start, onClose }: { start: string; onClose: () => vo
         </div>
 
         <div className="rounded-md border border-clay-200 bg-clay-50/40 px-3 py-2.5">
-          <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-clay-700">
+          <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.06em] text-clay-700">
             Versement en banque à la clôture (facultatif)
           </p>
           <div className="grid grid-cols-2 gap-3">
@@ -318,7 +317,7 @@ function ClosePeriodModal({ start, onClose }: { start: string; onClose: () => vo
               Math.abs(difference) < 1 ? 'border-brand-200 bg-brand-50/60' : 'border-red-200 bg-red-50/60',
             )}
           >
-            <p className="text-[10.5px] font-medium text-slate-500">Écart</p>
+            <p className="text-[12px] font-medium text-slate-500">Écart</p>
             <p
               className={cx(
                 'mt-1 text-[17px] font-semibold tabular-nums',
@@ -331,7 +330,7 @@ function ClosePeriodModal({ start, onClose }: { start: string; onClose: () => vo
             <button
               type="button"
               onClick={() => setCounted(String(Math.max(0, Math.round(expectedAfter))))}
-              className="mt-0.5 text-[10px] font-semibold text-brand-700 underline-offset-2 hover:underline"
+              className="mt-0.5 text-[12px] font-semibold text-brand-700 underline-offset-2 hover:underline"
             >
               Reprendre le théorique
             </button>
@@ -342,7 +341,7 @@ function ClosePeriodModal({ start, onClose }: { start: string; onClose: () => vo
           <textarea className={textareaCls} value={note} onChange={(event) => setNote(event.target.value)} maxLength={200} />
         </Field>
         {error ? <p className="rounded-md bg-red-50 px-3 py-2 text-[12px] text-red-700">{error}</p> : null}
-        <p className="text-[10.5px] leading-snug text-slate-400">
+        <p className="text-[12px] leading-snug text-slate-400">
           Le montant compté devient l’ouverture de la période suivante. Aucune saisie ne sera plus possible
           dans cette période sans la rouvrir (administrateur ou propriétaire).
         </p>
@@ -632,12 +631,12 @@ export function TreasuryPanel() {
                         <p className="text-[12.5px] font-semibold text-slate-800">
                           {dayLabel(period.start)} → {dayLabel(period.end)}
                         </p>
-                        <p className="text-[10.5px] text-slate-400">
+                        <p className="text-[12px] text-slate-400">
                           Clôturée par {period.closedBy ?? 'non renseigné'} · {formatDate(period.closedAt)}
                           {period.note ? ` · ${period.note}` : ''}
                         </p>
                       </div>
-                      <div className="text-right text-[11px] text-slate-500">
+                      <div className="text-right text-[12px] text-slate-500">
                         <p>
                           Théorique {formatMoney(period.expectedCash)} · Compté {formatMoney(period.countedCash)}
                         </p>
@@ -665,7 +664,7 @@ export function TreasuryPanel() {
                         </Button>
                       ) : null}
                     </div>
-                    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-slate-400">
+                    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-slate-400">
                       <span>Ouverture : {formatMoney(period.openingCash)}</span>
                       <span>Entrées : {formatMoney(period.inflows)}</span>
                       <span>Sorties : {formatMoney(period.outflows)}</span>
@@ -701,7 +700,7 @@ export function TreasuryPanel() {
                       {entry.kind === 'deposit' ? 'Versement' : 'Retrait'} · {entry.account}
                       {entry.voidedAt ? ' (annulé)' : ''}
                     </p>
-                    <p className="text-[10.5px] text-slate-400">
+                    <p className="text-[12px] text-slate-400">
                       {formatDate(entry.date)}
                       {entry.reference ? ` · bordereau ${entry.reference}` : ''}
                       {entry.createdBy ? ` · ${entry.createdBy}` : ''}

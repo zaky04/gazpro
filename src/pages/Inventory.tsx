@@ -129,7 +129,7 @@ function CountModal({
     try {
       await updateInventoryCounts(inventory.id!, counts);
       if (close) {
-        await closeInventory(inventory.id!, { createdBy: user?.name });
+        await closeInventory(inventory.id!, { createdBy: user?.name, actorRole: user?.role });
         show(
           changed.length > 0
             ? `${settings.labels.inventory} clôturé : ${changed.length} ajustement(s) enregistré(s).`
@@ -192,13 +192,13 @@ function CountModal({
         </div>
 
         {closed ? (
-          <p className="rounded-md border-l-2 border-brand-600 bg-brand-50/60 px-3 py-2 text-[11px] leading-snug text-brand-900">
+          <p className="rounded-md border-l-2 border-brand-600 bg-brand-50/60 px-3 py-2 text-[12px] leading-snug text-brand-900">
             {settings.labels.inventory} clôturé par {inventory.closedBy ?? '—'} le{' '}
             {inventory.closedAt ? formatDateTime(inventory.closedAt) : '—'}. Les ajustements sont dans
             le stock et le journal.
           </p>
         ) : (
-          <p className="rounded-md border-l-2 border-clay-400 bg-clay-50/60 px-3 py-2 text-[10.5px] leading-snug text-clay-800">
+          <p className="rounded-md border-l-2 border-clay-400 bg-clay-50/60 px-3 py-2 text-[12px] leading-snug text-clay-800">
             Saisissez ce que vous avez réellement compté. Le théorique est recalculé au moment de la
             clôture pour tenir compte des ventes et livraisons de la journée.
           </p>
@@ -218,13 +218,13 @@ function CountModal({
                       {line.productName}
                       <span className="ml-1.5 font-normal text-slate-400">· {line.brandName}</span>
                     </p>
-                    <p className="text-[10.5px] text-slate-400">
+                    <p className="text-[12px] text-slate-400">
                       Théorique : {line.expectedFull} {settings.labels.fullBottles.toLowerCase()} · {line.expectedEmpty} {settings.labels.emptyBottles.toLowerCase()}
                     </p>
                     {fullDelta !== 0 || emptyDelta !== 0 ? (
                       <p
                         className={cx(
-                          'mt-0.5 text-[10.5px] font-semibold tabular-nums',
+                          'mt-0.5 text-[12px] font-semibold tabular-nums',
                           rowValue < 0 ? 'text-rose-600' : rowValue > 0 ? 'text-emerald-600' : 'text-slate-500',
                         )}
                       >
@@ -235,7 +235,7 @@ function CountModal({
                     ) : null}
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <label className="text-[9.5px] font-medium uppercase tracking-[0.04em] text-slate-400">
+                    <label className="text-[12px] font-medium uppercase tracking-[0.04em] text-slate-400">
                       Pleines
                       <input
                         type="number"
@@ -247,7 +247,7 @@ function CountModal({
                         onChange={(event) => setValue(line.productId, 'full', event.target.value)}
                       />
                     </label>
-                    <label className="text-[9.5px] font-medium uppercase tracking-[0.04em] text-slate-400">
+                    <label className="text-[12px] font-medium uppercase tracking-[0.04em] text-slate-400">
                       Vides
                       <input
                         type="number"
@@ -267,7 +267,7 @@ function CountModal({
         </ul>
 
         {filtered.length === 0 ? (
-          <p className="py-4 text-center text-[11.5px] text-slate-400">Aucun {settings.labels.product.toLowerCase()} ne correspond.</p>
+          <p className="py-4 text-center text-[12px] text-slate-400">Aucun {settings.labels.product.toLowerCase()} ne correspond.</p>
         ) : null}
       </div>
     </Modal>
@@ -430,13 +430,13 @@ export function InventoryPage() {
                           {isDraft ? 'Brouillon' : 'Clôturé'}
                         </Badge>
                       </div>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="text-[12px] text-slate-500">
                         {formatDate(inventory.date)} · {inventory.lines.length} produit(s)
                         {!isDraft && inventory.closedAt
                           ? ` · clôturé le ${formatDateTime(inventory.closedAt)}`
                           : ''}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-slate-500">
+                      <p className="mt-0.5 text-[12px] text-slate-500">
                         {isDraft
                           ? 'Comptage en cours — les écarts ne sont pas encore appliqués.'
                           : variance === 0
@@ -475,7 +475,7 @@ export function InventoryPage() {
                     </div>
                   </div>
                   {!isDraft && variance !== 0 ? (
-                    <p className="mt-1.5 flex items-center gap-1.5 pl-12 text-[10.5px] text-slate-400">
+                    <p className="mt-1.5 flex items-center gap-1.5 pl-12 text-[12px] text-slate-400">
                       <AlertTriangle className="size-3" /> Vérifiez les ajustements dans le stock et le
                       journal.
                     </p>

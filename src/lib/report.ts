@@ -1,5 +1,5 @@
-import { db, isCashMovement, readPaymentMethods } from '../db/db';
-import type { Product } from '../db/types';
+import { creditTotals, db, readPaymentMethods, walletTotals } from '../db/db';
+import type { CashMovement, Expense, Product, Purchase, Sale } from '../db/types';
 import { addDays, dayKey, getPeriodRange, isInRange, startOfDay, type PeriodKey } from './dates';
 
 export interface ProductReportRow {
@@ -80,41 +80,44 @@ export interface Report {
 }
 
 export async function computeReport(period: PeriodKey): Promise<Report> {
-  let [
-    sales,
-    saleItems,
-    expenses,
-    emptyReturns,
-    purchases,
-    products,
-    brands,
-    cashMovements,
-    creditMovements,
-  ] = await Promise.all([
-    db.sales.toArray(),
-    db.saleItems.toArray(),
-    db.expenses.toArray(),
-    db.emptyReturns.toArray(),
-    db.purchases.toArray(),
-    db.products.toArray(),
-    db.brands.toArray(),
-    db.cashMovements.toArray(),
-    db.creditMovements.toArray(),
-  ]);
+  const range = getPeriodRange(period);
+  // H2 : seules les lignes de la période sont lues (index `date`), avec un jour de marge de chaque
+  // côté (fuseaux, heures de saisie) puis filtrées exactement par `isInRange`. Les cumuls
+  // (caisse, créances) viennent des soldes incrémentaux ; les consignes ne lisent que les ventes
+  // « avec bouteille ». Avant, toutes les tables étaient chargées en entier à chaque affichage.
+  const low = new Date(range.start.getTime() - 86_400_000).toISOString();
+  const high = new Date(range.end.getTime() + 86_400_000).toISOString();
+  const windowed = <T,>(table: { where(index: string): { between(a: string, b: string, lo: boolean, hi: boolean): { toArray(): Promise<T[]> } } }) =>
+    table.where('date').between(low, high, true, true).toArray();
+
+  let [salesWin, expensesWin, purchasesWin, movementsWin, emptyReturns, withBottleSales, products, brands] =
+    await Promise.all([
+      windowed<Sale>(db.sales as never),
+      windowed<Expense>(db.expenses as never),
+      windowed<Purchase>(db.purchases as never),
+      windowed<CashMovement>(db.cashMovements as never),
+      db.emptyReturns.toArray(),
+      db.sales.where('mode').equals('with_bottle').toArray(),
+      db.products.toArray(),
+      db.brands.toArray(),
+    ]);
+  const [wallets, credit] = await Promise.all([walletTotals(), creditTotals()]);
 
   // Les documents annulés sont exclus ; leurs écritures de caisse s'annulent avec leur contre-passation.
-  sales = sales.filter((s) => !s.voidedAt);
-  expenses = expenses.filter((e) => !e.voidedAt);
+  const sales = salesWin.filter((s) => !s.voidedAt);
+  const expenses = expensesWin.filter((e) => !e.voidedAt);
   emptyReturns = emptyReturns.filter((e) => !e.voidedAt);
-  purchases = purchases.filter((p) => !p.voidedAt);
+  const purchases = purchasesWin.filter((p) => !p.voidedAt);
+  withBottleSales = withBottleSales.filter((s) => !s.voidedAt);
 
-  const range = getPeriodRange(period);
   const salesIn = sales.filter((s) => isInRange(s.date, range));
   const saleIds = new Set(salesIn.map((s) => s.id!));
-  const itemsIn = saleItems.filter((i) => saleIds.has(i.saleId));
+  const itemsIn =
+    saleIds.size === 0 ? [] : await db.saleItems.where('saleId').anyOf([...saleIds]).toArray();
   const expensesIn = expenses.filter((e) => isInRange(e.date, range));
   const returnsIn = emptyReturns.filter((e) => isInRange(e.date, range));
   const purchasesIn = purchases.filter((p) => isInRange(p.date, range));
+  const movementsIn = movementsWin.filter((movement) => isInRange(movement.date, range));
 
   const productById = new Map<number, Product>(products.map((p) => [p.id!, p]));
   const brandNameById = new Map<number, string>(brands.map((b) => [b.id!, b.name]));
@@ -162,7 +165,6 @@ export async function computeReport(period: PeriodKey): Promise<Report> {
   const creditSales = salesIn
     .filter((sale) => sale.paymentMode === 'credit')
     .reduce((sum, sale) => sum + sale.total, 0);
-  const movementsIn = cashMovements.filter((movement) => isInRange(movement.date, range));
   // Les mouvements annulés sont comptés hors catégories ; seule la contre-passation (type « void ») les compense dans le flux.
   const live = movementsIn.filter((movement) => !movement.voidedAt);
   const deliveryFees = salesIn.reduce((sum, s) => sum + (s.deliveryFee ?? 0), 0);
@@ -182,23 +184,17 @@ export async function computeReport(period: PeriodKey): Promise<Report> {
       .filter((movement) => movement.type === 'supplier_payment')
       .reduce((sum, movement) => sum + movement.amount, 0),
   );
-  const receivables = creditMovements.reduce((sum, movement) => sum + movement.amount, 0);
-  const balances = new Map<number, number>();
-  for (const movement of creditMovements) {
-    balances.set(movement.customerId, (balances.get(movement.customerId) ?? 0) + movement.amount);
-  }
-  const debtorCount = [...balances.values()].filter((balance) => balance > 0.5).length;
+  const receivables = [...credit.values()].reduce((sum, amount) => sum + amount, 0);
+  const debtorCount = [...credit.values()].filter((balance) => balance > 0.5).length;
+  // Les consignes n'existent que sur les ventes « avec bouteille » (aucune consigne à l'échange).
   const depositLiability =
-    sales.reduce((sum, s) => sum + s.depositTotal, 0) -
+    withBottleSales.reduce((sum, s) => sum + s.depositTotal, 0) -
     emptyReturns.reduce((sum, e) => sum + e.depositRefund, 0);
   const bottlesSold = itemsIn.reduce((sum, item) => sum + item.qty, 0);
-  const bottlesInCirculation = (() => {
-    const withBottleIds = new Set(
-      sales.filter((s) => s.mode === 'with_bottle').map((s) => s.id!),
-    );
-    const soldWithBottle = saleItems
-      .filter((i) => withBottleIds.has(i.saleId))
-      .reduce((sum, i) => sum + i.qty, 0);
+  const bottlesInCirculation = await (async () => {
+    const ids = withBottleSales.map((s) => s.id!);
+    const items = ids.length === 0 ? [] : await db.saleItems.where('saleId').anyOf(ids).toArray();
+    const soldWithBottle = items.reduce((sum, i) => sum + i.qty, 0);
     const refunded = emptyReturns.reduce((sum, row) => sum + row.qty, 0);
     return Math.max(0, soldWithBottle - refunded);
   })();
@@ -232,11 +228,12 @@ export async function computeReport(period: PeriodKey): Promise<Report> {
     receivables,
     debtorCount,
     cashFlow: movementsIn.reduce((sum, movement) => sum + movement.amount, 0),
-    cashBalance: cashMovements.filter(isCashMovement).reduce((sum, m) => sum + m.amount, 0),
+    cashBalance: wallets.get('cash') ?? 0,
     methods: await (async () => {
       const methodRows = readPaymentMethods((await db.settings.get('paymentMethods'))?.value);
       const codes = new Set<string>(methodRows.filter((m) => m.enabled).map((m) => m.code));
-      for (const movement of cashMovements) codes.add(movement.method || 'cash');
+      for (const code of wallets.keys()) codes.add(code);
+      codes.add('cash');
       return [...codes]
         .map((code) => {
           const own = (movement: { method?: string }) => (movement.method || 'cash') === code;
@@ -244,7 +241,7 @@ export async function computeReport(period: PeriodKey): Promise<Report> {
             code,
             label: methodRows.find((m) => m.code === code)?.label ?? code,
             flow: movementsIn.filter(own).reduce((sum, m) => sum + m.amount, 0),
-            balance: cashMovements.filter(own).reduce((sum, m) => sum + m.amount, 0),
+            balance: wallets.get(code) ?? 0,
           };
         })
         .sort((a, b) => (a.code === 'cash' ? -1 : b.code === 'cash' ? 1 : a.label.localeCompare(b.label)));

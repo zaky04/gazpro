@@ -10,5 +10,5 @@ export function legalIdsLine(store: Pick<StoreSettings, 'showLegalIds' | 'nif' |
 
 export function LegalIds({ store }: { store: Pick<StoreSettings, 'showLegalIds' | 'nif' | 'rccm'> }) {
   const line = legalIdsLine(store);
-  return line ? <p className="text-[11px] text-slate-500">{line}</p> : null;
+  return line ? <p className="text-[12px] text-slate-500">{line}</p> : null;
 }

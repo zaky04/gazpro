@@ -1,30 +1,35 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { DbErrorScreen } from './components/DbErrorScreen';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
+import { db } from './db/db';
 import { ensureSeeded } from './db/seed';
+import { markDbOutdated } from './lib/dbstatus';
 import { setupPwa } from './lib/pwa';
-
-/** Demande au navigateur de ne pas évincer les données locales (IndexedDB). */
-async function requestPersistentStorage() {
-  try {
-    if (!navigator.storage?.persist) return;
-    const already = (await navigator.storage.persisted?.()) ?? false;
-    if (!already) await navigator.storage.persist();
-  } catch {
-    // Refusé ou non pris en charge : l'application reste utilisable.
-  }
-}
+import { requestPersistence } from './lib/storage';
 
 async function start() {
+  const root = createRoot(document.getElementById('root')!);
   try {
     await ensureSeeded();
   } catch (error) {
+    // M6 : sans base, l'application ne peut rien faire de fiable. On l'explique au lieu
+    // d'afficher une interface vide qui laisserait croire que les données ont disparu.
     console.error('Initialisation de la base impossible :', error);
+    root.render(<DbErrorScreen error={error} />);
+    return;
   }
-  void requestPersistentStorage();
-  createRoot(document.getElementById('root')!).render(
+  // H4 : un autre onglet (ou une autre fenêtre installée) vient de mettre la base à une
+  // version plus récente. La connexion de cet onglet doit se fermer (le comportement par
+  // défaut de Dexie, conservé : ne surtout pas renvoyer `false`, cela bloquerait la mise à
+  // niveau dans l'autre onglet) ; on prévient simplement l'utilisateur de recharger.
+  db.on('versionchange', () => {
+    markDbOutdated();
+  });
+  void requestPersistence();
+  root.render(
     <StrictMode>
       <ErrorBoundary scope="app">
         <App />

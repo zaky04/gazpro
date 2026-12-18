@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { db, dbm, resetDb, seedProduct } from './helpers';
+import { db, dbm, fundCash, resetDb, seedProduct } from './helpers';
 
 beforeEach(resetDb);
 

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { cashTotal, db, dbm, resetDb, seedProduct } from './helpers';
+import { cashTotal, db, dbm, fundCash, resetDb, seedProduct } from './helpers';
 import * as voids from '../src/db/voids';
 import { buildBackup, importBackup } from '../src/lib/backup';
 import { computeReport } from '../src/lib/report';
@@ -118,6 +118,7 @@ describe('crédit et règlements', () => {
     const purchaseId = await dbm.savePurchase({
       supplierId: supplier.id!, paymentMode: 'credit', lines: [{ productId, qty: 5, unitCost: 1840, emptiesReturned: 0 }], createdBy: 'admin',
     } as never);
+    await fundCash(3000);
     await dbm.recordSupplierPayment({ supplierId: supplier.id!, amount: 3000, createdBy: 'admin' } as never);
     await expect(voids.voidPurchase(purchaseId, why)).rejects.toThrow(/réglé en partie/);
   });
@@ -140,12 +141,14 @@ describe('reprises de vides (S9, B13)', () => {
 
   it('reprise anonyme : plafonnée à la consigne du produit', async () => {
     await expect(dbm.saveEmptyReturn({ productId, qty: 1, depositRefund: 6001, createdBy: 'admin' } as never)).rejects.toThrow(/dépasse/);
+    await fundCash(6000);
     await dbm.saveEmptyReturn({ productId, qty: 1, depositRefund: 6000, createdBy: 'admin' } as never);
   });
 });
 
 describe('dépenses, caisse, commissions', () => {
   it('annule une dépense et un mouvement de caisse sans rien supprimer', async () => {
+    await fundCash(1500);
     const cash = await cashTotal();
     const exp = await dbm.saveExpense({ category: 'Transport', amount: 1500.4, createdBy: 'admin' } as never);
     expect((await db.expenses.get(exp))?.amount).toBe(1500);
@@ -178,7 +181,7 @@ describe('sauvegarde v10', () => {
     await voids.voidSale(id, why);
     await db.users.add({ name: 'Admin', role: 'admin', pinHash: 'x', pinSalt: 'y', active: true, createdAt: new Date().toISOString() } as never);
     const raw = JSON.stringify(await buildBackup());
-    expect(JSON.parse(raw).version).toBe(12);
+    expect(JSON.parse(raw).version).toBe(14);
     await resetDb();
     await importBackup(raw);
     expect((await db.sales.get(id))?.voidedAt).toBeTruthy();
@@ -194,7 +197,7 @@ describe('corrections de relecture', () => {
     const closureId = await dbm.closeDay({ day: new Date().toISOString().slice(0, 10), countedCash: 0, createdBy: 'admin' } as never);
     const closure = (await db.dayClosures.get(closureId))!;
     expect(closure.salesTotal).toBe(0);
-    expect(closure.expectedCash).toBe(-36800); // caisse attendue inchangée : achat initial seul
+    expect(closure.expectedCash).toBe(0); // caisse attendue inchangée : apport de départ moins achat initial
   });
 
   it('refuse d’annuler une remise de caisse livreur', async () => {
@@ -219,10 +222,79 @@ describe('corrections de relecture', () => {
     } as never)) as number;
     const saleId = await dbm.saveSale({ mode: 'exchange', lines: [{ productId, qty: 5 }], createdBy: 'Nadia' } as never);
     await dbm.saveCommissionPayment({ userId, period: dbm.monthKeyOf(), amount: 1000, createdBy: 'admin' } as never);
+    await fundCash(2000); // la caisse doit pouvoir rendre la vente (M1)
     await voids.voidSale(saleId, why);
     const row = (await dbm.loadSellerPerformance(dbm.monthKeyOf())).find((r) => r.name === 'Nadia')!;
     expect(row.commissionDue).toBe(0);
     expect(row.overpaid).toBe(1000);
     expect(row.remaining).toBe(0);
+  });
+});
+
+describe('M1 : une annulation ne rend jamais un portefeuille négatif', () => {
+  it('refuse d’annuler une vente comptant dont l’argent a été dépensé, puis accepte après un apport', async () => {
+    const saleId = await dbm.saveSale({ mode: 'with_bottle', lines: [{ productId, qty: 2 }], createdBy: 'admin' } as never);
+    const cash = await dbm.loadCashBalance();
+    await dbm.saveExpense({ category: 'Transport', amount: cash - 100, createdBy: 'admin' } as never);
+    await expect(voids.voidSale(saleId, why)).rejects.toThrow(/Annulation impossible/);
+    expect((await db.sales.get(saleId))?.voidedAt).toBeUndefined();
+    expect(await dbm.loadCashBalance()).toBe(100);
+    await fundCash(20000);
+    await voids.voidSale(saleId, why);
+    expect(await dbm.loadCashBalance()).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('M2 : une dépense antidatée ne rend aucun solde passé négatif', () => {
+  it('refuse une sortie datée d’avant une grosse dépense, accepte celle qui reste couverte', async () => {
+    const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+    await dbm.saveCashEntry({ direction: 'in', amount: 10000, label: 'Apport', date: day(3), createdBy: 'admin' } as never);
+    await dbm.saveExpense({ category: 'Loyer', amount: 9000, date: day(0), createdBy: 'admin' } as never);
+    // Le solde est de 1 000 aujourd'hui, mais il était de 10 000 hier soir : une sortie hier de 5 000
+    // ferait passer le solde d'aujourd'hui à -4 000.
+    await expect(
+      dbm.saveExpense({ category: 'Transport', amount: 5000, date: day(2), createdBy: 'admin' } as never),
+    ).rejects.toThrow(/Solde insuffisant/);
+    await dbm.saveExpense({ category: 'Transport', amount: 800, date: day(2), createdBy: 'admin' } as never);
+    expect(await dbm.loadCashBalance()).toBe(200);
+  });
+});
+
+describe('M9 : reprise de vide sans client, libre mais tracée', () => {
+  it('rembourse sans client et laisse une trace au journal ; avec client, pas de ligne', async () => {
+    await fundCash(20000);
+    const id = await dbm.saveEmptyReturn({ productId, qty: 1, depositRefund: 6000, createdBy: 'Awa', note: 'client de passage' } as never);
+    const log = (await db.auditLog.toArray()).filter((entry) => entry.action === 'anonymous_refund');
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({ entityId: id, userName: 'Awa', reason: 'client de passage' });
+    await dbm.saveEmptyReturn({ productId, qty: 1, depositRefund: 0, createdBy: 'Awa' } as never);
+    expect((await db.auditLog.toArray()).filter((entry) => entry.action === 'anonymous_refund')).toHaveLength(1);
+  });
+});
+
+describe('Sécurité : le rôle de la session s’applique même si l’appelant ne le transmet pas', () => {
+  it('un vendeur connecté ne peut ni dépenser ni acheter ni clôturer, même sans actorRole', async () => {
+    const { setActorRole } = await import('../src/lib/actor');
+    await fundCash(10000);
+    setActorRole('seller');
+    try {
+      await expect(dbm.saveExpense({ category: 'Transport', amount: 500, createdBy: 'x' } as never)).rejects.toThrow(/droit/);
+      await expect(dbm.saveCashEntry({ direction: 'out', amount: 500, label: 'x' } as never)).rejects.toThrow(/droit/);
+      await expect(dbm.closeDay({ day: '2026-01-01', countedCash: 0 })).rejects.toThrow(/droit/);
+      await expect(dbm.savePurchase({ supplierId: 1, lines: [] } as never)).rejects.toThrow(/droit/);
+    } finally {
+      setActorRole(undefined);
+    }
+    await dbm.saveExpense({ category: 'Transport', amount: 500, createdBy: 'x' } as never); // sans session : libre (tests, import)
+  });
+  it('un gérant connecté garde ses droits de dépense', async () => {
+    const { setActorRole } = await import('../src/lib/actor');
+    await fundCash(10000);
+    setActorRole('manager');
+    try {
+      await dbm.saveExpense({ category: 'Transport', amount: 500, createdBy: 'x' } as never);
+    } finally {
+      setActorRole(undefined);
+    }
   });
 });

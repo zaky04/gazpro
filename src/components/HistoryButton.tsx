@@ -42,8 +42,8 @@ function HistoryModal({
                 <Badge tone={TONE[item.tone].tone}>{TONE[item.tone].label}</Badge>
                 <span className="text-[12.5px] font-medium text-slate-900">{item.title}</span>
               </div>
-              {item.detail ? <p className="mt-1 text-[11.5px] text-slate-600">{item.detail}</p> : null}
-              <p className="mt-1 text-[10.5px] text-slate-500">
+              {item.detail ? <p className="mt-1 text-[12px] text-slate-600">{item.detail}</p> : null}
+              <p className="mt-1 text-[12px] text-slate-500">
                 {formatDateTime(item.at)} · {item.who ?? 'auteur non renseigné'}
               </p>
             </li>

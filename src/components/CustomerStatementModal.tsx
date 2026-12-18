@@ -59,8 +59,8 @@ export function CustomerStatementModal({
               <LogoMark className="size-12" />
               <div className="leading-tight">
                 <p className="text-[19px] font-semibold text-slate-900">{store.storeName}</p>
-                {store.address ? <p className="text-[11px] text-slate-500">{store.address}</p> : null}
-                {store.phone ? <p className="text-[11px] text-slate-500">Tél. {store.phone}</p> : null}
+                {store.address ? <p className="text-[12px] text-slate-500">{store.address}</p> : null}
+                {store.phone ? <p className="text-[12px] text-slate-500">Tél. {store.phone}</p> : null}
                 <LegalIds store={store} />
               </div>
             </div>
@@ -76,13 +76,13 @@ export function CustomerStatementModal({
 
           <div className="mt-4 flex flex-wrap items-end justify-between gap-2 border-y border-slate-200 py-3">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-slate-400">
                 Relevé client
               </p>
               <p className="text-[17px] font-semibold text-slate-900">{customer.name}</p>
-              {customer.phone ? <p className="text-[11px] text-slate-500">Tél. {customer.phone}</p> : null}
+              {customer.phone ? <p className="text-[12px] text-slate-500">Tél. {customer.phone}</p> : null}
             </div>
-            <div className="text-right text-[11px] text-slate-500">
+            <div className="text-right text-[12px] text-slate-500">
               <p>Édité le {formatDateTime(new Date().toISOString())}</p>
               {customer.creditDays ? (
                 <p>Délai de paiement : {customer.creditDays} jour(s)</p>
@@ -92,10 +92,10 @@ export function CustomerStatementModal({
 
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <div>
-              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+              <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                 Encours par ancienneté
               </p>
-              <table className="w-full border border-slate-200 text-[11.5px]">
+              <table className="w-full border border-slate-200 text-[12px]">
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
                     <th className="px-2 py-1.5 text-left font-semibold">Tranche</th>
@@ -125,7 +125,7 @@ export function CustomerStatementModal({
                 </tbody>
               </table>
               {customer.creditLimit ? (
-                <p className="mt-1.5 text-[10.5px] text-slate-500">
+                <p className="mt-1.5 text-[12px] text-slate-500">
                   Plafond autorisé : {formatMoney(customer.creditLimit)} · disponible :{' '}
                   {formatMoney(Math.max(0, customer.creditLimit - Math.max(0, customer.balance)))}
                 </p>
@@ -133,15 +133,15 @@ export function CustomerStatementModal({
             </div>
 
             <div>
-              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+              <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                 {store.labels.bottles} & {store.labels.deposit.toLowerCase()}
               </p>
               {holdings.rows.length === 0 ? (
-                <p className="rounded border border-dashed border-slate-200 px-2 py-6 text-center text-[11.5px] text-slate-400">
+                <p className="rounded border border-dashed border-slate-200 px-2 py-6 text-center text-[12px] text-slate-400">
                   Aucune {store.labels.bottle.toLowerCase()} détenue.
                 </p>
               ) : (
-                <table className="w-full border border-slate-200 text-[11.5px]">
+                <table className="w-full border border-slate-200 text-[12px]">
                   <thead className="bg-slate-50 text-slate-500">
                     <tr>
                       <th className="px-2 py-1.5 text-left font-semibold">{store.labels.product}</th>
@@ -173,22 +173,22 @@ export function CustomerStatementModal({
                   </tbody>
                 </table>
               )}
-              <p className="mt-1.5 text-[10.5px] text-slate-500">
+              <p className="mt-1.5 text-[12px] text-slate-500">
                 Ce montant est remboursable au retour des {store.labels.emptyBottles.toLowerCase()}.
               </p>
             </div>
           </div>
 
           <div className="mt-4">
-            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+            <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">
               Historique — {store.labels.credit}
             </p>
             {movements.length === 0 ? (
-              <p className="rounded border border-dashed border-slate-200 px-2 py-6 text-center text-[11.5px] text-slate-400">
+              <p className="rounded border border-dashed border-slate-200 px-2 py-6 text-center text-[12px] text-slate-400">
                 Aucun mouvement enregistré.
               </p>
             ) : (
-              <table className="w-full border border-slate-200 text-[11px]">
+              <table className="w-full border border-slate-200 text-[12px]">
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
                     <th className="px-2 py-1.5 text-left font-semibold">Date</th>
@@ -227,7 +227,7 @@ export function CustomerStatementModal({
             )}
           </div>
 
-          <p className="mt-5 border-t border-slate-200 pt-3 text-[10.5px] leading-relaxed text-slate-500">
+          <p className="mt-5 border-t border-slate-200 pt-3 text-[12px] leading-relaxed text-slate-500">
             Relevé arrêté à la date d’édition. Les montants sont exprimés en FCFA. Merci de
             signaler toute anomalie au {store.phone || store.labels.warehouse.toLowerCase()}.
           </p>

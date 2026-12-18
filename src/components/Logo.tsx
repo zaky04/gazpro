@@ -84,7 +84,7 @@ export function LogoFull({
         </p>
         <p
           className={cx(
-            'mt-1 truncate text-[9.5px] font-semibold uppercase tracking-[0.16em]',
+            'mt-1 truncate text-[12px] font-semibold uppercase tracking-[0.16em]',
             light ? 'text-white/45' : 'text-slate-500',
           )}
         >

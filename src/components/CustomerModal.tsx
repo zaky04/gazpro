@@ -119,7 +119,7 @@ export function CustomerModal({
           />
         </Field>
         <div className="rounded-md border border-slate-200 bg-slate-50/60 px-3 py-3">
-          <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500">
+          <p className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-slate-500">
             Adresse de {settings.labels.delivery.toLowerCase()}
           </p>
           <div className="space-y-3">

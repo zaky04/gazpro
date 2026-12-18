@@ -65,7 +65,7 @@ export function AuditActions({ period }: { period: PeriodKey }) {
             {entries.map((entry) => (
               <li key={entry.id} className="py-2">
                 <p className="text-[12.5px] text-slate-700">{entry.summary}</p>
-                <p className="text-[10.5px] text-slate-400">
+                <p className="text-[12px] text-slate-400">
                   {formatDateTime(entry.at)} · {entry.userName ?? 'système'}
                   {entry.reason ? ` · motif : ${entry.reason}` : ''}
                 </p>

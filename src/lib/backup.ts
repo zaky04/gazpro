@@ -1,4 +1,5 @@
-import { db, ensureProductBrands, saveSettings } from '../db/db';
+import { dayKey } from './dates';
+import { assertRoleCan, db, ensureProductBrands, invalidateAggregates, saveSettings } from '../db/db';
 import type { AuditEntry, User } from '../db/types';
 import {
   decryptText,
@@ -175,30 +176,160 @@ export async function buildBackup(options: BuildOptions = {}): Promise<BackupFil
   };
 }
 
-/** Texte du fichier de sauvegarde : JSON en clair (sans PIN) ou enveloppe chiffrée. */
-export async function exportBackupText(passphrase?: string): Promise<string> {
-  if (!passphrase) return JSON.stringify(await buildBackup(), null, 2);
+/** Tables exportées, dans l'ordre du fichier (doit rester alignée sur `BackupFile`). */
+export const BACKUP_TABLES = [
+  'suppliers',
+  'brands',
+  'brandSwaps',
+  'products',
+  'purchases',
+  'purchaseItems',
+  'sales',
+  'saleItems',
+  'expenses',
+  'emptyReturns',
+  'adjustments',
+  'inventories',
+  'warehouses',
+  'transfers',
+  'stockMovements',
+  'cashMovements',
+  'customers',
+  'customerPrices',
+  'creditMovements',
+  'creditReminders',
+  'commissionPayments',
+  'supplierPayments',
+  'dayClosures',
+  'cashPeriods',
+  'bankEntries',
+  'obligations',
+  'obligationPayments',
+  'deliveries',
+  'deliverySettlements',
+  'auditLog',
+  'users',
+  'settings',
+] as const;
+
+/** Lignes lues et sérialisées par lot : la mémoire ne grossit pas avec l'historique (H1). */
+const EXPORT_PAGE_SIZE = 2000;
+
+/**
+ * Construit le fichier de sauvegarde en clair **table par table, par lots**, dans une seule
+ * transaction de lecture (instantané cohérent). Avant, tout l'historique était chargé en objets
+ * puis sérialisé en une seule chaîne indentée : environ 54 Mo pour 4 ans d'activité, avec un
+ * pic de mémoire bien supérieur. Ici le JSON est compact et n'existe jamais en entier en mémoire
+ * sous forme de chaîne. Les empreintes de PIN en sont toujours exclues (S2).
+ */
+export async function buildBackupBlob(): Promise<Blob> {
+  const exportedAt = new Date().toISOString();
+  return db.transaction('r', db.tables, async () => {
+    const blobs: BlobPart[] = [
+      `{"app":${JSON.stringify(APP_ID)},"version":${BACKUP_VERSION},"exportedAt":${JSON.stringify(exportedAt)}`,
+    ];
+    for (const name of BACKUP_TABLES) {
+      const table = db.table(name);
+      const keyPath = table.schema.primKey.keyPath as string;
+      const parts: string[] = [`,${JSON.stringify(name)}:[`];
+      let last: unknown;
+      let first = true;
+      for (;;) {
+        const rows: Record<string, unknown>[] = await (
+          last === undefined ? table.toCollection() : table.where(':id').above(last)
+        )
+          .limit(EXPORT_PAGE_SIZE)
+          .toArray();
+        if (rows.length === 0) break;
+        const safe =
+          name === 'users' ? rows.map((user) => ({ ...user, pinHash: '', pinSalt: '' })) : rows;
+        parts.push((first ? '' : ',') + safe.map((row) => JSON.stringify(row)).join(','));
+        first = false;
+        last = rows[rows.length - 1][keyPath];
+        if (rows.length < EXPORT_PAGE_SIZE) break;
+      }
+      parts.push(']');
+      blobs.push(new Blob(parts));
+    }
+    blobs.push('}');
+    return new Blob(blobs, { type: 'application/json' });
+  });
+}
+
+/** Fichier de sauvegarde : JSON compact en clair (sans PIN) ou enveloppe chiffrée. */
+export async function exportBackupBlob(passphrase?: string): Promise<Blob> {
+  if (!passphrase) return buildBackupBlob();
+  // Le chiffrement travaille sur le texte entier : ce chemin garde toute la base en mémoire.
   const backup = await buildBackup({ includeSecrets: true });
   const envelope = await encryptText(JSON.stringify(backup), passphrase);
-  return JSON.stringify(envelope, null, 2);
+  return new Blob([JSON.stringify(envelope)], { type: 'application/json' });
+}
+
+/** Texte du fichier de sauvegarde (tests et petits volumes). */
+export async function exportBackupText(passphrase?: string): Promise<string> {
+  return (await exportBackupBlob(passphrase)).text();
+}
+
+function backupFileName(options: { passphrase?: string; prefix?: string }): string {
+  const now = new Date();
+  const stamp = `${dayKey(now)}_${String(now.getHours()).padStart(2, '0')}h${String(now.getMinutes()).padStart(2, '0')}`;
+  const prefix = options.prefix ?? 'gazpro-sauvegarde';
+  return `${prefix}-${stamp}${options.passphrase ? '.chiffree' : ''}.json`;
 }
 
 export async function downloadBackup(
   options: { passphrase?: string; prefix?: string } = {},
 ): Promise<void> {
-  const text = await exportBackupText(options.passphrase);
+  const blob = await exportBackupBlob(options.passphrase);
   if (!options.prefix) await saveSettings({ lastBackupAt: new Date().toISOString() });
-  const blob = new Blob([text], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
-  const stamp = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', 'h');
-  const prefix = options.prefix ?? 'gazpro-sauvegarde';
   link.href = url;
-  link.download = `${prefix}-${stamp}${options.passphrase ? '.chiffree' : ''}.json`;
+  link.download = backupFileName(options);
   document.body.appendChild(link);
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** Le navigateur sait-il envoyer un fichier vers une autre application (WhatsApp, Drive, e-mail…) ? */
+export function canShareBackup(): boolean {
+  try {
+    if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') return false;
+    const probe = new File(['{}'], 'test.json', { type: 'application/json' });
+    return Boolean(navigator.canShare?.({ files: [probe] }));
+  } catch {
+    return false;
+  }
+}
+
+export class ShareNotAllowedError extends Error {
+  constructor() {
+    super('Le navigateur a refusé le partage (délai dépassé). Le fichier peut être téléchargé à la place.');
+    this.name = 'ShareNotAllowedError';
+  }
+}
+
+/**
+ * Envoie la sauvegarde vers une autre application (feuille de partage du téléphone). C'est la
+ * seule copie qui sort réellement de l'appareil : Drive, e-mail, WhatsApp à soi-même…
+ * Renvoie `false` si l'utilisateur ferme la feuille sans envoyer (la date de sauvegarde n'est
+ * alors pas mise à jour).
+ */
+export async function shareBackup(options: { passphrase?: string } = {}): Promise<boolean> {
+  const blob = await exportBackupBlob(options.passphrase);
+  const file = new File([blob], backupFileName(options), { type: 'application/json' });
+  try {
+    await navigator.share({ files: [file], title: 'Sauvegarde GazPro' });
+  } catch (error) {
+    const name = (error as { name?: string })?.name;
+    if (name === 'AbortError') return false;
+    // Un export long peut faire expirer le geste de l'utilisateur exigé par le navigateur.
+    if (name === 'NotAllowedError') throw new ShareNotAllowedError();
+    throw error;
+  }
+  await saveSettings({ lastBackupAt: new Date().toISOString() });
+  return true;
 }
 
 /** Indique si le fichier est une sauvegarde chiffrée (mot de passe à demander). */
@@ -323,7 +454,17 @@ export async function readBackup(json: string, passphrase?: string) {
   return { data, settingsRows, hasCustomers, hasUsers };
 }
 
+/** H2 : un remplacement en bloc des données invalide les soldes en cache (même en cas d'échec). */
 export async function importBackup(json: string, passphrase?: string): Promise<void> {
+  try {
+    await importBackupUnchecked(json, passphrase);
+  } finally {
+    invalidateAggregates();
+  }
+}
+
+async function importBackupUnchecked(json: string, passphrase?: string): Promise<void> {
+  assertRoleCan(undefined, 'backup.import');
   const { data, settingsRows, hasCustomers, hasUsers } = await readBackup(json, passphrase);
   await db.transaction(
     'rw',
@@ -540,6 +681,15 @@ export async function importBackup(json: string, passphrase?: string): Promise<v
 }
 
 export async function clearHistory(): Promise<void> {
+  try {
+    await clearHistoryUnchecked();
+  } finally {
+    invalidateAggregates();
+  }
+}
+
+async function clearHistoryUnchecked(): Promise<void> {
+  assertRoleCan(undefined, 'data.reset');
   await db.transaction(
     'rw',
     [

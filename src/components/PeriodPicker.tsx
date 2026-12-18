@@ -76,7 +76,7 @@ export function PeriodPicker({
           <button
             type="button"
             onClick={() => onChange(rangeKey(today, today))}
-            className="ml-1 text-[11px] font-semibold text-brand-700 underline-offset-2 hover:underline"
+            className="ml-1 text-[12px] font-semibold text-brand-700 underline-offset-2 hover:underline"
           >
             Aujourd’hui
           </button>

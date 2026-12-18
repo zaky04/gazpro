@@ -172,7 +172,7 @@ function Kpi({
   return (
     <Card className={cx('flex flex-col justify-between border-t-2 p-4', accents[tone])}>
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+        <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-500">
           {label}
         </p>
         <span className={cx('shrink-0', tones[tone])}>{icon}</span>
@@ -180,7 +180,7 @@ function Kpi({
       <div className="mt-3">
         <p className="figure text-[27px] leading-none text-slate-900">{value}</p>
         {hint ? (
-          <p className="mt-2.5 text-[11px] leading-relaxed text-slate-500">{hint}</p>
+          <p className="mt-2.5 text-[12px] leading-relaxed text-slate-500">{hint}</p>
         ) : null}
       </div>
     </Card>
@@ -215,7 +215,7 @@ function SaleDetailModal({ saleId, onClose }: { saleId: number; onClose: () => v
         <p className="py-6 text-center text-sm text-slate-400">Chargement…</p>
       ) : (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+          <div className="flex flex-wrap items-center gap-2 text-[12px] text-slate-500">
             <Badge tone={data.sale.mode === 'exchange' ? 'brand' : 'amber'}>
               {data.sale.mode === 'exchange'
                 ? settings.labels.exchange
@@ -238,7 +238,7 @@ function SaleDetailModal({ saleId, onClose }: { saleId: number; onClose: () => v
                   <p className="text-[12.5px] font-semibold text-slate-800">
                     {productMap(data.productMap, item.productId)} × {item.qty}
                   </p>
-                  <p className="text-[10.5px] text-slate-400">
+                  <p className="text-[12px] text-slate-400">
                     {formatMoney(item.unitPrice)} / unité
                     {item.unitDeposit > 0
                       ? ` + ${formatMoney(item.unitDeposit)} ${settings.labels.deposit.toLowerCase()}`
@@ -277,11 +277,11 @@ function SaleDetailModal({ saleId, onClose }: { saleId: number; onClose: () => v
               </span>
               <span className="tabular-nums">{formatMoney(data.sale.total)}</span>
             </div>
-            <div className="flex justify-between text-[11px] text-slate-500">
+            <div className="flex justify-between text-[12px] text-slate-500">
               <span>{settings.labels.costPrice}</span>
               <span className="tabular-nums">{formatMoney(data.sale.costTotal)}</span>
             </div>
-            <div className="flex justify-between text-[11px] font-semibold text-brand-700">
+            <div className="flex justify-between text-[12px] font-semibold text-brand-700">
               <span>Marge</span>
               <span className="tabular-nums">
                 {formatMoney(data.sale.gasTotal - data.sale.costTotal)}
@@ -333,7 +333,7 @@ function PurchaseDetailModal({ purchaseId, onClose }: { purchaseId: number; onCl
       ) : (
         <div className="space-y-3">
           <p className="text-[13px] font-semibold text-slate-800">{data.supplierName}</p>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-[12px] text-slate-400">
             Enregistrée par {data.purchase.createdBy ?? 'non renseigné'}
           </p>
           {data.purchase.paymentMode === 'credit' ? (
@@ -348,7 +348,7 @@ function PurchaseDetailModal({ purchaseId, onClose }: { purchaseId: number; onCl
                     <p className="text-[12.5px] font-semibold text-slate-800">
                       {product?.name ?? 'Produit supprimé'} × {item.qty}
                     </p>
-                    <p className="text-[10.5px] text-slate-400">
+                    <p className="text-[12px] text-slate-400">
                       {formatMoney(item.unitCost)} / {settings.labels.bottle.toLowerCase()}
                       {item.emptiesReturned > 0
                         ? ` · ${item.emptiesReturned} ${settings.labels.emptyBottles.toLowerCase()} repris`
@@ -369,7 +369,7 @@ function PurchaseDetailModal({ purchaseId, onClose }: { purchaseId: number; onCl
             <span className="tabular-nums">{formatMoney(data.purchase.total)}</span>
           </div>
           {data.purchase.notes ? (
-            <p className="text-[11px] text-slate-500">{data.purchase.notes}</p>
+            <p className="text-[12px] text-slate-500">{data.purchase.notes}</p>
           ) : null}
         </div>
       )}
@@ -593,11 +593,11 @@ function ClosureModal({ onClose }: { onClose: () => void }) {
 
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2.5">
-            <p className="text-[10.5px] font-medium text-slate-500">Théorique en {settings.labels.cash.toLowerCase()}</p>
+            <p className="text-[12px] font-medium text-slate-500">Théorique en {settings.labels.cash.toLowerCase()}</p>
             <p className="mt-1 text-[17px] font-semibold tabular-nums text-slate-900">
               {formatMoney(summary.expected)}
             </p>
-            <p className="mt-0.5 text-[10px] text-slate-400">
+            <p className="mt-0.5 text-[12px] text-slate-400">
               Mouvement du jour : {summary.dayNet >= 0 ? '+' : ''}
               {formatMoney(summary.dayNet)}
             </p>
@@ -609,7 +609,7 @@ function ClosureModal({ onClose }: { onClose: () => void }) {
                 : 'rounded-md border border-red-200 bg-red-50/60 px-3 py-2.5'
             }
           >
-            <p className="text-[10.5px] font-medium text-slate-500">Écart</p>
+            <p className="text-[12px] font-medium text-slate-500">Écart</p>
             <p
               className={
                 Math.abs(difference) < 1
@@ -623,7 +623,7 @@ function ClosureModal({ onClose }: { onClose: () => void }) {
             <button
               type="button"
               onClick={() => setCounted(String(Math.max(0, Math.round(summary.expected))))}
-              className="mt-0.5 text-[10px] font-semibold text-brand-700 underline-offset-2 hover:underline"
+              className="mt-0.5 text-[12px] font-semibold text-brand-700 underline-offset-2 hover:underline"
             >
               Reprendre le théorique
             </button>
@@ -631,10 +631,10 @@ function ClosureModal({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="rounded-md border border-slate-200 bg-slate-50/50 px-3 py-2.5">
-          <p className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-slate-500">
+          <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-slate-500">
             Détail de la journée
           </p>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px]">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[12px]">
             {[
               [`${settings.labels.sales} encaissées`, summary.sales],
               [settings.labels.creditPayments, summary.payments],
@@ -658,13 +658,13 @@ function ClosureModal({ onClose }: { onClose: () => void }) {
 
         {summary.methods.length > 0 ? (
           <div className="rounded-md border border-clay-200 bg-clay-50/50 px-3 py-2.5">
-            <p className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-clay-700">
+            <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-clay-700">
               Encaissements hors {settings.labels.cash.toLowerCase()}
             </p>
-            <p className="mb-1.5 text-[10.5px] text-slate-500">
+            <p className="mb-1.5 text-[12px] text-slate-500">
               Ils ne sont pas dans la caisse à compter : vérifiez-les sur le téléphone de chaque service.
             </p>
-            <div className="space-y-1 text-[11px]">
+            <div className="space-y-1 text-[12px]">
               {summary.methods.map((row) => (
                 <div key={row.code} className="flex justify-between gap-2">
                   <span className="text-slate-600">{row.label}</span>
@@ -687,7 +687,7 @@ function ClosureModal({ onClose }: { onClose: () => void }) {
             maxLength={200}
           />
         </Field>
-        <p className="text-[10.5px] leading-snug text-slate-400">
+        <p className="text-[12px] leading-snug text-slate-400">
           Après clôture, aucune vente, dépense, règlement ou mouvement de caisse ne pourra plus être
           saisi à cette date. La journée pourra être rouverte depuis la liste ci-dessous.
         </p>
@@ -747,17 +747,17 @@ function ClosurePanel() {
         />
         <div className="grid gap-3 p-4 pt-3 sm:grid-cols-3 sm:p-5 sm:pt-3">
           <div className="rounded-md border border-slate-200 bg-slate-50/60 px-3.5 py-3">
-            <p className="text-[11px] font-medium text-slate-500">{settings.labels.cash} théorique</p>
+            <p className="text-[12px] font-medium text-slate-500">{settings.labels.cash} théorique</p>
             <p className="mt-1 text-[20px] font-semibold leading-none tabular-nums text-slate-900">
               {formatMoney(cashBalance)}
             </p>
           </div>
           <div className="rounded-md border border-slate-200 bg-slate-50/60 px-3.5 py-3">
-            <p className="text-[11px] font-medium text-slate-500">Journée en cours</p>
+            <p className="text-[12px] font-medium text-slate-500">Journée en cours</p>
             <p className="mt-1 text-[13px] font-semibold text-slate-800">
               {formatDate(new Date())}
             </p>
-            <p className="mt-0.5 text-[10.5px] text-slate-400">
+            <p className="mt-0.5 text-[12px] text-slate-400">
               {todayClosure
                 ? `Clôturée par ${todayClosure.closedBy ?? 'non renseigné'}`
                 : 'Ouverte : saisies autorisées'}
@@ -799,13 +799,13 @@ function ClosurePanel() {
                         <p className="text-[12.5px] font-semibold text-slate-800">
                           {formatDate(new Date(`${closure.day}T12:00:00`))}
                         </p>
-                        <p className="text-[10.5px] text-slate-400">
+                        <p className="text-[12px] text-slate-400">
                           Clôturée par {closure.closedBy ?? 'non renseigné'} ·{' '}
                           {formatDate(closure.closedAt)}
                           {closure.note ? ` · ${closure.note}` : ''}
                         </p>
                       </div>
-                      <div className="text-right text-[11px] text-slate-500">
+                      <div className="text-right text-[12px] text-slate-500">
                         <p>
                           Théorique {formatMoney(closure.expectedCash)} · Compté{' '}
                           {formatMoney(closure.countedCash)}
@@ -845,7 +845,7 @@ function ClosurePanel() {
                         </Button>
                       ) : null}
                     </div>
-                    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-slate-400">
+                    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-slate-400">
                       <span>{settings.labels.sales} : {formatMoney(closure.salesTotal)}</span>
                       <span>{settings.labels.creditPayments} : {formatMoney(closure.paymentsTotal)}</span>
                       <span>{settings.labels.expenses} : {formatMoney(closure.expensesTotal)}</span>
@@ -939,7 +939,7 @@ function ExportsPanel({ period }: { period: PeriodKey }) {
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-[12.5px] font-semibold text-slate-800">{item.title}</p>
-              <p className="mt-0.5 text-[11px] leading-snug text-slate-500">{item.description}</p>
+              <p className="mt-0.5 text-[12px] leading-snug text-slate-500">{item.description}</p>
             </div>
             <Button
               variant="outline"
@@ -952,7 +952,7 @@ function ExportsPanel({ period }: { period: PeriodKey }) {
           </div>
         ))}
       </div>
-      <p className="px-4 pb-4 text-[10.5px] leading-snug text-slate-400 sm:px-5">
+      <p className="px-4 pb-4 text-[12px] leading-snug text-slate-400 sm:px-5">
         Les fichiers sont générés localement, sans connexion. Le séparateur « ; » et l’encodage
         UTF-8 sont compatibles avec Excel en français.
       </p>
@@ -1432,7 +1432,7 @@ export function AccountingPage() {
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[480px] border-t border-slate-100 text-left">
                   <thead>
-                    <tr className="text-[11px] font-semibold text-slate-500">
+                    <tr className="text-[12px] font-semibold text-slate-500">
                       <th className="px-4 py-2">{settings.labels.product}</th>
                       <th className="px-3 py-2 text-center">Qté</th>
                       <th className="px-3 py-2 text-right">CA</th>
@@ -1445,7 +1445,7 @@ export function AccountingPage() {
                       <tr key={row.productId}>
                         <td className="px-4 py-2.5">
                           <p className="text-[12px] font-semibold text-slate-800">{row.name}</p>
-                          <p className="text-[10px] text-slate-400">{row.brandName}</p>
+                          <p className="text-[12px] text-slate-400">{row.brandName}</p>
                         </td>
                         <td className="px-3 py-2.5 text-center text-[12px] font-bold tabular-nums text-slate-700">
                           {row.qty}
@@ -1535,7 +1535,7 @@ export function AccountingPage() {
                     </div>
                   ))}
                   <div className="flex items-center justify-between border-t border-slate-200 pt-2">
-                    <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                    <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-500">
                       Flux net
                     </span>
                     <span
@@ -1555,13 +1555,13 @@ export function AccountingPage() {
                 <CardHeader title={`${settings.labels.expenses} par poste`} subtitle={report?.rangeLabel} />
                 <div className="space-y-2.5 px-4 pb-4 pt-2 sm:px-5">
                   {(report?.expenseRows ?? []).length === 0 && periodCommissions === 0 ? (
-                    <p className="py-3 text-center text-[11.5px] text-slate-400">
+                    <p className="py-3 text-center text-[12px] text-slate-400">
                       Aucun enregistrement sur la période.
                     </p>
                   ) : (
                     expenseBreakdown.map((row) => (
                       <div key={row.category}>
-                        <div className="flex justify-between text-[11px]">
+                        <div className="flex justify-between text-[12px]">
                           <span className="truncate text-slate-600">{row.category}</span>
                           <span className="shrink-0 font-semibold tabular-nums text-slate-700">
                             {formatMoney(row.amount)}
@@ -1592,7 +1592,7 @@ export function AccountingPage() {
             <CardHeader title={`Évolution des ${settings.labels.sales.toLowerCase()}`} subtitle={report?.rangeLabel} />
             <div className="px-4 pb-4 pt-3 sm:px-5">
               {daily.length <= 1 ? (
-                <p className="py-4 text-center text-[11.5px] text-slate-400">
+                <p className="py-4 text-center text-[12px] text-slate-400">
                   Sélectionnez une période plus large pour voir l’évolution.
                 </p>
               ) : (
@@ -1680,12 +1680,12 @@ export function AccountingPage() {
                   return (
                     <div key={key}>
                       <div className="flex items-center justify-between bg-slate-50/80 px-4 py-1.5 sm:px-5">
-                        <p className="text-[11px] font-semibold text-slate-500">
+                        <p className="text-[12px] font-semibold text-slate-500">
                           {isToday ? "Aujourd'hui" : formatDate(date)}
                         </p>
                         <p
                           className={cx(
-                            'text-[10.5px] font-bold tabular-nums',
+                            'text-[12px] font-bold tabular-nums',
                             dayTotal >= 0 ? 'text-brand-700' : 'text-slate-500',
                           )}
                         >
@@ -1725,7 +1725,7 @@ export function AccountingPage() {
                                   <p className="truncate text-[12.5px] font-semibold text-slate-800">
                                     {entry.title}
                                   </p>
-                                  <p className="truncate text-[10.5px] text-slate-400">
+                                  <p className="truncate text-[12px] text-slate-400">
                                     {entry.subtitle}
                                     {' · '}
                                     <span className="text-slate-500">
@@ -1751,7 +1751,7 @@ export function AccountingPage() {
                                   {entry.amount > 0 ? '+' : ''}
                                   {formatMoney(entry.amount)}
                                   {(entry.cashImpact ?? entry.amount) === 0 ? (
-                                    <span className="ml-1 text-[9.5px] font-medium uppercase tracking-wide">
+                                    <span className="ml-1 text-[12px] font-medium uppercase tracking-wide">
                                       hors caisse
                                     </span>
                                   ) : null}
@@ -1792,7 +1792,7 @@ export function AccountingPage() {
               </div>
             )}
           </Card>
-          <p className="mt-2 px-1 text-[10.5px] text-slate-400">
+          <p className="mt-2 px-1 text-[12px] text-slate-400">
             Touchez une opération pour voir le détail. La corbeille annule l’opération et
             recalcule stock et caisse sans rien effacer : un motif est demandé et l’annulation est journalisée.
           </p>
@@ -1830,7 +1830,7 @@ export function AccountingPage() {
                         <p className="truncate text-[12.5px] font-medium text-slate-800">
                           {expense.category}
                         </p>
-                        <p className="truncate text-[10.5px] text-slate-400">
+                        <p className="truncate text-[12px] text-slate-400">
                           {formatDate(expense.date)}
                           {expense.note ? ` · ${expense.note}` : ''}
                           {' · '}

@@ -41,10 +41,10 @@ export function InventorySheetModal({
               <LogoMark className="size-11" />
               <div className="leading-tight">
                 <p className="text-[17px] font-semibold text-slate-900">{store.storeName}</p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[12px] text-slate-500">
                   {store.labels.inventory} {inventory.number ?? ''} · {formatDate(inventory.date)}
                 </p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[12px] text-slate-500">
                   Compté par : ______________________
                 </p>
               </div>
@@ -63,7 +63,7 @@ export function InventorySheetModal({
             <p className="text-[15px] font-semibold text-slate-800">
               Feuille de comptage — {inventory.lines.length} produit(s)
             </p>
-            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
+            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-slate-500">
               <span>Théorique : {totalFull} {store.labels.fullBottles.toLowerCase()}</span>
               <span>{totalEmpty} {store.labels.emptyBottles.toLowerCase()}</span>
               <span>
@@ -74,9 +74,9 @@ export function InventorySheetModal({
             </div>
           </div>
 
-          <table className="mt-4 w-full border-collapse text-[11px]">
+          <table className="mt-4 w-full border-collapse text-[12px]">
             <thead>
-              <tr className="border-b border-slate-300 text-left text-[10px] uppercase tracking-[0.06em] text-slate-500">
+              <tr className="border-b border-slate-300 text-left text-[12px] uppercase tracking-[0.06em] text-slate-500">
                 <th className="py-1.5 pr-2 font-semibold">{store.labels.product}</th>
                 <th className="px-2 py-1.5 text-center font-semibold">Théorique</th>
                 <th className="px-2 py-1.5 text-center font-semibold">Compté</th>
@@ -88,7 +88,7 @@ export function InventorySheetModal({
                 <tr key={line.productId} className="border-b border-slate-100 align-top">
                   <td className="py-2 pr-2">
                     <p className="text-[12px] font-semibold text-slate-800">{line.productName}</p>
-                    <p className="text-[10px] text-slate-400">{line.brandName}</p>
+                    <p className="text-[12px] text-slate-400">{line.brandName}</p>
                   </td>
                   <td className="px-2 py-2 text-center tabular-nums text-slate-600">
                     <p>{line.expectedFull} {store.labels.fullBottles.toLowerCase()}</p>
@@ -102,11 +102,11 @@ export function InventorySheetModal({
                       </div>
                     ) : (
                       <div className="flex items-center justify-center gap-3">
-                        <span className="inline-flex items-center gap-1 text-[10.5px] text-slate-400">
+                        <span className="inline-flex items-center gap-1 text-[12px] text-slate-400">
                           {store.labels.fullBottles}
                           <span className="inline-block h-6 w-12 rounded border border-slate-300" />
                         </span>
-                        <span className="inline-flex items-center gap-1 text-[10.5px] text-slate-400">
+                        <span className="inline-flex items-center gap-1 text-[12px] text-slate-400">
                           {store.labels.emptyBottles}
                           <span className="inline-block h-6 w-12 rounded border border-slate-300" />
                         </span>
@@ -134,7 +134,7 @@ export function InventorySheetModal({
             </tbody>
           </table>
 
-          <div className="mt-6 flex items-end justify-between gap-6 text-[10.5px] text-slate-500">
+          <div className="mt-6 flex items-end justify-between gap-6 text-[12px] text-slate-500">
             <div>
               <p className="font-semibold text-slate-600">Observations</p>
               <div className="mt-1 h-12 w-64 rounded border border-dashed border-slate-300" />
@@ -146,7 +146,7 @@ export function InventorySheetModal({
           </div>
 
           {inventory.note ? (
-            <p className="mt-3 text-[10.5px] italic text-slate-500">{inventory.note}</p>
+            <p className="mt-3 text-[12px] italic text-slate-500">{inventory.note}</p>
           ) : null}
 
           <div className="no-print mt-5 flex gap-2">

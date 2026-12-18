@@ -64,7 +64,7 @@ function Variation({ now, before, inverse }: { now: number; before: number; inve
   const delta = now - before;
   const good = inverse ? delta <= 0 : delta >= 0;
   const text = before !== 0 ? `${delta >= 0 ? '+' : ''}${percent(delta, Math.abs(before))}` : 'nouveau';
-  return <span className={cx('text-[11px] font-semibold', good ? 'text-brand-700' : 'text-red-600')}>{text}</span>;
+  return <span className={cx('text-[12px] font-semibold', good ? 'text-brand-700' : 'text-red-600')}>{text}</span>;
 }
 
 function Line({
@@ -158,11 +158,11 @@ export function ResultsPage() {
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card className={cx('border-t-2 p-4', profitable ? 'border-t-brand-600' : 'border-t-red-500')}>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">Résultat net</p>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-500">Résultat net</p>
           <p className={cx('figure mt-3 text-[27px] leading-none', profitable ? 'text-slate-900' : 'text-red-600')}>
             {formatMoney(now.netResult)}
           </p>
-          <p className="mt-2.5 flex items-center gap-2 text-[11px] text-slate-500">
+          <p className="mt-2.5 flex items-center gap-2 text-[12px] text-slate-500">
             {hasActivity ? (
               <Badge tone={profitable ? 'brand' : 'rose'}>{profitable ? 'Bénéficiaire' : 'Déficitaire'}</Badge>
             ) : null}
@@ -171,25 +171,25 @@ export function ResultsPage() {
           </p>
         </Card>
         <Card className="border-t-2 border-t-slate-300 p-4">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">Chiffre d’affaires</p>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-500">Chiffre d’affaires</p>
           <p className="figure mt-3 text-[27px] leading-none text-slate-900">{formatMoney(now.revenue)}</p>
-          <p className="mt-2.5 text-[11px] text-slate-500">
+          <p className="mt-2.5 text-[12px] text-slate-500">
             {formatNumber(now.salesCount)} {settings.labels.sales.toLowerCase()} · {formatNumber(now.bottlesSold)} {settings.labels.bottles.toLowerCase()} · <Variation now={now.revenue} before={before.revenue} />
           </p>
         </Card>
         <Card className="border-t-2 border-t-clay-500 p-4">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">Marge brute</p>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-500">Marge brute</p>
           <p className="figure mt-3 text-[27px] leading-none text-slate-900">{formatMoney(now.grossMargin)}</p>
-          <p className="mt-2.5 text-[11px] text-slate-500">
+          <p className="mt-2.5 text-[12px] text-slate-500">
             Taux {percent(now.grossMargin, now.revenue)} · <Variation now={now.grossMargin} before={before.grossMargin} />
           </p>
         </Card>
         <Card className="border-t-2 border-t-slate-300 p-4">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">Seuil de rentabilité</p>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-500">Seuil de rentabilité</p>
           <p className="figure mt-3 text-[27px] leading-none text-slate-900">
             {now.breakEven === null ? '—' : formatMoney(now.breakEven)}
           </p>
-          <p className="mt-2.5 text-[11px] text-slate-500">
+          <p className="mt-2.5 text-[12px] text-slate-500">
             {now.breakEven === null
               ? 'Aucune vente sur la période'
               : now.revenue >= now.breakEven
@@ -202,15 +202,16 @@ export function ResultsPage() {
       <Card className={cx('mt-3 border-l-2 p-4', now.realizedResult >= 0 ? 'border-l-brand-600' : 'border-l-red-500')}>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">Bénéfice réalisé</p>
+            <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-500">Bénéfice réalisé</p>
             <p className={cx('figure mt-2 text-[27px] leading-none', now.realizedResult < 0 ? 'text-red-600' : 'text-slate-900')}>
               {formatMoney(now.realizedResult)}
             </p>
           </div>
-          <p className="max-w-xl text-[11.5px] leading-snug text-slate-500">
+          <p className="max-w-xl text-[12px] leading-snug text-slate-500">
             Résultat net {formatMoney(now.netResult)} moins {formatMoney(now.unrealizedMargin)} de marge pas encore
             effective : {percent(now.unpaidShare, 1)} du coût des bouteilles vendues est encore dû aux fournisseurs
-            ({formatMoney(finance?.supplierDebt ?? 0)} de dettes fournisseurs en cours). Le bénéfice devient réel quand vous les remboursez.
+            ({formatMoney(finance?.supplierDebt ?? 0)} de dettes fournisseurs en cours). Le bénéfice devient réel quand vous les remboursez.{' '}
+            <span className="text-slate-600">Estimation : la dette est répartie à parts égales sur tous les achats, ce n’est pas un chiffre comptable exact.</span>
           </p>
         </div>
       </Card>
@@ -230,7 +231,7 @@ export function ResultsPage() {
               />
             ) : (
               <div className="divide-y divide-slate-100">
-                <div className="grid grid-cols-[1fr_auto_auto_64px] gap-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
+                <div className="grid grid-cols-[1fr_auto_auto_64px] gap-3 pb-1 text-[12px] font-semibold uppercase tracking-[0.1em] text-slate-400">
                   <span />
                   <span>Période</span>
                   <span className="hidden w-28 text-right sm:block">Précédente</span>
@@ -280,12 +281,12 @@ export function ResultsPage() {
                     <div className="flex h-[80px] w-full items-start justify-center">
                       {m.netResult < 0 ? <div className="w-full rounded-[2px] bg-red-500" style={{ height: h }} /> : null}
                     </div>
-                    <span className="mt-1 text-[10px] text-slate-500">{m.label}</span>
+                    <span className="mt-1 text-[12px] text-slate-500">{m.label}</span>
                   </div>
                 );
               })}
             </div>
-            <p className="mt-1 text-[10.5px] text-slate-400">
+            <p className="mt-1 text-[12px] text-slate-400">
               Dernier mois : {formatMoney(months[months.length - 1]?.netResult ?? 0)}
             </p>
           </div>
@@ -296,7 +297,7 @@ export function ResultsPage() {
         <CardHeader title="Situation à ce jour" subtitle="Ce que le dépôt possède et ce qu’il doit" />
         <div className="grid gap-6 px-4 pb-4 sm:grid-cols-2 sm:px-5">
           <div>
-            <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-slate-500">Ce que le dépôt possède</p>
+            <p className="mb-1 text-[12px] font-semibold uppercase tracking-[0.1em] text-slate-500">Ce que le dépôt possède</p>
             {[
               [settings.labels.cash + ' (espèces)', pos.cash],
               ['Banque', pos.bank],
@@ -315,7 +316,7 @@ export function ResultsPage() {
             </div>
           </div>
           <div>
-            <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-slate-500">Ce que le dépôt doit</p>
+            <p className="mb-1 text-[12px] font-semibold uppercase tracking-[0.1em] text-slate-500">Ce que le dépôt doit</p>
             {[
               ['Dettes (fournisseurs, personnel, factures)', pos.supplierDebt],
               [`${settings.labels.deposit} à rembourser aux clients`, pos.depositLiability],
@@ -330,14 +331,14 @@ export function ResultsPage() {
               <span className="tabular-nums">{formatMoney(pos.liabilities)}</span>
             </div>
             <div className="mt-3 rounded-md border border-brand-200 bg-brand-50/60 px-3 py-2.5">
-              <p className="text-[10.5px] font-medium text-slate-500">Valeur nette du dépôt</p>
+              <p className="text-[12px] font-medium text-slate-500">Valeur nette du dépôt</p>
               <p className={cx('figure mt-1 text-[22px] leading-none', pos.netWorth < 0 && 'text-red-600')}>
                 {formatMoney(pos.netWorth)}
               </p>
             </div>
           </div>
         </div>
-        <p className="px-4 pb-4 text-[10.5px] leading-snug text-slate-400 sm:px-5">
+        <p className="px-4 pb-4 text-[12px] leading-snug text-slate-400 sm:px-5">
           Le stock ne compte que les bouteilles pleines, valorisées au dernier prix d’achat. Les consignes
           encaissées ne sont pas un revenu : elles figurent comme une dette envers les clients.
         </p>
