@@ -6,6 +6,8 @@ import { DialogProvider } from './components/Dialog';
 import { AuthGate } from './components/AuthGate';
 import { AuthProvider, useAuth } from './lib/auth-context';
 import type { Permission } from './lib/permissions';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { getSettings } from './db/db';
 
 /**
  * Les pages sont chargées à la demande : le premier écran reste léger et
@@ -45,6 +47,18 @@ const TeamPage = lazy(() => import('./pages/Team').then((m) => ({ default: m.Tea
 const SettingsPage = lazy(() =>
   import('./pages/Settings').then((m) => ({ default: m.SettingsPage })),
 );
+const SimpleHomePage = lazy(() =>
+  import('./pages/simple/SimpleHome').then((m) => ({ default: m.SimpleHomePage })),
+);
+const SimpleCollectPage = lazy(() =>
+  import('./pages/simple/SimpleCollect').then((m) => ({ default: m.SimpleCollectPage })),
+);
+const SimpleReceivePage = lazy(() =>
+  import('./pages/simple/SimpleReceive').then((m) => ({ default: m.SimpleReceivePage })),
+);
+const SimpleClosePage = lazy(() =>
+  import('./pages/simple/SimpleClose').then((m) => ({ default: m.SimpleClosePage })),
+);
 
 function RequirePermission({
   permission,
@@ -61,10 +75,13 @@ function RequirePermission({
 /** Le livreur n’a pas accès au tableau de bord : il ouvre directement sa tournée. */
 function HomePage() {
   const { can } = useAuth();
+  // Tant que les réglages ne sont pas lus, rien : pas de tableau de bord qui clignote avant les tuiles.
+  const settings = useLiveQuery(() => getSettings(), []);
+  if (!settings) return null;
   if (!can('dashboard.view')) {
     return <Navigate to={can('delivery.view') ? '/livraisons' : '/'} replace />;
   }
-  return <DashboardPage />;
+  return settings.simpleMode ? <SimpleHomePage /> : <DashboardPage />;
 }
 
 export function App() {
@@ -77,6 +94,38 @@ export function App() {
             <Routes>
               <Route element={<Layout />}>
                 <Route index element={<HomePage />} />
+                <Route
+                  path="tableau"
+                  element={
+                    <RequirePermission permission="dashboard.view">
+                      <DashboardPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="encaisser"
+                  element={
+                    <RequirePermission permission="credit.use">
+                      <SimpleCollectPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="recevoir"
+                  element={
+                    <RequirePermission permission="purchase.manage">
+                      <SimpleReceivePage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="fermer"
+                  element={
+                    <RequirePermission permission="cash.manage">
+                      <SimpleClosePage />
+                    </RequirePermission>
+                  }
+                />
                 <Route
                   path="vente"
                   element={

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { saveCustomer, updateCustomer } from '../db/db';
+import { useAuth } from '../lib/auth-context';
 import type { Customer, PriceLevel } from '../db/types';
 import { useSettings } from '../lib/hooks';
 import { Button, Field, inputCls, Modal, selectCls, textareaCls } from './ui';
@@ -30,6 +31,9 @@ export function CustomerModal({
   );
   const [priceLevel, setPriceLevel] = useState<PriceLevel>(customer?.priceLevel ?? 'retail');
   const [active, setActive] = useState(customer?.active ?? true);
+  const [creditAllowed, setCreditAllowed] = useState(!customer?.creditBlocked);
+  const { can } = useAuth();
+  const canManage = can('customer.manage');
   const [saving, setSaving] = useState(false);
 
   const limitValue = Math.max(0, Number.parseInt(creditLimit, 10) || 0);
@@ -53,6 +57,7 @@ export function CustomerModal({
           creditLimit: limitValue,
           creditDays: daysValue,
           priceLevel,
+          creditBlocked: !creditAllowed,
           active,
         });
         show('Client modifié.');
@@ -68,6 +73,7 @@ export function CustomerModal({
           creditLimit: limitValue,
           creditDays: daysValue,
           priceLevel,
+          creditBlocked: !creditAllowed,
         });
         show('Client ajouté.');
         onSaved?.(id);
@@ -161,6 +167,16 @@ export function CustomerModal({
             maxLength={300}
           />
         </Field>
+        {canManage ? (
+        <>
+        <label className="flex cursor-pointer items-center gap-2.5 text-[13px] font-semibold text-slate-800">
+          <input
+            type="checkbox"
+            checked={creditAllowed}
+            onChange={(event) => setCreditAllowed(event.target.checked)}
+          />
+          {settings.labels.credit} autorisé
+        </label>
         <div className="grid grid-cols-2 gap-3">
           <Field
             label={`Plafond de ${settings.labels.credit.toLowerCase()} (FCFA)`}
@@ -201,6 +217,13 @@ export function CustomerModal({
             <option value="wholesale">Gros / revendeur</option>
           </select>
         </Field>
+        </>
+        ) : (
+          <p className="rounded-md border-l-2 border-clay-500 bg-clay-50 px-3 py-2 text-[13px] text-clay-800">
+            Le {settings.labels.credit.toLowerCase()} et le tarif de ce {settings.labels.customer.toLowerCase()} sont
+            décidés par le gérant ou le patron.
+          </p>
+        )}
         {customer ? (
           <label className="flex cursor-pointer items-center gap-2.5 rounded-md border border-slate-200 px-3.5 py-2.5">
             <input

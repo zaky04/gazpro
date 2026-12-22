@@ -158,7 +158,7 @@ export function ResultsPage() {
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card className={cx('border-t-2 p-4', profitable ? 'border-t-brand-600' : 'border-t-red-500')}>
-          <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-500">Résultat net</p>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-500">{settings.simpleMode ? settings.labels.realGain : 'Résultat net'}</p>
           <p className={cx('figure mt-3 text-[27px] leading-none', profitable ? 'text-slate-900' : 'text-red-600')}>
             {formatMoney(now.netResult)}
           </p>
@@ -178,7 +178,7 @@ export function ResultsPage() {
           </p>
         </Card>
         <Card className="border-t-2 border-t-clay-500 p-4">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-500">Marge brute</p>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-500">{settings.simpleMode ? settings.labels.salesGain : 'Marge brute'}</p>
           <p className="figure mt-3 text-[27px] leading-none text-slate-900">{formatMoney(now.grossMargin)}</p>
           <p className="mt-2.5 text-[12px] text-slate-500">
             Taux {percent(now.grossMargin, now.revenue)} · <Variation now={now.grossMargin} before={before.grossMargin} />

@@ -139,7 +139,7 @@ export function DashboardPage() {
               {can('finance.view') ? (
                 <>
                   {' '}
-                  · marge {formatMoney(today?.margin ?? 0)} (
+                  · {settings.simpleMode ? settings.labels.salesGain.toLowerCase() : 'marge'} {formatMoney(today?.margin ?? 0)} (
                   {percent(today?.margin ?? 0, today?.revenue ?? 1)})
                 </>
               ) : null}
@@ -185,7 +185,7 @@ export function DashboardPage() {
         ) : null}
         {can('finance.view') ? (
           <KpiCard
-            label="Trésorerie"
+            label={settings.simpleMode ? settings.labels.moneyAvailable : 'Trésorerie'}
             value={formatMoney(cash)}
             hint={`Solde de ${settings.labels.cash.toLowerCase()} disponible`}
             icon={<Wallet className="size-4" />}
@@ -194,7 +194,7 @@ export function DashboardPage() {
         ) : null}
         {can('customer.view') ? (
           <KpiCard
-            label={`Créances ${settings.labels.customers.toLowerCase()}`}
+            label={settings.simpleMode ? settings.labels.owedToMe : `Créances ${settings.labels.customers.toLowerCase()}`}
             value={formatMoney(today?.receivables ?? 0)}
             hint={
               today?.debtorCount
@@ -219,7 +219,7 @@ export function DashboardPage() {
           <CardHeader
             title={`${settings.labels.sales} des 7 derniers jours`}
             subtitle={
-              week
+              week && can('finance.view')
                 ? `Chiffre d’affaires ${formatMoney(week.revenue)} · marge ${formatMoney(
                     week.margin,
                   )}`

@@ -750,6 +750,15 @@ export const DEFAULT_LABELS: StoreLabels = {
   unassigned: 'Non affecté',
   brand: 'Marque',
   brands: 'Marques',
+  simpleSell: 'Vendre',
+  simpleReceive: 'J’ai reçu du gaz',
+  simpleCollect: 'On m’a payé',
+  simpleClose: 'Fermer la journée',
+  owedToMe: 'On me doit',
+  moneyAvailable: 'Argent disponible',
+  moneyOut: 'Argent sorti',
+  salesGain: 'Gain sur les ventes',
+  realGain: 'Ce que j’ai vraiment gagné',
 };
 
 export const DEFAULT_SETTINGS: StoreSettings = {
@@ -775,6 +784,10 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   cashPeriodMode: 'month',
   cashPeriodDays: 7,
   bankAccountName: '',
+  simpleMode: false,
+  voiceEnabled: false,
+  cashDenominations: '10000,5000,2000,1000,500,200,100,50,25,10,5',
+  newCustomerCreditLimit: 0,
 };
 
 function readStringList(value: string | undefined, fallback: string[]): string[] {
@@ -831,6 +844,10 @@ export async function getSettings(): Promise<StoreSettings> {
       return Number.isFinite(days) && days >= 1 ? Math.min(366, days) : DEFAULT_SETTINGS.cashPeriodDays;
     })(),
     bankAccountName: map.get('bankAccountName') || '',
+    simpleMode: map.get('simpleMode') === 'true',
+    voiceEnabled: map.get('voiceEnabled') === 'true',
+    cashDenominations: map.get('cashDenominations') || DEFAULT_SETTINGS.cashDenominations,
+    newCustomerCreditLimit: Math.max(0, Number.parseInt(map.get('newCustomerCreditLimit') ?? '', 10) || 0),
   };
 }
 
@@ -1077,6 +1094,17 @@ export async function dayMethodTotals(
     }));
 }
 
+function sumCashUpTo(movements: { date: string; amount: number; method?: string }[], day: string): number {
+  return movements
+    .filter((movement) => dayKey(movement.date) <= day && isCashMovement(movement))
+    .reduce((sum, movement) => sum + movement.amount, 0);
+}
+
+/** Espèces qui doivent se trouver dans la caisse à la fin de la journée donnée. */
+export async function expectedCashFor(day: string): Promise<number> {
+  return sumCashUpTo(await db.cashMovements.toArray(), day);
+}
+
 export async function closeDay(input: {
   day: string;
   countedCash: number;
@@ -1092,10 +1120,7 @@ export async function closeDay(input: {
 
   const movements = await db.cashMovements.toArray();
   // La caisse comptée ne contient que les espèces ; les autres modes sont totalisés à part.
-  const bank = movements.filter(
-    (movement) => dayKey(movement.date) <= input.day && isCashMovement(movement),
-  );
-  const expectedCash = bank.reduce((sum, movement) => sum + movement.amount, 0);
+  const expectedCash = sumCashUpTo(movements, input.day);
   // Les écritures annulées et leurs contre-passations (type « void ») se compensent dans la caisse
   // attendue, mais ne doivent pas gonfler les totaux par catégorie de la journée.
   const today = movements.filter(
@@ -1427,6 +1452,7 @@ export async function setCustomerPrice(input: {
   price: number;
   updatedBy?: string;
 }): Promise<void> {
+  assertRoleCan(undefined, 'customer.manage');
   const price = Math.max(0, Math.round(input.price));
   const existing = await db.customerPrices
     .where('[customerId+productId]')
@@ -1455,6 +1481,7 @@ export async function setCustomerPrice(input: {
 }
 
 export async function deleteCustomerPrice(id: number): Promise<void> {
+  assertRoleCan(undefined, 'customer.manage');
   await db.customerPrices.delete(id);
 }
 
@@ -2169,10 +2196,23 @@ export async function saveCustomer(input: {
   creditLimit?: number;
   creditDays?: number;
   priceLevel?: 'retail' | 'wholesale';
+  creditBlocked?: boolean;
   active?: boolean;
 }): Promise<number> {
   const name = input.name.trim();
   if (!name) throw new Error('Indiquez le nom du client.');
+  // S1 : un compte sans `customer.manage` (vendeur) ne choisit ni le plafond, ni le délai, ni le tarif.
+  const role = getActorRole();
+  if (role !== undefined && !can(role, 'customer.manage')) {
+    const limit = (await getSettings()).newCustomerCreditLimit;
+    input = {
+      ...input,
+      creditLimit: limit,
+      creditDays: undefined,
+      priceLevel: undefined,
+      creditBlocked: limit <= 0,
+    };
+  }
   const duplicate = (await db.customers.toArray()).find(
     (row) => row.name.trim().toLowerCase() === name.toLowerCase(),
   );
@@ -2197,6 +2237,7 @@ export async function saveCustomer(input: {
         ? Math.round(input.creditDays!)
         : undefined,
     priceLevel: input.priceLevel === 'wholesale' ? 'wholesale' : undefined,
+    creditBlocked: input.creditBlocked ? true : undefined,
     active: input.active ?? true,
     createdAt: new Date().toISOString(),
   }))!;
@@ -2214,9 +2255,11 @@ export async function updateCustomer(
     creditLimit?: number;
     creditDays?: number;
     priceLevel?: 'retail' | 'wholesale';
+    creditBlocked?: boolean;
     active?: boolean;
   },
 ): Promise<void> {
+  assertRoleCan(undefined, 'customer.manage');
   const patch: Partial<Customer> = {};
   if (values.name !== undefined) {
     const name = values.name.trim();
@@ -2249,6 +2292,7 @@ export async function updateCustomer(
   if (values.priceLevel !== undefined) {
     patch.priceLevel = values.priceLevel === 'wholesale' ? 'wholesale' : undefined;
   }
+  if (values.creditBlocked !== undefined) patch.creditBlocked = values.creditBlocked || undefined;
   if (values.active !== undefined) patch.active = values.active;
   await db.customers.update(id, patch);
 }
@@ -2602,6 +2646,11 @@ export async function saveSale(input: SaveSaleInput): Promise<number> {
 
       const deliveryFee = Math.max(0, Math.round(input.deliveryFee ?? 0));
       const total = gasTotal + depositTotal + deliveryFee;
+      if (paymentMode === 'credit' && customer?.creditBlocked) {
+        throw new Error(
+          `${labels.credit} non autorisé pour ${customer.name} : un gérant doit d’abord l’ouvrir sur sa fiche.`,
+        );
+      }
       if (paymentMode === 'credit' && customer && customer.creditLimit && customer.creditLimit > 0) {
         const movements = await db.creditMovements
           .where('customerId')
@@ -2922,6 +2971,11 @@ export async function saveDelivery(input: SaveDeliveryInput): Promise<number> {
   const customer = input.customerId ? await db.customers.get(input.customerId) : undefined;
   const customerName = customer?.name ?? input.customerName?.trim() ?? '';
   if (!customerName) throw new Error('Indiquez le nom du client.');
+  if (paymentMode === 'credit' && customer?.creditBlocked) {
+    throw new Error(
+      `${labels.credit} non autorisé pour ${customer.name} : un gérant doit d’abord l’ouvrir sur sa fiche.`,
+    );
+  }
 
   const date = input.date ?? new Date().toISOString();
   const createdAt = new Date().toISOString();

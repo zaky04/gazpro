@@ -234,6 +234,14 @@ Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossie
   (`ref: commission:<id>`) dans la même transaction, plafonné au reste dû, interdit si
   journée clôturée.
 
+### Mode simple et droits sur les clients (22 déc. 2026)
+
+- Réglages `simpleMode`, `voiceEnabled`, `cashDenominations`, `newCustomerCreditLimit` (désactivés / 0 par défaut). En mode simple, l'accueil (`pages/simple/`) propose quatre tuiles (`/vente`, `/recevoir`, `/encaisser`, `/fermer`), le tableau de bord complet est sur `/tableau`, le livreur garde sa navigation.
+- Mots courants : libellés `simpleSell`, `simpleReceive`, `simpleCollect`, `simpleClose`, `owedToMe`, `moneyAvailable`, `moneyOut`, `salesGain`, `realGain` (modifiables dans Paramètres).
+- Voix : `lib/speech.ts` (synthèse vocale de l'appareil, français ; dioula à faire plus tard avec des messages enregistrés).
+- Un compte sans `customer.manage` ne choisit ni plafond, ni délai, ni tarif d'un client : plafond par défaut, ou `creditBlocked` si ce plafond vaut 0 (vérifié dans `saveCustomer`, `saveSale`, `saveDelivery`). Marge et valeur du stock réservées à `finance.view`.
+- Démonstration sur dépôt neuf : crée un catalogue marqué « (démo) ».
+
 ### Annulations tracées (P3, conception : `DESIGN-INTEGRITE.md`)
 
 - **Aucune écriture financière n'est supprimée** : `src/db/voids.ts` (`voidSale`, `voidPurchase`, `voidExpense`, `voidCreditPayment`, `voidSupplierPayment`, `voidCommissionPayment`, `voidEmptyReturn`, `voidCashEntry`, `reopenDay`).

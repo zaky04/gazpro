@@ -318,3 +318,9 @@ tests/            Tests Vitest de la logique métier (base IndexedDB simulée)
   motif obligatoire, journal d'audit visible dans Comptabilité). Gérant : le jour même ;
   propriétaire et administrateur : à tout moment ; vendeur et livreur : jamais.
 - Version `0.3.0`.
+
+## Mode simple
+
+Pour les personnes qui lisent peu : **Paramètres → Options du magasin → Mode simple**. L'accueil montre quatre grandes tuiles (vendre, réception de gaz, encaisser une dette, fermer la journée), les montants se saisissent billet par billet avec la monnaie à rendre en grand, et la fermeture répond « La caisse est juste » ou « Il manque … ». L'option **Lire les montants à voix haute** utilise la voix française du téléphone.
+
+Un vendeur ne peut plus ouvrir seul un crédit ni donner le tarif de gros à un nouveau client.

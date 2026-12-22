@@ -45,6 +45,8 @@ export interface Customer {
   creditDays?: number;
   /** Tarif appliqué par défaut : détail ou gros (absent = détail) */
   priceLevel?: PriceLevel;
+  /** Crédit non autorisé tant qu'un gérant ou le patron ne l'a pas ouvert. */
+  creditBlocked?: boolean;
   active: boolean;
   createdAt: string;
 }
@@ -617,6 +619,16 @@ export interface StoreLabels {
   unassigned: string;
   brand: string;
   brands: string;
+  /** Mots courants du mode simple */
+  simpleSell: string;
+  simpleReceive: string;
+  simpleCollect: string;
+  simpleClose: string;
+  owedToMe: string;
+  moneyAvailable: string;
+  moneyOut: string;
+  salesGain: string;
+  realGain: string;
 }
 
 export interface StoreSettings {
@@ -657,6 +669,14 @@ export interface StoreSettings {
   cashPeriodDays: number;
   /** Nom du compte bancaire proposé par défaut pour les versements. */
   bankAccountName: string;
+  /** Accueil à quatre tuiles, mots courants, monnaie à rendre. */
+  simpleMode: boolean;
+  /** Lit les montants à voix haute (synthèse vocale de l'appareil). */
+  voiceEnabled: boolean;
+  /** Billets et pièces utilisés au comptoir et au comptage, séparés par des virgules. */
+  cashDenominations: string;
+  /** Plafond donné à un client créé par un vendeur (0 = pas de crédit sans accord). */
+  newCustomerCreditLimit: number;
 }
 
 export type CashPeriodMode = 'week' | 'fortnight' | 'month' | 'custom';

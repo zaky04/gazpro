@@ -30,7 +30,7 @@ import { UpdateBanner } from './UpdateBanner';
 import { BackupReminder } from './DashboardNotices';
 import { ErrorBoundary } from './ErrorBoundary';
 
-function buildNav(labels: StoreLabels): {
+function buildNav(labels: StoreLabels, simple: boolean): {
   to: string;
   label: string;
   short: string;
@@ -41,7 +41,7 @@ function buildNav(labels: StoreLabels): {
   return [
     {
       to: '/',
-      label: 'Tableau de bord',
+      label: simple ? 'Accueil' : 'Tableau de bord',
       short: 'Accueil',
       icon: IconHome,
       permission: 'dashboard.view',
@@ -63,7 +63,7 @@ function buildNav(labels: StoreLabels): {
     },
     {
       to: '/clients',
-      label: `${labels.customers} & ${labels.credit.toLowerCase()}`,
+      label: simple ? labels.owedToMe : `${labels.customers} & ${labels.credit.toLowerCase()}`,
       short: labels.customers,
       icon: IconCustomers,
       permission: 'customer.view',
@@ -85,8 +85,8 @@ function buildNav(labels: StoreLabels): {
     },
     {
       to: '/achats',
-      label: labels.purchase,
-      short: labels.purchase,
+      label: simple ? labels.simpleReceive : labels.purchase,
+      short: simple ? labels.simpleReceive : labels.purchase,
       icon: IconPurchase,
       permission: 'purchase.manage',
     },
@@ -137,6 +137,7 @@ export function Layout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const [fullMenu, setFullMenu] = useState(false);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -161,10 +162,14 @@ export function Layout() {
     return () => window.removeEventListener('pointerdown', onPointerDown);
   }, [menuOpen]);
 
-  const visibleNav = buildNav(settings.labels).filter((item) => can(item.permission));
+  const visibleNav = buildNav(settings.labels, settings.simpleMode).filter((item) => can(item.permission));
   const mobilePrimary = visibleNav.filter((item) => item.to !== '/parametres');
-  const mobileNav = mobilePrimary.slice(0, 5);
-  const mobileMore = mobilePrimary.slice(5);
+  // Mode simple : l'accueil et la vente seulement ; le reste passe dans « Menu ».
+  // Le livreur, qui n'a pas d'accueil à tuiles, garde sa navigation.
+  const simple = settings.simpleMode && can('dashboard.view');
+  const primaryCount = simple ? 2 : 5;
+  const mobileNav = mobilePrimary.slice(0, primaryCount);
+  const mobileMore = mobilePrimary.slice(primaryCount);
   const mobileOverflow = [...mobileMore];
   const settingsNav = visibleNav.find((item) => item.to === '/parametres');
   if (settingsNav && !mobileOverflow.some((item) => item.to === '/parametres')) {
@@ -189,7 +194,7 @@ export function Layout() {
             Navigation
           </p>
           <nav className="space-y-0.5">
-            {visibleNav.map((item) => {
+            {(simple && !fullMenu ? visibleNav.slice(0, 2) : visibleNav).map((item) => {
               const Icon = item.icon;
               return (
                 <NavLink
@@ -223,6 +228,17 @@ export function Layout() {
               );
             })}
           </nav>
+          {simple ? (
+            <button
+              type="button"
+              onClick={() => setFullMenu((open) => !open)}
+              aria-expanded={fullMenu}
+              className="mt-2 flex h-9 w-full items-center gap-2.5 rounded-[4px] px-2.5 text-[13px] font-medium text-white/60 hover:bg-white/[0.05] hover:text-white"
+            >
+              <IconMore className="size-4 text-white/35" />
+              {fullMenu ? 'Réduire le menu' : 'Tout le menu'}
+            </button>
+          ) : null}
         </div>
 
         <div className="shrink-0 space-y-2.5 border-t border-white/10 p-3">
@@ -346,7 +362,10 @@ export function Layout() {
       <main className="pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-60">
         <div className="mx-auto w-full max-w-[1400px] px-4 py-5 sm:px-5 lg:px-7 lg:py-7">
           <UpdateBanner />
-          {location.pathname !== '/' ? <BackupReminder onlyUrgent /> : null}
+          {/* L'accueil et le tableau de bord affichent déjà leur propre rappel. */}
+          {!['/', '/tableau'].includes(location.pathname) && !(simple && ['/vente', '/encaisser', '/recevoir', '/fermer'].includes(location.pathname)) ? (
+            <BackupReminder onlyUrgent />
+          ) : null}
           <Suspense
             fallback={
               <div className="grid min-h-[55vh] place-items-center">
@@ -419,7 +438,7 @@ export function Layout() {
                 )}
               >
                 <IconMore className="size-[20px]" />
-                Plus
+                {simple ? 'Menu' : 'Plus'}
               </button>
               {moreOpen ? (
                 <div className="absolute bottom-full right-0 z-50 mb-2 w-52 rounded-[5px] border border-slate-200 bg-surface p-1.5 shadow-[0_16px_40px_-12px_rgba(30,37,45,0.3)]">

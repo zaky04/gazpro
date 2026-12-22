@@ -509,13 +509,15 @@ export function StockPage() {
           icon={<PackageOpen className="size-4" />}
           tone="slate"
         />
-        <Stat
-          label="Valeur du stock"
-          value={formatMoney(stockValue)}
-          hint={`${settings.labels.fullBottles.toLowerCase()} + ${settings.labels.deposit.toLowerCase()}`}
-          icon={<ArrowLeftRight className="size-4" />}
-          tone="amber"
-        />
+        {can('finance.view') ? (
+          <Stat
+            label="Valeur du stock"
+            value={formatMoney(stockValue)}
+            hint={`${settings.labels.fullBottles.toLowerCase()} + ${settings.labels.deposit.toLowerCase()}`}
+            icon={<ArrowLeftRight className="size-4" />}
+            tone="amber"
+          />
+        ) : null}
         <Stat
           label="Alertes"
           value={alertsCount}
@@ -578,7 +580,7 @@ export function StockPage() {
                 <th className="px-3 py-2.5 text-center">{settings.labels.emptyBottles}</th>
                 <th className="px-3 py-2.5 text-center">Seuil</th>
                 <th className="px-3 py-2.5 text-center">À recommander</th>
-                <th className="px-3 py-2.5 text-right">Valeur</th>
+                {can('finance.view') ? <th className="px-3 py-2.5 text-right">Valeur</th> : null}
                 <th className="px-5 py-2.5 text-right">Actions</th>
               </tr>
             </thead>
@@ -627,9 +629,11 @@ export function StockPage() {
                         <span className="text-[12px] text-slate-300">—</span>
                       )}
                     </td>
-                    <td className="px-3 py-3 text-right text-[12px] font-semibold tabular-nums text-slate-600">
-                      {formatMoney(row.full * row.purchasePrice + row.empty * row.depositPrice)}
-                    </td>
+                    {can('finance.view') ? (
+                      <td className="px-3 py-3 text-right text-[12px] font-semibold tabular-nums text-slate-600">
+                        {formatMoney(row.full * row.purchasePrice + row.empty * row.depositPrice)}
+                      </td>
+                    ) : null}
                     <td className="px-5 py-3">
                       <div className="flex items-center justify-end gap-1.5">
                         <Button

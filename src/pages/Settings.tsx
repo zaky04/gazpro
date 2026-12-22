@@ -66,6 +66,7 @@ import {
 import { MIN_PASSPHRASE_LENGTH } from '../lib/vault';
 import { askDialog, confirmDialog } from '../components/Dialog';
 import { loadDemoData } from '../db/demo';
+import { parseDenominations } from '../lib/cash';
 import { useInstallPrompt } from '../lib/install';
 import { usePwaUpdate, type UpdateCheckStatus } from '../lib/pwa';
 import { RoleBadge, initials } from '../components/AuthGate';
@@ -842,7 +843,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
   async function runDemo() {
     const ok = await confirmDialog({
       title: 'Ajouter des données de démonstration ?',
-      message: `${settings.labels.purchases}, ${settings.labels.sales.toLowerCase()} et ${settings.labels.expenses.toLowerCase()} sur 7 jours. Vos données actuelles sont conservées.`,
+      message: `${settings.labels.purchases}, ${settings.labels.sales.toLowerCase()} et ${settings.labels.expenses.toLowerCase()} sur 7 jours. Vos données actuelles sont conservées. Sur un dépôt neuf, deux bouteilles « (démo) » sont créées.`,
       confirmLabel: 'Ajouter',
     });
     if (!ok) return;
@@ -1148,6 +1149,15 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                 ['reserved', 'Produit réservé'],
                 ['deliveryFee', 'Frais de livraison'],
                 ['unassigned', 'Sans livreur'],
+                ['simpleSell', 'Mode simple : vendre'],
+                ['simpleReceive', 'Mode simple : réception'],
+                ['simpleCollect', 'Mode simple : encaisser une dette'],
+                ['simpleClose', 'Mode simple : fermer'],
+                ['owedToMe', 'Mode simple : créances'],
+                ['moneyAvailable', 'Mode simple : trésorerie'],
+                ['moneyOut', 'Mode simple : dépenses'],
+                ['salesGain', 'Mode simple : marge brute'],
+                ['realGain', 'Mode simple : résultat net'],
               ] as [keyof StoreLabels, string][]
             ).map(([key, label]) => (
               <Field key={key} label={label}>
@@ -1288,6 +1298,8 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
           </Field>
           {(
             [
+              ['simpleMode', 'Mode simple', 'Accueil à quatre grandes tuiles, mots de tous les jours, billets reçus et monnaie à rendre. Pour tous les comptes sauf le livreur.'],
+              ['voiceEnabled', 'Lire les montants à voix haute', 'Avec la voix française du téléphone. Sans elle, ou hors ligne sur certains appareils, rien n’est lu.'],
               ['accessoriesEnabled', 'Vendre des accessoires', 'Détendeurs, tuyaux… : articles sans consigne ni vide à rapporter.'],
               ['officialPriceAlert', 'Alerte prix officiel', 'Avertit au comptoir quand un prix dépasse le prix officiel du produit (la vente reste possible).'],
               ['dailySummaryEnabled', 'Résumé du jour par WhatsApp', 'Ajoute un bouton sur le tableau de bord, vers le téléphone du magasin.'],
@@ -1329,6 +1341,37 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
               </Field>
             </div>
           ) : null}
+          <Field
+            label="Billets et pièces"
+            hint="Séparés par des virgules. Utilisés par le mode simple au comptoir et au comptage de la caisse."
+          >
+            <input
+              className={inputCls}
+              inputMode="numeric"
+              defaultValue={settings.cashDenominations}
+              key={settings.cashDenominations}
+              onBlur={(event) => {
+                const list = parseDenominations(event.target.value);
+                if (list.length > 0) void saveOption({ cashDenominations: list.join(',') });
+              }}
+            />
+          </Field>
+          <Field
+            label={`Plafond des nouveaux ${settings.labels.customers.toLowerCase()} créés par un vendeur (FCFA)`}
+            hint={`0 = pas de ${settings.labels.credit.toLowerCase()} tant qu’un gérant ne l’a pas autorisé.`}
+          >
+            <input
+              type="number"
+              min={0}
+              inputMode="numeric"
+              className={inputCls}
+              defaultValue={settings.newCustomerCreditLimit}
+              key={settings.newCustomerCreditLimit}
+              onBlur={(event) =>
+                void saveOption({ newCustomerCreditLimit: Math.max(0, Number.parseInt(event.target.value, 10) || 0) })
+              }
+            />
+          </Field>
           <Field
             label="Rappel de sauvegarde (jours)"
             hint="Un bandeau apparaît sur le tableau de bord après ce délai sans export. 0 = pas de rappel."

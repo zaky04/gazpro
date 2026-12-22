@@ -477,6 +477,9 @@ export function CustomersPage() {
                         <p className="truncate text-[13px] font-semibold text-slate-800">{row.name}</p>
                         {row.priceLevel === 'wholesale' ? <Badge tone="amber">Tarif gros</Badge> : null}
                         {!row.active ? <Badge tone="slate">Inactif</Badge> : null}
+                        {row.creditBlocked ? (
+                          <Badge tone="rose">{settings.labels.credit} non autorisé</Badge>
+                        ) : null}
                         {row.balance > 0.5 ? (
                           <Badge tone="amber">Doit {formatMoney(row.balance)}</Badge>
                         ) : row.balance < -0.5 ? (

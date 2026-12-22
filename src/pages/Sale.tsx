@@ -36,12 +36,15 @@ import {
   EmptyState,
   Field,
   inputCls,
+  Modal,
   PageHeader,
   Segmented,
   selectCls,
 } from '../components/ui';
 import { ReceiptModal, type ReceiptData } from '../components/ReceiptModal';
 import { CustomerModal } from '../components/CustomerModal';
+import { CashTender, SpeakButton, useSpoken } from '../components/simple';
+import { spokenAmount } from '../lib/speech';
 import { CASH_VALUE, PaymentMethodField, type PaymentMethodValue } from '../components/PaymentMethodField';
 import { useToast } from '../components/Toast';
 
@@ -102,7 +105,11 @@ function CartContent({
   setDeliveryLandmark,
   deliveryNote,
   setDeliveryNote,
+  tendered,
+  setTendered,
 }: {
+  tendered: number;
+  setTendered: (value: number) => void;
   lines: ResolvedLine[];
   mode: SaleMode;
   paymentMode: PaymentMode;
@@ -120,6 +127,7 @@ function CartContent({
     balance: number;
     creditLimit?: number;
     creditDays?: number;
+    creditBlocked?: boolean;
     active: boolean;
     area?: string;
     address?: string;
@@ -162,7 +170,15 @@ function CartContent({
   const fee = channel === 'delivery' ? Math.max(0, Number.parseInt(deliveryFee, 10) || 0) : 0;
   const grandTotal = total + fee;
   const afterCredit = creditDue + grandTotal;
+  const creditBlocked = paymentMode === 'credit' && Boolean(selected?.creditBlocked);
   const overLimit = paymentMode === 'credit' && creditLimit > 0 && afterCredit > creditLimit;
+  const tenderShown =
+    settings.simpleMode &&
+    channel === 'counter' &&
+    paymentMode === 'cash' &&
+    pay.method === 'cash' &&
+    lines.length > 0;
+  const tenderShort = tenderShown && tendered > 0 && tendered < grandTotal;
 
   return (
     <div className="flex h-full flex-col">
@@ -174,7 +190,7 @@ function CartContent({
           <div>
             <p className="text-[16px] font-medium leading-tight text-slate-900">Panier</p>
             <p className="text-[12px] text-slate-500">
-              {totalQty} {settings.labels.bottles.toLowerCase()} ·{' '}
+              {totalQty} {(totalQty > 1 ? settings.labels.bottles : settings.labels.bottle).toLowerCase()} ·{' '}
               {mode === 'exchange'
                 ? settings.labels.exchange.toLowerCase()
                 : settings.labels.withBottle.toLowerCase()}
@@ -546,6 +562,7 @@ function CartContent({
                     ? ` doit déjà ${formatMoney(creditDue)}.`
                     : ' n’a aucune dette en cours.'}
                 </p>
+                {creditBlocked ? null : (
                 <p className="mt-0.5">
                   Après cette opération, sa dette sera de{' '}
                   <span className="font-semibold">{formatMoney(afterCredit)}</span>
@@ -558,6 +575,7 @@ function CartContent({
                     '.'
                   )}
                 </p>
+                )}
                 {creditLimit > 0 ? (
                   <p className={overLimit ? 'mt-0.5 font-semibold' : 'mt-0.5'}>
                     {overLimit
@@ -645,6 +663,16 @@ function CartContent({
           </div>
         </div>
 
+        {tenderShown ? (
+          <CashTender due={grandTotal} received={tendered} onChange={setTendered} />
+        ) : null}
+
+        {creditBlocked ? (
+          <p role="alert" className="rounded-md border-l-2 border-red-600 bg-red-50 px-3 py-2 text-[13px] font-semibold text-red-700">
+            {settings.labels.credit} non autorisé : le gérant doit d’abord l’ouvrir sur la fiche.
+          </p>
+        ) : null}
+
         <Button
           className="w-full"
           size="lg"
@@ -652,6 +680,8 @@ function CartContent({
           disabled={
             lines.length === 0 ||
             saving ||
+            creditBlocked ||
+            tenderShort ||
             (channel === 'delivery' && !customerId) ||
             (channel === 'counter' && paymentMode === 'credit' && !customerId) ||
             overLimit
@@ -684,7 +714,7 @@ function CartContent({
         ) : mode === 'exchange' ? (
           <p className="text-center text-[12px] leading-snug text-slate-400">
             {totalQty > 0
-              ? `${totalQty} ${settings.labels.emptyBottles.toLowerCase()} seront rapportées et remises en stock.`
+              ? `${settings.labels.emptyBottles} rapportées et remises en stock : ${totalQty}.`
               : `Le client rapporte une ${settings.labels.emptyBottle.toLowerCase()} en ${settings.labels.exchange.toLowerCase()}.`}
           </p>
         ) : (
@@ -731,6 +761,9 @@ export function SalePage() {
   const [cartOpen, setCartOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
+  const [tendered, setTendered] = useState(0);
+  /** Mode simple : écran de confirmation après l'encaissement. */
+  const [done, setDone] = useState<{ total: number; received: number; credit: boolean; receipt: ReceiptData } | null>(null);
 
   useEffect(() => {
     if (!customerId) return;
@@ -944,7 +977,7 @@ export function SalePage() {
       });
       const date = new Date().toISOString();
       const savedSale = await db.sales.get(saleId);
-      setReceipt({
+      const receiptData: ReceiptData = {
         saleId,
         number: savedSale?.number,
         date,
@@ -974,7 +1007,18 @@ export function SalePage() {
         total,
         store: settings,
         userName: user?.name,
-      });
+      };
+      if (settings.simpleMode) {
+        setDone({
+          total,
+          received: paymentMode === 'cash' && pay.method === 'cash' ? tendered : 0,
+          credit: paymentMode === 'credit',
+          receipt: receiptData,
+        });
+      } else {
+        setReceipt(receiptData);
+      }
+      setTendered(0);
       setCart([]);
       setCustomer('');
       setCustomerId(null);
@@ -998,11 +1042,36 @@ export function SalePage() {
     }
   }
 
+  const doneChange = done && done.received > done.total ? done.received - done.total : 0;
+  useSpoken(
+    done
+      ? done.credit
+        ? `Vente à crédit enregistrée, ${spokenAmount(done.total)}.`
+        : doneChange > 0
+          ? `Vente enregistrée. Rendez ${spokenAmount(doneChange)}.`
+          : `Vente enregistrée, ${spokenAmount(done.total)}.`
+      : null,
+  );
+
+  // Panier vidé : les billets saisis pour lui ne valent plus.
+  useEffect(() => {
+    if (cart.length === 0) setTendered(0);
+  }, [cart.length]);
+
   const cartProps = {
+    tendered,
+    setTendered,
     lines,
     mode,
     paymentMode,
-    setPaymentMode,
+    setPaymentMode: (value: PaymentMode) => {
+      // Un client choisi pour un crédit ne doit pas laisser son tarif à une vente anonyme.
+      if (value === 'cash' && paymentMode === 'credit' && channel === 'counter') {
+        setCustomer('');
+        setCustomerId(null);
+      }
+      setPaymentMode(value);
+    },
     pay,
     setPay,
     customer,
@@ -1267,11 +1336,55 @@ export function SalePage() {
         <CustomerModal
           customer={null}
           onClose={() => setCustomerModal(false)}
-          onSaved={(id) => {
+          onSaved={async (id) => {
             setCustomerId(id);
-            if (channel === 'counter') setPaymentMode('credit');
+            // Un vendeur ne peut pas ouvrir de crédit : la vente reste alors au comptant.
+            const created = await db.customers.get(id);
+            if (created?.creditBlocked) setCustomer(created.name);
+            else if (channel === 'counter') setPaymentMode('credit');
           }}
         />
+      ) : null}
+
+      {done ? (
+        <Modal open title="Vente enregistrée" onClose={() => setDone(null)}>
+          <div className="space-y-3 text-center">
+            <CheckCircle2 className="mx-auto size-20 text-emerald-700" />
+            <p className="figure text-[30px] font-bold">{formatMoney(done.total)}</p>
+            {done.credit ? (
+              <p className="text-[18px] font-semibold text-clay-800">
+                {settings.labels.credit} · {done.receipt.customer}
+              </p>
+            ) : doneChange > 0 ? (
+              <div className="rounded-lg border-2 border-clay-500 bg-clay-50 p-4">
+                <p className="text-[16px] font-semibold">Monnaie à rendre</p>
+                <p className="figure text-[44px] font-bold leading-tight text-clay-800">{formatMoney(doneChange)}</p>
+              </div>
+            ) : null}
+            <div className="flex justify-center">
+              <SpeakButton
+                text={
+                  doneChange > 0
+                    ? `Rendez ${spokenAmount(doneChange)}`
+                    : `Total : ${spokenAmount(done.total)}`
+                }
+              />
+            </div>
+            <Button className="w-full" size="lg" onClick={() => setDone(null)}>
+              Nouvelle vente
+            </Button>
+            <Button
+              className="w-full"
+              variant="outline"
+              onClick={() => {
+                setReceipt(done.receipt);
+                setDone(null);
+              }}
+            >
+              Voir le reçu
+            </Button>
+          </div>
+        </Modal>
       ) : null}
 
       <ReceiptModal data={receipt} onClose={() => setReceipt(null)} />

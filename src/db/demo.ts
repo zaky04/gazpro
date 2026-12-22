@@ -69,10 +69,6 @@ function randomInt(min: number, max: number): number {
 export async function loadDemoData(createdBy?: string): Promise<void> {
   const settings = await getSettings();
   const labels = settings.labels;
-  const [suppliers, products] = await Promise.all([db.suppliers.toArray(), db.products.toArray()]);
-  if (suppliers.length === 0 || products.length === 0) {
-    throw new Error('Ajoutez d’abord au moins un fournisseur et un produit.');
-  }
 
   // B27 : la démonstration n'est réservée qu'à une base sans aucune opération réelle.
   const [salesCount, purchasesCount, movementsCount, cashCount, expensesCount, deliveriesCount] =
@@ -90,6 +86,35 @@ export async function loadDemoData(createdBy?: string): Promise<void> {
     );
   }
 
+  // Dépôt neuf : la démonstration apporte son propre catalogue, marqué « (démo) » et supprimable.
+  const createdAt = new Date().toISOString();
+  if ((await db.suppliers.count()) === 0) {
+    await db.suppliers.add({ name: `${labels.supplier} (démo)`, createdAt });
+  }
+  const suppliers = await db.suppliers.toArray();
+  if ((await db.products.count()) === 0) {
+    const brandName = `${labels.brand} (démo)`;
+    const brandId =
+      (await db.brands.toArray()).find((brand) => brand.name === brandName)?.id ??
+      (await db.brands.add({ name: brandName, active: true, createdAt }))!;
+    for (const [name, purchasePrice, salePrice, depositPrice] of [
+      ['B6', 1840, 2000, 6000],
+      ['B12', 4900, 5200, 15000],
+    ] as const) {
+      await db.products.add({
+        brandId,
+        supplierId: suppliers[0].id!,
+        name: `${name} (démo)`,
+        purchasePrice,
+        salePrice,
+        depositPrice,
+        lowStock: 5,
+        active: true,
+        createdAt,
+      });
+    }
+  }
+  const products = await db.products.toArray();
   const activeProducts = products.filter((p) => p.active);
   if (activeProducts.length === 0) {
     throw new Error('Activez au moins un produit pour charger la démonstration.');

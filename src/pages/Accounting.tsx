@@ -1349,14 +1349,14 @@ export function AccountingPage() {
               tone="brand"
             />
             <Kpi
-              label="Marge brute"
+              label={settings.simpleMode ? settings.labels.salesGain : 'Marge brute'}
               value={formatMoney(report?.margin ?? 0)}
               hint={`Coût marchandises : ${formatMoney(report?.cost ?? 0)}`}
               icon={<TrendingUp className="size-4" />}
               tone="brand"
             />
             <Kpi
-              label={settings.labels.expenses}
+              label={settings.simpleMode ? settings.labels.moneyOut : settings.labels.expenses}
               value={formatMoney(report?.expenses ?? 0)}
               hint={`${report?.expenseRows.length ?? 0} poste(s)`}
               icon={<Receipt className="size-4" />}
@@ -1374,14 +1374,14 @@ export function AccountingPage() {
               tone="amber"
             />
             <Kpi
-              label="Résultat net"
+              label={settings.simpleMode ? settings.labels.realGain : 'Résultat net'}
               value={formatMoney((report?.net ?? 0) - periodCommissions)}
               hint={`Marge brute${(report?.deliveryFees ?? 0) > 0 ? ` + frais de livraison (${formatMoney(report!.deliveryFees)})` : ''} − ${settings.labels.expenses.toLowerCase()} − ${settings.labels.commissions.toLowerCase()}`}
               icon={<TrendingUp className="size-4" />}
               tone={(report?.net ?? 0) - periodCommissions >= 0 ? 'brand' : 'rose'}
             />
             <Kpi
-              label="Trésorerie"
+              label={settings.simpleMode ? settings.labels.moneyAvailable : 'Trésorerie'}
               value={formatMoney(report?.cashBalance ?? 0)}
               hint={
                 (report?.methods.length ?? 0) > 1
@@ -1396,7 +1396,7 @@ export function AccountingPage() {
               tone={(report?.cashBalance ?? 0) < 0 ? 'rose' : 'amber'}
             />
             <Kpi
-              label={`Créances (${settings.labels.credit.toLowerCase()})`}
+              label={settings.simpleMode ? settings.labels.owedToMe : `Créances (${settings.labels.credit.toLowerCase()})`}
               value={formatMoney(report?.receivables ?? 0)}
               hint={`${report?.debtorCount ?? 0} ${settings.labels.customers.toLowerCase()} débiteur(s)`}
               icon={<CreditCard className="size-4" />}
