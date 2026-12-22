@@ -17,6 +17,8 @@ const ACTION_LABELS: Record<AuditEntry['action'], string> = {
   reset: 'Remise à zéro',
   brand_swap_close: 'Échange de marque clôturé',
   anonymous_refund: 'Consigne remboursée sans client',
+  commission_freeze: 'Commissions du mois figées',
+  commission_unfreeze: 'Commissions du mois débloquées',
 };
 
 /** Lecture seule du journal d'audit : qui a annulé quoi, quand et pourquoi. */

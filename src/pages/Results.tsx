@@ -211,7 +211,7 @@ export function ResultsPage() {
             Résultat net {formatMoney(now.netResult)} moins {formatMoney(now.unrealizedMargin)} de marge pas encore
             effective : {percent(now.unpaidShare, 1)} du coût des bouteilles vendues est encore dû aux fournisseurs
             ({formatMoney(finance?.supplierDebt ?? 0)} de dettes fournisseurs en cours). Le bénéfice devient réel quand vous les remboursez.{' '}
-            <span className="text-slate-600">Estimation : la dette est répartie à parts égales sur tous les achats, ce n’est pas un chiffre comptable exact.</span>
+            <span className="text-slate-600">Calcul « premier entré, premier sorti » : les règlements soldent les achats les plus anciens, les ventes consomment les arrivages dans l’ordre.</span>
           </p>
         </div>
       </Card>

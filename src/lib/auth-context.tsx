@@ -74,10 +74,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const lastActivity = useRef(Date.now());
 
   // La couche données applique le rôle de la session même si un écran oublie de le transmettre.
-  useEffect(() => {
-    setActorRole(user?.role);
-    return () => setActorRole(undefined);
-  }, [user]);
+  // Posé pendant le rendu : les effets des écrans enfants s'exécutent avant ceux de ce composant.
+  setActorRole(user?.role);
 
   useEffect(() => {
     let cancelled = false;

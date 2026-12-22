@@ -36,7 +36,7 @@ import { CASH_PERIOD_MODES, LOGO_STYLES } from '../db/types';
 import { LOGO_STYLE_LABELS, LogoGlyph } from '../components/Logo';
 import { useSettings, useStock } from '../lib/hooks';
 import { useAuth } from '../lib/auth-context';
-import { isTrivialPin, isValidPin, removeUser, TRIVIAL_PIN_MESSAGE, updateUser, verifyUserPin } from '../lib/auth';
+import { changeOwnPin as updateOwnPin, isTrivialPin, isValidPin, removeUser, TRIVIAL_PIN_MESSAGE } from '../lib/auth';
 import { ROLE_LABELS } from '../lib/permissions';
 import { formatDateTime, formatMoney, percent } from '../lib/format';
 import { cx } from '../lib/cx';
@@ -599,12 +599,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
     }
     setSavingPin(true);
     try {
-      const fresh = await db.users.get(currentUser.id!);
-      if (!fresh || !(await verifyUserPin(fresh, currentPin))) {
-        show('Code PIN actuel incorrect.', 'error');
-        return;
-      }
-      await updateUser(currentUser.id!, { pin: newPin });
+      await updateOwnPin(currentUser.id!, currentPin, newPin);
       setCurrentPin('');
       setNewPin('');
       setConfirmPin('');

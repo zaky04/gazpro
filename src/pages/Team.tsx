@@ -11,7 +11,10 @@ import {
 } from 'lucide-react';
 import {
   loadCommissionPayments,
+  freezeCommissionMonth,
+  isCommissionMonthFrozen,
   loadSellerPerformance,
+  unfreezeCommissionMonth,
   monthKeyOf,
   saveCommissionPayment,
 } from '../db/db';
@@ -36,6 +39,7 @@ import {
 import { RoleBadge } from '../components/AuthGate';
 import { useToast } from '../components/Toast';
 import { useVoidDialog } from '../components/VoidModal';
+import { askDialog, confirmDialog } from '../components/Dialog';
 import { HistoryButton } from '../components/HistoryButton';
 import { voidCommissionPayment } from '../db/voids';
 
@@ -249,9 +253,9 @@ function CommissionModal({
 /** Page « Équipe & commissions » : objectifs, performance et versements. */
 export function TeamPage() {
   const settings = useSettings();
-  const { can } = useAuth();
-  const { askVoid, canVoid, dialog } = useVoidDialog();
+  const { can, user } = useAuth();
   const { show } = useToast();
+  const { askVoid, canVoid, dialog } = useVoidDialog();
   const [month, setMonth] = useState(monthKeyOf());
   const [payFor, setPayFor] = useState<SellerPerformance | null>(null);
 
@@ -261,6 +265,40 @@ export function TeamPage() {
     [month],
     [] as CommissionPayment[],
   );
+
+  const frozen = useLiveQuery(() => isCommissionMonthFrozen(month), [month], false);
+  const monthEnded = month < monthKeyOf();
+
+  async function freeze() {
+    const ok = await confirmDialog({
+      title: `Figer ${monthLabel(month)} ?`,
+      message: `Le chiffre d’affaires et les taux de ce mois ne changeront plus, même si une ${settings.labels.sale.toLowerCase()} est annulée ensuite.`,
+      confirmLabel: 'Figer le mois',
+    });
+    if (!ok) return;
+    try {
+      await freezeCommissionMonth(month, { createdBy: user?.name, actorRole: user?.role });
+      show('Mois figé.');
+    } catch (error) {
+      show(error instanceof Error ? error.message : 'Opération impossible.', 'error');
+    }
+  }
+
+  async function unfreeze() {
+    const reason = await askDialog({
+      title: `Débloquer ${monthLabel(month)}`,
+      label: 'Motif',
+      minLength: 3,
+      confirmLabel: 'Débloquer',
+    });
+    if (reason === null) return;
+    try {
+      await unfreezeCommissionMonth(month, { reason, createdBy: user?.name, actorRole: user?.role });
+      show('Mois débloqué : les montants sont recalculés.');
+    } catch (error) {
+      show(error instanceof Error ? error.message : 'Opération impossible.', 'error');
+    }
+  }
 
   const revenue = rows.reduce((sum, row) => sum + row.revenue, 0);
   const targetTotal = rows.reduce((sum, row) => sum + (row.salesTarget ?? 0), 0);
@@ -293,6 +331,21 @@ export function TeamPage() {
               value={month}
               onChange={(event) => setMonth(event.target.value || monthKeyOf())}
             />
+            {monthEnded && frozen ? (
+              <span className="whitespace-nowrap">
+                <Badge tone="brand">Mois figé</Badge>
+              </span>
+            ) : null}
+            {monthEnded && !frozen && can('cash.manage') ? (
+              <Button size="sm" variant="outline" onClick={() => void freeze()}>
+                Figer le mois
+              </Button>
+            ) : null}
+            {monthEnded && frozen && can('users.manage') ? (
+              <Button size="sm" variant="outline" onClick={() => void unfreeze()}>
+                Débloquer
+              </Button>
+            ) : null}
           </div>
         }
       />

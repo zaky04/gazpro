@@ -7,7 +7,7 @@ import {
   type WalletTotals,
 } from './aggregates';
 import { can, type Permission } from '../lib/permissions';
-import { getActorRole } from '../lib/actor';
+import { getActorRole, isActorRequired } from '../lib/actor';
 import type {
   MethodTotal,
   PaymentMethod,
@@ -1019,7 +1019,7 @@ export async function isDayClosed(date: string | Date): Promise<boolean> {
 export function assertRoleCan(role: UserRole | undefined, permission: Permission): void {
   // Sécurité : sans rôle transmis, on retombe sur celui de la session ouverte (voir `lib/actor.ts`).
   const effective = role ?? getActorRole();
-  if (effective !== undefined && !can(effective, permission)) {
+  if (effective === undefined ? isActorRequired() : !can(effective, permission)) {
     throw new Error('Vous n’avez pas le droit d’effectuer cette opération.');
   }
 }
@@ -1935,12 +1935,93 @@ function salesStatsFor(
   return { count, revenue, margin };
 }
 
-async function commissionDueFor(user: User, period: string): Promise<number> {
-  const rate = user.commissionRate ?? 0;
-  if (rate <= 0) return 0;
-  const sales = await db.sales.toArray();
-  const { revenue } = salesStatsFor(sales, user, period);
-  return Math.round((revenue * rate) / 100);
+/*
+ * M5 : une fois un mois terminé, ses commissions peuvent être « figées » : chiffre d'affaires et
+ * taux de chaque membre sont photographiés (table `settings`, donc sauvegardés avec le reste). Une
+ * annulation tardive ou un changement de taux ne modifie alors plus ce qui est dû pour ce mois.
+ */
+type FrozenCommissions = Record<string, { salesCount: number; revenue: number; margin: number; rate: number }>;
+
+export const COMMISSION_FROZEN_PREFIX = 'commission:frozen:';
+
+async function readFrozenCommissions(period: string): Promise<FrozenCommissions | undefined> {
+  const row = await db.settings.get(`${COMMISSION_FROZEN_PREFIX}${period}`);
+  if (!row) return undefined;
+  try {
+    return JSON.parse(row.value) as FrozenCommissions;
+  } catch {
+    return undefined;
+  }
+}
+
+async function snapshotCommissions(period: string): Promise<FrozenCommissions> {
+  const [users, sales] = await Promise.all([db.users.toArray(), db.sales.toArray()]);
+  const snapshot: FrozenCommissions = {};
+  for (const user of users) {
+    const stat = salesStatsFor(sales, user, period);
+    snapshot[String(user.id)] = {
+      salesCount: stat.count,
+      revenue: stat.revenue,
+      margin: stat.margin,
+      rate: user.commissionRate ?? 0,
+    };
+  }
+  return snapshot;
+}
+
+/** Écrit la photo d'un mois et la trace ; à appeler dans une transaction `settings` + `auditLog`. */
+async function writeFrozenCommissions(period: string, snapshot: FrozenCommissions, by?: string): Promise<void> {
+  const key = `${COMMISSION_FROZEN_PREFIX}${period}`;
+  if (await db.settings.get(key)) return;
+  await db.settings.put({ key, value: JSON.stringify(snapshot) });
+  await db.auditLog.add({
+    at: new Date().toISOString(),
+    userName: by,
+    action: 'commission_freeze',
+    entity: 'commission',
+    summary: `Commissions de ${period} figées`,
+  });
+}
+
+export async function freezeCommissionMonth(
+  period: string,
+  options: { createdBy?: string; actorRole?: UserRole } = {},
+): Promise<void> {
+  assertRoleCan(options.actorRole, 'cash.manage');
+  if (!/^\d{4}-\d{2}$/.test(period) || period >= monthKeyOf()) {
+    throw new Error('Seul un mois terminé peut être figé.');
+  }
+  const snapshot = await snapshotCommissions(period);
+  await db.transaction('rw', [db.settings, db.auditLog], () =>
+    writeFrozenCommissions(period, snapshot, options.createdBy),
+  );
+}
+
+/** Débloque un mois figé (erreur à corriger) : réservé à l'administrateur et au propriétaire, motivé. */
+export async function unfreezeCommissionMonth(
+  period: string,
+  options: { reason: string; createdBy?: string; actorRole?: UserRole },
+): Promise<void> {
+  assertRoleCan(options.actorRole, 'users.manage');
+  const reason = options.reason.trim();
+  if (reason.length < 3) throw new Error('Indiquez le motif (au moins 3 caractères).');
+  await db.transaction('rw', [db.settings, db.auditLog], async () => {
+    const key = `${COMMISSION_FROZEN_PREFIX}${period}`;
+    if (!(await db.settings.get(key))) return;
+    await db.settings.delete(key);
+    await db.auditLog.add({
+      at: new Date().toISOString(),
+      userName: options.createdBy,
+      action: 'commission_unfreeze',
+      entity: 'commission',
+      reason,
+      summary: `Commissions de ${period} débloquées`,
+    });
+  });
+}
+
+export async function isCommissionMonthFrozen(period: string): Promise<boolean> {
+  return Boolean(await db.settings.get(`${COMMISSION_FROZEN_PREFIX}${period}`));
 }
 
 /**
@@ -1950,10 +2031,11 @@ async function commissionDueFor(user: User, period: string): Promise<number> {
 export async function loadSellerPerformance(
   period = monthKeyOf(),
 ): Promise<SellerPerformance[]> {
-  const [users, sales, payments] = await Promise.all([
+  const [users, sales, payments, frozen] = await Promise.all([
     db.users.toArray(),
     db.sales.toArray(),
     db.commissionPayments.toArray(),
+    readFrozenCommissions(period),
   ]);
   const paidByUser = new Map<number, number>();
   for (const payment of payments) {
@@ -1963,8 +2045,11 @@ export async function loadSellerPerformance(
 
   const rows: SellerPerformance[] = [];
   for (const user of users) {
-    const stat = salesStatsFor(sales, user, period);
-    const rate = user.commissionRate ?? 0;
+    const photo = frozen ? (frozen[String(user.id)] ?? { salesCount: 0, revenue: 0, margin: 0, rate: 0 }) : undefined;
+    const stat = photo
+      ? { count: photo.salesCount, revenue: photo.revenue, margin: photo.margin }
+      : salesStatsFor(sales, user, period);
+    const rate = photo ? photo.rate : (user.commissionRate ?? 0);
     const target = user.salesTarget ?? 0;
     const commissionDue = rate > 0 ? Math.round((stat.revenue * rate) / 100) : 0;
     const paid = paidByUser.get(user.id!) ?? 0;
@@ -1990,6 +2075,7 @@ export async function loadSellerPerformance(
       remaining: Math.max(0, commissionDue - paid),
       overpaid: Math.max(0, paid - commissionDue),
       progress: target > 0 ? Math.min(100, (stat.revenue / target) * 100) : 0,
+      ...(photo ? { frozen: true } : {}),
     });
   }
   return rows.sort((a, b) => b.revenue - a.revenue || a.name.localeCompare(b.name));
@@ -2012,12 +2098,17 @@ export async function saveCommissionPayment(input: {
   }
   const amount = Math.round(input.amount);
   if (!(amount > 0)) throw new Error('Le montant doit être supérieur à zéro.');
-  if ((user.commissionRate ?? 0) <= 0) {
+  // Un versement sur un mois terminé le fige : ce qui a servi de base au paiement ne bouge plus.
+  const alreadyFrozen = await readFrozenCommissions(input.period);
+  const snapshot = alreadyFrozen ?? (await snapshotCommissions(input.period));
+  const photo = snapshot[String(user.id)];
+  const rate = photo?.rate ?? 0;
+  if (rate <= 0) {
     throw new Error(
       `Aucun taux de ${labels.commission.toLowerCase()} n’est défini pour ${user.name}.`,
     );
   }
-  const due = await commissionDueFor(user, input.period);
+  const due = Math.round(((photo?.revenue ?? 0) * rate) / 100);
   const alreadyPaid = (await db.commissionPayments.where('userId').equals(user.id!).toArray())
     .filter((payment) => !payment.voidedAt && payment.period === input.period)
     .reduce((sum, payment) => sum + payment.amount, 0);
@@ -2031,8 +2122,11 @@ export async function saveCommissionPayment(input: {
   const date = input.date ?? new Date().toISOString();
   await assertDayOpen(date);
   const createdAt = new Date().toISOString();
-  return db.transaction('rw', [db.commissionPayments, db.cashMovements, db.settings], async () => {
+  return db.transaction('rw', [db.commissionPayments, db.cashMovements, db.settings, db.auditLog], async () => {
     await assertWalletCovers(undefined, amount, date);
+    if (!alreadyFrozen && input.period < monthKeyOf()) {
+      await writeFrozenCommissions(input.period, snapshot, input.createdBy);
+    }
     const id = (await db.commissionPayments.add({
       date,
       userId: user.id!,

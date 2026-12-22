@@ -7,6 +7,7 @@ import './index.css';
 import { db } from './db/db';
 import { ensureSeeded } from './db/seed';
 import { markDbOutdated } from './lib/dbstatus';
+import { requireActor } from './lib/actor';
 import { setupPwa } from './lib/pwa';
 import { requestPersistence } from './lib/storage';
 
@@ -28,6 +29,8 @@ async function start() {
   db.on('versionchange', () => {
     markDbOutdated();
   });
+  // Dans l'application, aucune opération protégée ne s'exécute sans session ouverte.
+  requireActor();
   void requestPersistence();
   root.render(
     <StrictMode>

@@ -7,8 +7,10 @@ import type {
   EmptyReturn,
   Expense,
   Product,
+  Purchase,
   Sale,
   SaleItem,
+  SupplierPayment,
 } from '../db/types';
 import { addDays, endOfDay, isInRange, startOfDay, type DateRange } from './dates';
 
@@ -16,6 +18,57 @@ import { addDays, endOfDay, isInRange, startOfDay, type DateRange } from './date
  * Résultats de l'activité : compte de résultat sur une période et situation patrimoniale.
  * Séparé de la trésorerie : on y suit la rentabilité (ce qu'on a gagné), pas l'argent en caisse.
  */
+
+/** Un approvisionnement et la part de son montant que le dépôt n'a pas encore payée. */
+export interface PurchaseLot {
+  total: number;
+  unpaid: number;
+}
+
+/**
+ * M10 : les règlements d'un fournisseur soldent ses achats à crédit **du plus ancien au plus
+ * récent** (premier entré, premier payé). Rien n'est stocké : le lien se déduit des écritures,
+ * donc une annulation d'achat ou de règlement le recalcule d'elle-même.
+ */
+export function purchaseLots(
+  purchases: Pick<Purchase, 'id' | 'date' | 'supplierId' | 'paymentMode' | 'total' | 'voidedAt'>[],
+  payments: Pick<SupplierPayment, 'supplierId' | 'amount' | 'voidedAt'>[],
+): PurchaseLot[] {
+  const paid = new Map<number, number>();
+  for (const payment of payments) {
+    if (payment.voidedAt) continue;
+    paid.set(payment.supplierId, (paid.get(payment.supplierId) ?? 0) + payment.amount);
+  }
+  return purchases
+    .filter((purchase) => !purchase.voidedAt)
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.id ?? 0) - (b.id ?? 0)))
+    .map((purchase) => {
+      if (purchase.paymentMode !== 'credit') return { total: purchase.total, unpaid: 0 };
+      const available = paid.get(purchase.supplierId) ?? 0;
+      const applied = Math.min(available, purchase.total);
+      paid.set(purchase.supplierId, available - applied);
+      return { total: purchase.total, unpaid: purchase.total - applied };
+    });
+}
+
+/**
+ * Montant encore dû sur la marchandise vendue entre `from` et `from + cost` (en coût cumulé) : les
+ * ventes consomment les arrivages dans l'ordre. Un coût au-delà de tous les achats connus (stock de
+ * départ) est considéré comme payé.
+ */
+export function unpaidCostBetween(lots: PurchaseLot[], from: number, cost: number): number {
+  const to = from + cost;
+  let start = 0;
+  let unpaid = 0;
+  for (const lot of lots) {
+    const end = start + lot.total;
+    const overlap = Math.min(end, to) - Math.max(start, from);
+    if (overlap > 0 && lot.total > 0) unpaid += (lot.unpaid * overlap) / lot.total;
+    start = end;
+    if (start >= to) break;
+  }
+  return unpaid;
+}
 
 export interface FinanceData {
   sales: Sale[];
@@ -33,8 +86,8 @@ export interface FinanceData {
   creditBalances: Map<number, number>;
   bankBalance: number;
   supplierDebt: number;
-  /** Total de tous les approvisionnements non annulés */
-  purchasesTotal: number;
+  /** Approvisionnements non annulés, du plus ancien au plus récent, avec ce qui reste dû sur chacun */
+  lots: PurchaseLot[];
   /** Dettes et créances manuelles restantes (personnel, factures, avances…) */
   otherDebts: number;
   otherReceivables: number;
@@ -56,6 +109,7 @@ export async function loadFinanceData(): Promise<FinanceData> {
     supplierBalances,
     purchases,
     obligations,
+    supplierPayments,
   ] = await Promise.all([
     db.sales.toArray(),
     db.saleItems.toArray(),
@@ -71,6 +125,7 @@ export async function loadFinanceData(): Promise<FinanceData> {
     loadSupplierBalances(),
     db.purchases.toArray(),
     loadObligations(),
+    db.supplierPayments.toArray(),
   ]);
   return {
     sales: sales.filter((row) => !row.voidedAt),
@@ -89,7 +144,7 @@ export async function loadFinanceData(): Promise<FinanceData> {
     otherReceivables: obligations
       .filter((row) => row.kind === 'receivable')
       .reduce((sum, row) => sum + row.remaining, 0),
-    purchasesTotal: purchases.filter((row) => !row.voidedAt).reduce((sum, row) => sum + row.total, 0),
+    lots: purchaseLots(purchases, supplierPayments),
   };
 }
 
@@ -157,12 +212,12 @@ export function incomeStatement(data: FinanceData, range: DateRange): IncomeStat
   const netResult = grossMargin + deliveryFees - chargesTotal + cashDifferences;
 
   // Bénéfice réalisé : la marge sur une marchandise prise à crédit n'est effective qu'après paiement du
-  // fournisseur. Estimation : la dette est répartie à parts égales sur tout ce qui a été acheté ; la part
-  // attachée à la marchandise déjà vendue réduit proportionnellement la marge de la période.
-  const soldCostAll = data.sales.reduce((sum, sale) => sum + sale.costTotal, 0);
-  const soldShare = data.purchasesTotal > 0 ? Math.min(1, soldCostAll / data.purchasesTotal) : 1;
-  const debtOnSold = data.supplierDebt * soldShare;
-  const unpaidShare = soldCostAll > 0 ? Math.min(1, debtOnSold / soldCostAll) : 0;
+  // fournisseur. Premier entré, premier sorti : les ventes consomment les arrivages dans l'ordre, et
+  // les règlements soldent les achats les plus anciens (M10).
+  const soldBefore = data.sales
+    .filter((sale) => new Date(sale.date).getTime() < range.start.getTime())
+    .reduce((sum, sale) => sum + sale.costTotal, 0);
+  const unpaidShare = cost > 0 ? Math.min(1, unpaidCostBetween(data.lots, soldBefore, cost) / cost) : 0;
   const unrealizedMargin = Math.max(0, grossMargin) * unpaidShare;
   const grossRate = revenue > 0 ? grossMargin / revenue : null;
   const fixedCharges = chargesTotal - cashDifferences;

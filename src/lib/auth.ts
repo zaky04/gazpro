@@ -383,6 +383,20 @@ export async function recoverAdminPin(userId: number, pin: string): Promise<User
   return user;
 }
 
+/**
+ * Changement de son propre code PIN : ouvert à tous les rôles, à condition de connaître le PIN
+ * actuel (la gestion des autres comptes, elle, exige `users.manage`).
+ */
+export async function changeOwnPin(userId: number, currentPin: string, newPin: string): Promise<void> {
+  const user = await db.users.get(userId);
+  if (!user) throw new Error('Utilisateur introuvable.');
+  if (!(await verifyUserPin(user, currentPin))) throw new Error('Code PIN actuel incorrect.');
+  if (!isValidPin(newPin)) throw new Error('Le code PIN doit contenir de 4 à 8 chiffres.');
+  if (isTrivialPin(newPin)) throw new Error(TRIVIAL_PIN_MESSAGE);
+  const salt = randomSalt();
+  await db.users.update(userId, { pinSalt: salt, pinHash: await hashPin(newPin, salt) });
+}
+
 export async function authenticate(userId: number, pin: string): Promise<User> {
   const remaining = lockRemaining(userId);
   if (remaining > 0) {
@@ -428,7 +442,8 @@ export async function authenticate(userId: number, pin: string): Promise<User> {
 /** Crée le tout premier compte (administrateur) lors de la mise en service. */
 export async function createFirstAdmin(name: string, pin: string): Promise<User> {
   if (await hasUsers()) throw new Error('Un compte existe déjà sur cet appareil.');
-  const id = await addUser({ name, role: 'admin', pin });
+  // Aucune session n'existe encore : la garde « aucun compte » ci-dessus tient lieu d'autorisation.
+  const id = await addUser({ name, role: 'admin', pin }, 'admin');
   const user = await db.users.get(id);
   if (!user) throw new Error('Création du compte impossible.');
   return user;

@@ -1,5 +1,5 @@
 import { dayKey } from './dates';
-import { assertRoleCan, db, ensureProductBrands, invalidateAggregates, saveSettings } from '../db/db';
+import { assertRoleCan, COMMISSION_FROZEN_PREFIX, db, ensureProductBrands, invalidateAggregates, saveSettings } from '../db/db';
 import type { AuditEntry, User } from '../db/types';
 import {
   decryptText,
@@ -765,6 +765,8 @@ async function clearHistoryUnchecked(): Promise<void> {
         createdAt: new Date().toISOString(),
       }))!;
       await db.settings.put({ key: 'activeWarehouseId', value: String(id) });
+      // Les commissions figées décrivent des ventes qui viennent d'être effacées.
+      await db.settings.where('key').startsWith(COMMISSION_FROZEN_PREFIX).delete();
       await db.auditLog.add({
         at: new Date().toISOString(),
         action: 'reset',

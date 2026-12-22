@@ -944,6 +944,8 @@ export interface SellerPerformance {
   remaining: number;
   /** Versé en trop après annulation d'une vente : à régulariser */
   overpaid: number;
+  /** Mois figé : chiffre d'affaires et taux ne bougent plus */
+  frozen?: boolean;
   /** Avancement vers l'objectif (0–100, plafonné pour l'affichage) */
   progress: number;
 }
@@ -969,7 +971,9 @@ export type AuditAction =
   | 'import'
   | 'reset'
   | 'brand_swap_close'
-  | 'anonymous_refund';
+  | 'anonymous_refund'
+  | 'commission_freeze'
+  | 'commission_unfreeze';
 
 /** Journal en ajout seul : aucune fonction ne le modifie ni ne le supprime. */
 export interface AuditEntry {
