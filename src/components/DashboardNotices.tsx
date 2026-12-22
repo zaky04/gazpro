@@ -1,4 +1,5 @@
-import { AlertTriangle, HardDrive, MessageCircle, ShieldAlert } from 'lucide-react';
+import { useState } from 'react';
+import { AlertTriangle, HardDrive, MessageCircle, Send, ShieldAlert } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
 import { db } from '../db/db';
@@ -9,6 +10,9 @@ import { useReport, useSettings } from '../lib/hooks';
 import { toWhatsAppNumber } from '../lib/reminders';
 import { adviseStorage, formatBytes, useStorageHealth } from '../lib/storage';
 import { Button } from './ui';
+import { confirmDialog } from './Dialog';
+import { useToast } from './Toast';
+import { canShareBackup, shareBackup } from '../lib/backup';
 
 /** Jours écoulés depuis la dernière sauvegarde (null = jamais). */
 export function daysSinceBackup(lastBackupAt: string, now = Date.now()): number | null {
@@ -74,12 +78,50 @@ export function BackupReminder({ onlyUrgent = false }: { onlyUrgent?: boolean })
           : 'Les données restent sur cet appareil : exportez un fichier de sauvegarde. '}
         {urgent ? 'Envoyez le fichier vers Drive, WhatsApp ou une clé USB.' : ''}
       </p>
-      <Link to="/parametres">
-        <Button size="sm" variant={urgent ? 'primary' : 'outline'}>
-          Sauvegarder
-        </Button>
-      </Link>
+      {canShareBackup() ? (
+        <SendBackupButton />
+      ) : (
+        <Link to="/parametres">
+          <Button size="sm" variant={urgent ? 'primary' : 'outline'}>
+            Sauvegarder
+          </Button>
+        </Link>
+      )}
     </div>
+  );
+}
+
+/**
+ * La seule copie qui quitte le téléphone sans serveur : la feuille de partage (WhatsApp, Drive…).
+ * N'apparaît que si le navigateur sait envoyer un fichier et pour les comptes autorisés.
+ */
+export function SendBackupButton({ large = false }: { large?: boolean }) {
+  const { can } = useAuth();
+  const { show } = useToast();
+  const [sending, setSending] = useState(false);
+  if (!can('backup.export') || !canShareBackup()) return null;
+
+  async function send() {
+    const ok = await confirmDialog({
+      title: 'Envoyer une copie ?',
+      message: 'Le fichier contient les noms et les téléphones de vos clients. Envoyez-le seulement au patron ou à vous-même.',
+      confirmLabel: 'Oui, envoyer',
+    });
+    if (!ok) return;
+    setSending(true);
+    try {
+      if (await shareBackup()) show('Copie envoyée.');
+    } catch (error) {
+      show(error instanceof Error ? error.message : 'Envoi impossible.', 'error');
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <Button size={large ? 'lg' : 'sm'} className={large ? 'w-full' : undefined} disabled={sending} onClick={send}>
+      <Send className={large ? 'size-5' : 'size-4'} /> Envoyer une copie
+    </Button>
   );
 }
 

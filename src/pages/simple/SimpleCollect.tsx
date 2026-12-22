@@ -31,10 +31,10 @@ export function SimpleCollectPage() {
   useSpoken(
     done
       ? done.change > 0
-        ? `Enregistré. Rendez ${spokenAmount(done.change)}.`
+        ? { phrase: 'giveChange', text: `Enregistré. Rendez ${spokenAmount(done.change)}.`, amount: done.change }
         : done.left > 0
-          ? `Enregistré. Il reste ${spokenAmount(done.left)} à payer.`
-          : 'Enregistré. Tout est payé.'
+          ? { phrase: 'paymentLeft', text: `Enregistré. Il reste ${spokenAmount(done.left)} à payer.`, amount: done.left }
+          : { phrase: 'paymentDone', text: 'Enregistré. Tout est payé.' }
       : null,
   );
 

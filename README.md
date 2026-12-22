@@ -324,3 +324,23 @@ tests/            Tests Vitest de la logique métier (base IndexedDB simulée)
 Pour les personnes qui lisent peu : **Paramètres → Options du magasin → Mode simple**. L'accueil montre quatre grandes tuiles (vendre, réception de gaz, encaisser une dette, fermer la journée), les montants se saisissent billet par billet avec la monnaie à rendre en grand, et la fermeture répond « La caisse est juste » ou « Il manque … ». L'option **Lire les montants à voix haute** utilise la voix française du téléphone.
 
 Un vendeur ne peut plus ouvrir seul un crédit ni donner le tarif de gros à un nouveau client.
+
+### Démarrer un magasin
+
+Sur un magasin sans produit, l'accueil propose **Préparer mon magasin** (aussi dans **Paramètres → Options du magasin**) : une question par écran (nom, fournisseur, marques et leur couleur, tailles, prix, bouteilles présentes, argent en caisse). On peut le relancer pour ajouter une marque ou une taille : ce qui existe n'est ni doublé ni réécrit.
+
+### Reconnaître les marques
+
+Dans **Paramètres → Marques**, touchez le carré à côté d'une marque pour choisir sa couleur ou une photo de la bouteille. Ce repère apparaît sur les boutons de vente et de réception.
+
+### Vides à rendre
+
+**Stock → Vides à rendre** prépare un bon par marque, à imprimer ou à envoyer par WhatsApp. Il ne change pas le stock : les vides sortent à l'enregistrement du gaz reçu.
+
+### Messages vocaux dans votre langue
+
+Avec la lecture à voix haute activée, **Paramètres → Messages dans votre langue** permet d'enregistrer chaque phrase (dioula ou autre) avec sa propre voix. Les montants restent dits en français.
+
+### Envoyer une copie
+
+Quand le téléphone le permet, le rappel de sauvegarde et la fermeture de journée du mode simple proposent **Envoyer une copie** (WhatsApp, Drive…), pour les comptes administrateur et propriétaire. Il n'y a pas de sauvegarde automatique ni de partage des données entre téléphones : cela demanderait un serveur.

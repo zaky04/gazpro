@@ -363,7 +363,7 @@ export function Layout() {
         <div className="mx-auto w-full max-w-[1400px] px-4 py-5 sm:px-5 lg:px-7 lg:py-7">
           <UpdateBanner />
           {/* L'accueil et le tableau de bord affichent déjà leur propre rappel. */}
-          {!['/', '/tableau'].includes(location.pathname) && !(simple && ['/vente', '/encaisser', '/recevoir', '/fermer'].includes(location.pathname)) ? (
+          {!['/', '/tableau', '/demarrage'].includes(location.pathname) && !(simple && ['/vente', '/encaisser', '/recevoir', '/fermer'].includes(location.pathname)) ? (
             <BackupReminder onlyUrgent />
           ) : null}
           <Suspense

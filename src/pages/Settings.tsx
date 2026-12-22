@@ -103,6 +103,8 @@ function splitList(value: string): string[] {
   ];
 }
 import { UserModal } from '../components/UserModal';
+import { VoiceMessagesCard } from '../components/VoiceMessagesCard';
+import { BrandLookModal, BrandMark } from '../components/BrandLook';
 
 /* -------------------------------------------------------------------------- */
 /*                             Modale fournisseur                             */
@@ -515,6 +517,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
   const [productModal, setProductModal] = useState<Product | null | undefined>(undefined);
   const [userModal, setUserModal] = useState<User | null | undefined>(undefined);
   const [newBrandName, setNewBrandName] = useState('');
+  const [lookBrand, setLookBrand] = useState<Brand | null>(null);
   const [methods, setMethods] = useState<PaymentMethod[]>(settings.paymentMethods);
   const [newMethod, setNewMethod] = useState('');
   const [nif, setNif] = useState(settings.nif);
@@ -1296,6 +1299,11 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
               })}
             </div>
           </Field>
+          {can('catalog.manage') ? (
+            <a href="#/demarrage" className="block text-[12.5px] font-semibold text-brand-800 underline">
+              Préparer mon magasin : marques, prix et stock, question par question
+            </a>
+          ) : null}
           {(
             [
               ['simpleMode', 'Mode simple', 'Accueil à quatre grandes tuiles, mots de tous les jours, billets reçus et monnaie à rendre. Pour tous les comptes sauf le livreur.'],
@@ -1549,6 +1557,16 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
               const count = products.filter((product) => product.brandId === brand.id).length;
               return (
                 <li key={brand.id} className="flex items-center gap-3 py-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setLookBrand(brand)}
+                    aria-label={`Couleur ou photo de ${brand.name}`}
+                    title="Couleur ou photo"
+                    className="flex shrink-0 flex-col items-center gap-0.5 text-[12px] font-semibold text-brand-800 underline"
+                  >
+                    <BrandMark color={brand.color} photo={brand.photo} />
+                    Photo
+                  </button>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[12.5px] font-semibold text-slate-800">{brand.name}</p>
                     <p className="text-[12px] text-slate-400">{count} produit(s)</p>
@@ -1764,6 +1782,8 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
           )}
         </div>
       </Card>
+
+      {settings.voiceEnabled && can('settings.store') ? <VoiceMessagesCard /> : null}
 
       {can('users.manage') ? (
         <Card className="mt-4">
@@ -2000,6 +2020,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
           onClose={() => setProductModal(undefined)}
         />
       ) : null}
+      {lookBrand ? <BrandLookModal brand={lookBrand} onClose={() => setLookBrand(null)} /> : null}
       {userModal !== undefined ? (
         <UserModal user={userModal} onClose={() => setUserModal(undefined)} />
       ) : null}

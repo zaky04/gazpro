@@ -42,8 +42,8 @@ export function initials(name: string): string {
 function AuthShell({ children }: { children: ReactNode }) {
   const settings = useSettings();
   return (
-    <div className="grid min-h-dvh place-items-center bg-paper px-5 py-10">
-      <div className="w-full max-w-[380px]">
+    <div className="grid min-h-dvh grid-cols-1 place-items-center bg-paper px-5 py-10">
+      <div className="w-full min-w-0 max-w-[380px]">
         <div className="mb-6 flex items-center gap-3.5">
           <LogoMark className="size-12 shrink-0" />
           <div className="min-w-0 leading-tight">

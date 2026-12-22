@@ -2,22 +2,24 @@
 import { useEffect } from 'react';
 import { Delete, Minus, Plus, Volume2 } from 'lucide-react';
 import { useSettings } from '../lib/hooks';
-import { canSpeak, speak } from '../lib/speech';
+import { speak, type Spoken } from '../lib/speech';
 import { changeFor, parseDenominations } from '../lib/cash';
 import { formatMoney, formatNumber } from '../lib/format';
 import { cx } from '../lib/cx';
 
 /** Lit `text` à l'apparition (et à chaque changement) si la voix est activée. */
-export function useSpoken(text: string | null): void {
+export function useSpoken(message: Spoken | null): void {
   const { voiceEnabled } = useSettings();
+  // Comparé par contenu : un objet identique recréé au rendu ne doit pas être redit.
+  const key = message ? JSON.stringify(message) : null;
   useEffect(() => {
-    if (voiceEnabled && text) speak(text);
-  }, [voiceEnabled, text]);
+    if (voiceEnabled && key) speak(JSON.parse(key) as Spoken);
+  }, [voiceEnabled, key]);
 }
 
-export function SpeakButton({ text, className }: { text: string; className?: string }) {
+export function SpeakButton({ text, className }: { text: Spoken; className?: string }) {
   const { voiceEnabled } = useSettings();
-  if (!voiceEnabled || !canSpeak()) return null;
+  if (!voiceEnabled) return null;
   return (
     <button
       type="button"

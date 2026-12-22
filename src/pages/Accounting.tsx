@@ -36,7 +36,7 @@ import { CASH_VALUE, PaymentMethodField, type PaymentMethodValue } from '../comp
 import { useReport, useSettings } from '../lib/hooks';
 import { useAuth } from '../lib/auth-context';
 import { dayKey, getPeriodRange, isInRange, PERIODS, type PeriodKey } from '../lib/dates';
-import { formatDate, formatDayShort, formatMoney, formatNumber, percent } from '../lib/format';
+import { formatDate, formatDayShort, formatMoney, formatNumber, percent, plural } from '../lib/format';
 import { cx } from '../lib/cx';
 import {
   exportExpensesCsv,
@@ -1304,7 +1304,7 @@ export function AccountingPage() {
       {auditOpen ? <AuditLogModal onClose={() => setAuditOpen(false)} initialPeriod={period} /> : null}
       <PageHeader
         title="Comptabilité"
-        subtitle={`${report?.rangeLabel ?? 'Période'} · ${report?.salesCount ?? 0} ${settings.labels.sales.toLowerCase()}`}
+        subtitle={`${report?.rangeLabel ?? 'Période'} · ${report?.salesCount ?? 0} ${plural(report?.salesCount ?? 0, settings.labels.sale, settings.labels.sales)}`}
         actions={
           <div className="flex gap-2">
             {can('audit.view') ? (
@@ -1342,7 +1342,7 @@ export function AccountingPage() {
             <Kpi
               label="Chiffre d’affaires"
               value={formatMoney(report?.revenue ?? 0)}
-              hint={`${report?.salesCount ?? 0} ${settings.labels.sales.toLowerCase()} · ${formatMoney(
+              hint={`${report?.salesCount ?? 0} ${plural(report?.salesCount ?? 0, settings.labels.sale, settings.labels.sales)} · ${formatMoney(
                 report?.creditSales ?? 0,
               )} en ${settings.labels.credit.toLowerCase()}`}
               icon={<Banknote className="size-4" />}

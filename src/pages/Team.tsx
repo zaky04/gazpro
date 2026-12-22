@@ -21,7 +21,7 @@ import {
 import type { CommissionPayment, SellerPerformance } from '../db/types';
 import { useAuth } from '../lib/auth-context';
 import { dayKey } from '../lib/dates';
-import { formatDateTime, formatMoney } from '../lib/format';
+import { formatDateTime, formatMoney, plural } from '../lib/format';
 import { useSettings } from '../lib/hooks';
 import { cx } from '../lib/cx';
 import {
@@ -421,7 +421,7 @@ export function TeamPage() {
                         </div>
                         <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-slate-400">
                           <span>
-                            {row.salesCount} {settings.labels.sales.toLowerCase()} ·{' '}
+                            {row.salesCount} {plural(row.salesCount, settings.labels.sale, settings.labels.sales)} ·{' '}
                             {formatMoney(row.revenue)}
                           </span>
                           {row.salesTarget ? (

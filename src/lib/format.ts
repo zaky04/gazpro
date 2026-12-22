@@ -65,3 +65,8 @@ export function percent(part: number, whole: number): string {
   if (whole <= 0) return '—';
   return `${Math.round((part / whole) * 100)}\u00A0%`;
 }
+
+/** « 1 vente », « 2 ventes » : mot au singulier ou au pluriel, en minuscules. */
+export function plural(count: number, singular: string, many: string): string {
+  return (Math.abs(count) > 1 ? many : singular).toLowerCase();
+}

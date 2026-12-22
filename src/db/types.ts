@@ -101,6 +101,10 @@ export interface Brand {
   name: string;
   active: boolean;
   createdAt: string;
+  /** Couleur de reconnaissance (« #rrggbb »), pour vendre sans lire. */
+  color?: string;
+  /** Photo réduite de la bouteille, en « data:image/… » (gardée dans la base et la sauvegarde). */
+  photo?: string;
 }
 
 export interface Product {
@@ -135,6 +139,8 @@ export interface Product {
 
 export interface StockRow extends Product {
   brandName: string;
+  brandColor?: string;
+  brandPhoto?: string;
   /** Fournisseur habituel, s'il est renseigné. */
   supplierName: string;
   full: number;

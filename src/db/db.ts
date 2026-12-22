@@ -1379,11 +1379,13 @@ export async function loadStock(warehouseId?: number): Promise<StockRow[]> {
     }
   }
   const supplierNames = new Map(suppliers.map((s) => [s.id!, s.name]));
-  const brandNames = new Map(brands.map((b) => [b.id!, b.name]));
+  const brandById = new Map(brands.map((b) => [b.id!, b]));
   return products
     .map((p) => ({
       ...p,
-      brandName: (p.brandId != null ? brandNames.get(p.brandId) : undefined) ?? '—',
+      brandName: (p.brandId != null ? brandById.get(p.brandId)?.name : undefined) ?? '—',
+      brandColor: p.brandId != null ? brandById.get(p.brandId)?.color : undefined,
+      brandPhoto: p.brandId != null ? brandById.get(p.brandId)?.photo : undefined,
       supplierName: (p.supplierId != null ? supplierNames.get(p.supplierId) : undefined) ?? '—',
       full: totals.get(p.id!)?.full ?? 0,
       empty: totals.get(p.id!)?.empty ?? 0,

@@ -9,6 +9,7 @@ import { formatMoney } from '../../lib/format';
 import { spokenAmount } from '../../lib/speech';
 import { cx } from '../../lib/cx';
 import { Button } from '../../components/ui';
+import { BrandMark } from '../../components/BrandLook';
 import { SpeakButton, Stepper, useSpoken } from '../../components/simple';
 import { confirmDialog } from '../../components/Dialog';
 import { useToast } from '../../components/Toast';
@@ -24,7 +25,7 @@ export function SimpleReceivePage() {
   const [full, setFull] = useState<Record<number, number>>({});
   const [empties, setEmpties] = useState<Record<number, number>>({});
   const [saving, setSaving] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ phrase: 'purchasePaid' | 'purchaseOwed'; text: string; amount: number } | null>(null);
 
   const supplierId = chosenSupplier ?? (suppliers.length === 1 ? suppliers[0].id! : null);
   const rows = stock.filter((row) => row.active);
@@ -57,8 +58,8 @@ export function SimpleReceivePage() {
       await savePurchase({ supplierId, paymentMode, lines, createdBy: user?.name, labels });
       setDone(
         paymentMode === 'cash'
-          ? `Enregistré. Vous avez payé ${spokenAmount(total)}.`
-          : `Enregistré. Vous devez ${spokenAmount(total)}.`,
+          ? { phrase: 'purchasePaid', text: `Enregistré. Vous avez payé ${spokenAmount(total)}.`, amount: total }
+          : { phrase: 'purchaseOwed', text: `Enregistré. Vous devez ${spokenAmount(total)}.`, amount: total },
       );
       setFull({});
       setEmpties({});
@@ -79,7 +80,7 @@ export function SimpleReceivePage() {
       {done ? (
         <div className="space-y-3 rounded-lg border-2 border-brand-700 bg-brand-50 p-4 text-center">
           <CheckCircle2 className="mx-auto size-14 text-brand-700" />
-          <p className="text-[18px] font-bold">{done}</p>
+          <p className="text-[18px] font-bold">{done.text}</p>
           <Button className="w-full" size="lg" onClick={() => setDone(null)}>
             Continuer
           </Button>
@@ -114,7 +115,8 @@ export function SimpleReceivePage() {
 
           {rows.map((row) => (
             <div key={row.id} className="space-y-2 rounded-md border-2 border-slate-200 bg-surface p-3">
-              <p className="text-[18px] font-bold">
+              <p className="flex items-center gap-2 text-[18px] font-bold">
+                <BrandMark color={row.brandColor} photo={row.brandPhoto} />
                 {row.brandName} · {row.name}
               </p>
               <p className="text-[13px] text-slate-600">

@@ -43,6 +43,7 @@ import {
 } from '../components/ui';
 import { ReceiptModal, type ReceiptData } from '../components/ReceiptModal';
 import { CustomerModal } from '../components/CustomerModal';
+import { BrandMark } from '../components/BrandLook';
 import { CashTender, SpeakButton, useSpoken } from '../components/simple';
 import { spokenAmount } from '../lib/speech';
 import { CASH_VALUE, PaymentMethodField, type PaymentMethodValue } from '../components/PaymentMethodField';
@@ -250,7 +251,10 @@ function CartContent({
             <li key={line.productId} className="py-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="truncate text-[12.5px] font-semibold text-slate-800">
+                  <p className="flex items-center gap-1.5 truncate text-[12.5px] font-semibold text-slate-800">
+                    {line.row.brandColor || line.row.brandPhoto ? (
+                      <BrandMark color={line.row.brandColor} photo={line.row.brandPhoto} className="size-6" />
+                    ) : null}
                     {line.row.brandName} · {line.row.name}
                   </p>
                   <p className="text-[12px] text-slate-400">
@@ -1046,10 +1050,10 @@ export function SalePage() {
   useSpoken(
     done
       ? done.credit
-        ? `Vente à crédit enregistrée, ${spokenAmount(done.total)}.`
+        ? { phrase: 'creditSale', text: `Vente à crédit enregistrée, ${spokenAmount(done.total)}.`, amount: done.total }
         : doneChange > 0
-          ? `Vente enregistrée. Rendez ${spokenAmount(doneChange)}.`
-          : `Vente enregistrée, ${spokenAmount(done.total)}.`
+          ? { phrase: 'giveChange', text: `Vente enregistrée. Rendez ${spokenAmount(doneChange)}.`, amount: doneChange }
+          : { phrase: 'saleDone', text: `Vente enregistrée, ${spokenAmount(done.total)}.`, amount: done.total }
       : null,
   );
 
@@ -1243,6 +1247,13 @@ export function SalePage() {
                         {available}
                       </span>
                     </div>
+                    {row.brandColor || row.brandPhoto ? (
+                      <BrandMark
+                        color={row.brandColor}
+                        photo={row.brandPhoto}
+                        className={cx('mt-2 w-full', row.brandPhoto ? 'h-20' : 'h-4')}
+                      />
+                    ) : null}
                     <p className="mt-2 text-[18px] font-medium leading-none tracking-[-0.01em] text-slate-900">
                       {row.name}
                     </p>
@@ -1365,8 +1376,8 @@ export function SalePage() {
               <SpeakButton
                 text={
                   doneChange > 0
-                    ? `Rendez ${spokenAmount(doneChange)}`
-                    : `Total : ${spokenAmount(done.total)}`
+                    ? { phrase: 'giveChange', text: `Rendez ${spokenAmount(doneChange)}`, amount: doneChange }
+                    : { phrase: 'total', text: `Total : ${spokenAmount(done.total)}`, amount: done.total }
                 }
               />
             </div>

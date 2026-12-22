@@ -1,4 +1,5 @@
 import { BackupReminder, DailySummaryButton, StorageNotice } from '../components/DashboardNotices';
+import { SetupPrompt } from '../components/SetupPrompt';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -26,6 +27,7 @@ import {
   formatMoneyShort,
   formatTime,
   percent,
+  plural,
 } from '../lib/format';
 import { dayKey } from '../lib/dates';
 import { Button, Card, CardHeader, EmptyState, PageHeader, statBandCls } from '../components/ui';
@@ -122,6 +124,7 @@ export function DashboardPage() {
         }
       />
 
+      <SetupPrompt />
       <BackupReminder />
       <StorageNotice />
 
@@ -134,8 +137,8 @@ export function DashboardPage() {
           value={formatMoney(today?.revenue ?? 0)}
           hint={
             <>
-              {today?.salesCount ?? 0} {settings.labels.sales.toLowerCase()} ·{' '}
-              {today?.bottlesSold ?? 0} {settings.labels.bottles.toLowerCase()}
+              {today?.salesCount ?? 0} {plural(today?.salesCount ?? 0, settings.labels.sale, settings.labels.sales)} ·{' '}
+              {today?.bottlesSold ?? 0} {plural(today?.bottlesSold ?? 0, settings.labels.bottle, settings.labels.bottles)}
               {can('finance.view') ? (
                 <>
                   {' '}

@@ -12,6 +12,7 @@ import {
   Truck,
   Undo2,
   Warehouse,
+  Send,
 } from 'lucide-react';
 import { db, saveAdjustment, saveEmptyReturn, stockTypeLabel } from '../db/db';
 import type { StockRow } from '../db/types';
@@ -34,6 +35,7 @@ import {
   statBandCls,
 } from '../components/ui';
 import { useToast } from '../components/Toast';
+import { EmptiesReturnSheet } from '../components/EmptiesReturnSheet';
 
 function EmptyReturnModal({
   rows,
@@ -396,6 +398,7 @@ export function StockPage() {
   const [search, setSearch] = useState('');
   const [onlyAlerts, setOnlyAlerts] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [preselect, setPreselect] = useState<number | undefined>(undefined);
 
@@ -479,6 +482,9 @@ export function StockPage() {
                 </Button>
               </Link>
             ) : null}
+            <Button variant="outline" size="sm" onClick={() => setSheetOpen(true)}>
+              <Send className="size-4" /> Vides à rendre
+            </Button>
             <Button variant="outline" size="sm" onClick={() => openReturn()}>
               <Undo2 className="size-4" /> {settings.labels.emptyReturn}
             </Button>
@@ -815,6 +821,9 @@ export function StockPage() {
         </div>
       </Card>
 
+      {sheetOpen ? (
+        <EmptiesReturnSheet rows={activeRows} store={settings} onClose={() => setSheetOpen(false)} />
+      ) : null}
       {returnOpen ? (
         <EmptyReturnModal
           rows={activeRows}

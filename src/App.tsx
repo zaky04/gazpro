@@ -47,6 +47,7 @@ const TeamPage = lazy(() => import('./pages/Team').then((m) => ({ default: m.Tea
 const SettingsPage = lazy(() =>
   import('./pages/Settings').then((m) => ({ default: m.SettingsPage })),
 );
+const SetupPage = lazy(() => import('./pages/Setup').then((m) => ({ default: m.SetupPage })));
 const SimpleHomePage = lazy(() =>
   import('./pages/simple/SimpleHome').then((m) => ({ default: m.SimpleHomePage })),
 );
@@ -99,6 +100,14 @@ export function App() {
                   element={
                     <RequirePermission permission="dashboard.view">
                       <DashboardPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="demarrage"
+                  element={
+                    <RequirePermission permission="catalog.manage">
+                      <SetupPage />
                     </RequirePermission>
                   }
                 />

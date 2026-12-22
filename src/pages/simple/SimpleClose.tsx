@@ -8,21 +8,24 @@ import { useSettings } from '../../lib/hooks';
 import { dayKey } from '../../lib/dates';
 import { countTotal, parseDenominations } from '../../lib/cash';
 import { formatMoney, formatNumber } from '../../lib/format';
-import { spokenAmount } from '../../lib/speech';
+import { spokenAmount, type Spoken } from '../../lib/speech';
 import { cx } from '../../lib/cx';
 import { Button } from '../../components/ui';
 import { SpeakButton, Stepper, useSpoken } from '../../components/simple';
 import { confirmDialog } from '../../components/Dialog';
 import { useToast } from '../../components/Toast';
+import { SendBackupButton } from '../../components/DashboardNotices';
 
 function verdict(difference: number): string {
   if (difference === 0) return 'La caisse est juste';
   return difference < 0 ? `Il manque ${formatMoney(-difference)}` : `Il y a ${formatMoney(difference)} en trop`;
 }
 
-function spokenVerdict(difference: number): string {
-  if (difference === 0) return 'La caisse est juste';
-  return difference < 0 ? `Il manque ${spokenAmount(difference)}` : `Il y a ${spokenAmount(difference)} en trop`;
+function spokenVerdict(difference: number): Spoken {
+  if (difference === 0) return { phrase: 'cashOk', text: 'La caisse est juste' };
+  return difference < 0
+    ? { phrase: 'cashShort', text: `Il manque ${spokenAmount(difference)}`, amount: difference }
+    : { phrase: 'cashOver', text: `Il y a ${spokenAmount(difference)} en trop`, amount: difference };
 }
 
 function Verdict({ difference }: { difference: number }) {
@@ -91,6 +94,7 @@ export function SimpleClosePage() {
         <>
           <p className="text-center text-[17px] font-bold">La journée est fermée.</p>
           <Verdict difference={Math.round(closure.difference)} />
+          <SendBackupButton large />
         </>
       ) : checked ? (
         <>

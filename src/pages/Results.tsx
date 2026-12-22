@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Scale } from 'lucide-react';
 import { useSettings } from '../lib/hooks';
 import { endOfDay, startOfDay, type DateRange } from '../lib/dates';
-import { formatMoney, formatNumber, percent } from '../lib/format';
+import { formatMoney, formatNumber, percent, plural } from '../lib/format';
 import {
   incomeStatement,
   loadFinanceData,
@@ -174,7 +174,7 @@ export function ResultsPage() {
           <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-500">Chiffre d’affaires</p>
           <p className="figure mt-3 text-[27px] leading-none text-slate-900">{formatMoney(now.revenue)}</p>
           <p className="mt-2.5 text-[12px] text-slate-500">
-            {formatNumber(now.salesCount)} {settings.labels.sales.toLowerCase()} · {formatNumber(now.bottlesSold)} {settings.labels.bottles.toLowerCase()} · <Variation now={now.revenue} before={before.revenue} />
+            {formatNumber(now.salesCount)} {plural(now.salesCount, settings.labels.sale, settings.labels.sales)} · {formatNumber(now.bottlesSold)} {plural(now.bottlesSold, settings.labels.bottle, settings.labels.bottles)} · <Variation now={now.revenue} before={before.revenue} />
           </p>
         </Card>
         <Card className="border-t-2 border-t-clay-500 p-4">

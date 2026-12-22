@@ -242,6 +242,14 @@ Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossie
 - Un compte sans `customer.manage` ne choisit ni plafond, ni délai, ni tarif d'un client : plafond par défaut, ou `creditBlocked` si ce plafond vaut 0 (vérifié dans `saveCustomer`, `saveSale`, `saveDelivery`). Marge et valeur du stock réservées à `finance.view`.
 - Démonstration sur dépôt neuf : crée un catalogue marqué « (démo) ».
 
+### Aides à l'usage (22 déc. 2026)
+
+- **Mise en service guidée** (`/demarrage`, `pages/Setup.tsx`, `db/setup.ts`) : relançable, ne double ni ne réécrit produits, stock ni caisse ; aucun nom ni prix proposé d'office.
+- **Marques** : `Brand.color` / `Brand.photo` (data URL réduite), champs non indexés, sans changement de schéma ; toujours passer par `safeColor` / `safePhoto`.
+- **Vides à rendre** (`EmptiesReturnSheet`) : document seul, aucun mouvement de stock.
+- **Voix** : enregistrements `settings` `voice:<phrase>` (`lib/speech.ts`, `VOICE_PHRASES`), joués avant la synthèse française ; la CSP doit garder `media-src data:`.
+- **Envoyer une copie** (`SendBackupButton`, permission `backup.export`) : partage natif, sans serveur.
+
 ### Annulations tracées (P3, conception : `DESIGN-INTEGRITE.md`)
 
 - **Aucune écriture financière n'est supprimée** : `src/db/voids.ts` (`voidSale`, `voidPurchase`, `voidExpense`, `voidCreditPayment`, `voidSupplierPayment`, `voidCommissionPayment`, `voidEmptyReturn`, `voidCashEntry`, `reopenDay`).

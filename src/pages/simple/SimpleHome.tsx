@@ -7,6 +7,7 @@ import { cx } from '../../lib/cx';
 import type { Permission } from '../../lib/permissions';
 import { BackupReminder } from '../../components/DashboardNotices';
 import { SpeakButton } from '../../components/simple';
+import { SetupPrompt } from '../../components/SetupPrompt';
 import { spokenAmount } from '../../lib/speech';
 
 /** Accueil du mode simple : au plus quatre grandes tuiles, selon les droits du compte. */
@@ -24,6 +25,8 @@ export function SimpleHomePage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
+      <SetupPrompt />
+
       {can('finance.view') ? (
         <div className="flex items-center justify-between gap-3 rounded-md border-2 border-slate-200 bg-surface px-4 py-3">
           <div>
