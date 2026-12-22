@@ -1,4 +1,5 @@
 import type { UserRole } from '../db/types';
+import type { Permission } from './permissions';
 
 /**
  * Rôle de la session ouverte, tenu à jour par `AuthProvider`. La couche données s'en sert quand
@@ -8,7 +9,9 @@ import type { UserRole } from '../db/types';
  * libres.
  */
 let currentRole: UserRole | undefined;
+let currentPermissions: ReadonlySet<Permission> | undefined;
 let required = false;
+let currentUserId: number | undefined;
 
 /** Rend le rôle obligatoire (appelé une fois par l'application). */
 export function requireActor(value = true): void {
@@ -19,8 +22,25 @@ export function isActorRequired(): boolean {
   return required;
 }
 
-export function setActorRole(role: UserRole | undefined): void {
+/** `permissions` : droits réels de la session (sinon ceux d'origine du niveau). */
+export function setActorRole(
+  role: UserRole | undefined,
+  permissions?: readonly Permission[],
+): void {
   currentRole = role;
+  currentPermissions = role && permissions ? new Set(permissions) : undefined;
+}
+
+export function setActorUserId(id: number | undefined): void {
+  currentUserId = id;
+}
+
+export function getActorUserId(): number | undefined {
+  return currentUserId;
+}
+
+export function getActorPermissions(): ReadonlySet<Permission> | undefined {
+  return currentPermissions;
 }
 
 export function getActorRole(): UserRole | undefined {

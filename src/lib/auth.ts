@@ -1,4 +1,7 @@
 import { assertRoleCan, createUser, countAdmins, db } from '../db/db';
+import { assertAccountWithinReach, assertNotOwnAccess, loadAccessConfig } from './access';
+import { getActorUserId } from './actor';
+import { ADMIN_ONLY, type AccessSubject, type Permission } from './permissions';
 import type { User, UserRole } from '../db/types';
 
 const SESSION_KEY = 'gazpro-session-v1';
@@ -248,14 +251,19 @@ export async function addUser(input: {
   active?: boolean;
   salesTarget?: number;
   commissionRate?: number;
+  profileId?: string;
+  grants?: Permission[];
+  revokes?: Permission[];
 }, actorRole?: UserRole): Promise<number> {
   assertCanManageAccount(actorRole, input.role);
+  const access = await checkedAccess(input.role, input);
+  await assertAccountWithinReach(actorRole, access);
   if (!isValidPin(input.pin)) {
     throw new Error('Le code PIN doit contenir de 4 à 8 chiffres.');
   }
   if (isTrivialPin(input.pin)) throw new Error(TRIVIAL_PIN_MESSAGE);
   const salt = randomSalt();
-  return createUser({
+  const id = await createUser({
     name: input.name,
     role: input.role,
     pinSalt: salt,
@@ -264,6 +272,33 @@ export async function addUser(input: {
     salesTarget: input.salesTarget,
     commissionRate: input.commissionRate,
   });
+  if (access.profileId || access.grants || access.revokes) {
+    await db.users.update(id, {
+      profileId: access.profileId,
+      grants: access.grants,
+      revokes: access.revokes,
+    });
+  }
+  return id;
+}
+
+/** Vérifie le profil demandé et range les exceptions (listes vides = absentes). */
+async function checkedAccess(
+  role: UserRole,
+  input: { profileId?: string; grants?: Permission[]; revokes?: Permission[] },
+): Promise<AccessSubject> {
+  if (input.profileId) {
+    const profile = (await loadAccessConfig()).profiles.find((p) => p.id === input.profileId);
+    if (!profile || profile.base !== role) throw new Error('Profil introuvable.');
+  }
+  const clean = (list?: Permission[]) =>
+    role !== 'admin' && list?.length ? list.filter((p) => !ADMIN_ONLY.includes(p)) : undefined;
+  return {
+    role,
+    profileId: role === 'admin' ? undefined : input.profileId || undefined,
+    grants: clean(input.grants),
+    revokes: clean(input.revokes),
+  };
 }
 
 export async function updateUser(
@@ -275,6 +310,10 @@ export async function updateUser(
     pin?: string;
     salesTarget?: number;
     commissionRate?: number;
+    /** `null` retire le profil ; les listes remplacent les exceptions. */
+    profileId?: string | null;
+    grants?: Permission[];
+    revokes?: Permission[];
   },
   actorRole?: UserRole,
 ): Promise<void> {
@@ -284,6 +323,32 @@ export async function updateUser(
   assertCanManageAccount(actorRole, values.role);
 
   const patch: Partial<User> = {};
+  const role = values.role ?? user.role;
+  const next = await checkedAccess(role, {
+    profileId:
+      values.profileId === undefined
+        ? role === user.role
+          ? user.profileId
+          : undefined
+        : (values.profileId ?? undefined),
+    grants: values.grants ?? user.grants,
+    revokes: values.revokes ?? user.revokes,
+  });
+  const key = (subject: AccessSubject) =>
+    JSON.stringify([
+      subject.role,
+      subject.profileId ?? '',
+      [...(subject.grants ?? [])].sort(),
+      [...(subject.revokes ?? [])].sort(),
+    ]);
+  const accessChanged = key(user) !== key(next);
+  if (accessChanged) assertNotOwnAccess(id);
+  if (getActorUserId() !== id) await assertAccountWithinReach(actorRole, user, next);
+  if (accessChanged) {
+    patch.profileId = next.profileId;
+    patch.grants = next.grants;
+    patch.revokes = next.revokes;
+  }
   if (values.name !== undefined) {
     const name = values.name.trim();
     if (!name) throw new Error('Indiquez le nom de l’utilisateur.');
@@ -338,6 +403,7 @@ export async function removeUser(
   const user = await db.users.get(id);
   if (!user) return;
   assertCanManageAccount(actorRole, user.role);
+  await assertAccountWithinReach(actorRole, user);
   if (user.role === 'admin' && user.active && (await countAdmins(id)) === 0) {
     throw new Error('Il doit rester au moins un administrateur actif.');
   }

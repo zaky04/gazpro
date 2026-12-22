@@ -80,7 +80,13 @@ function HomePage() {
   const settings = useLiveQuery(() => getSettings(), []);
   if (!settings) return null;
   if (!can('dashboard.view')) {
-    return <Navigate to={can('delivery.view') ? '/livraisons' : '/'} replace />;
+    if (can('delivery.view')) return <Navigate to="/livraisons" replace />;
+    return (
+      <p className="p-6 text-center text-[14px] text-slate-600">
+        Votre compte n’a pas d’écran d’accueil. Choisissez une rubrique dans le menu ou demandez au
+        responsable de revoir vos droits.
+      </p>
+    );
   }
   return settings.simpleMode ? <SimpleHomePage /> : <DashboardPage />;
 }

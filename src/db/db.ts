@@ -6,7 +6,7 @@ import {
   type StockTotals,
   type WalletTotals,
 } from './aggregates';
-import { can, type Permission } from '../lib/permissions';
+import { type Permission, actorCan } from '../lib/permissions';
 import { getActorRole, isActorRequired } from '../lib/actor';
 import type {
   MethodTotal,
@@ -1036,7 +1036,7 @@ export async function isDayClosed(date: string | Date): Promise<boolean> {
 export function assertRoleCan(role: UserRole | undefined, permission: Permission): void {
   // Sécurité : sans rôle transmis, on retombe sur celui de la session ouverte (voir `lib/actor.ts`).
   const effective = role ?? getActorRole();
-  if (effective === undefined ? isActorRequired() : !can(effective, permission)) {
+  if (effective === undefined ? isActorRequired() : !actorCan(effective, permission)) {
     throw new Error('Vous n’avez pas le droit d’effectuer cette opération.');
   }
 }
@@ -2205,7 +2205,7 @@ export async function saveCustomer(input: {
   if (!name) throw new Error('Indiquez le nom du client.');
   // S1 : un compte sans `customer.manage` (vendeur) ne choisit ni le plafond, ni le délai, ni le tarif.
   const role = getActorRole();
-  if (role !== undefined && !can(role, 'customer.manage')) {
+  if (role !== undefined && !actorCan(role, 'customer.manage')) {
     const limit = (await getSettings()).newCustomerCreditLimit;
     input = {
       ...input,

@@ -21,7 +21,7 @@ import {
 import { LogoFull, LogoMark } from './Logo';
 import { useCashBalance, useOnline, useSettings } from '../lib/hooks';
 import { useAuth } from '../lib/auth-context';
-import { ROLE_LABELS, type Permission } from '../lib/permissions';
+import type { Permission } from '../lib/permissions';
 import { formatLongDate, formatMoney } from '../lib/format';
 import type { StoreLabels } from '../db/types';
 import { cx } from '../lib/cx';
@@ -133,7 +133,7 @@ export function Layout() {
   const cash = useCashBalance();
   const online = useOnline();
   const location = useLocation();
-  const { user, can, logout, lock } = useAuth();
+  const { user, can, logout, lock, roleLabel } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -267,7 +267,7 @@ export function Layout() {
               </span>
               <div className="min-w-0 flex-1 leading-tight">
                 <p className="truncate text-[12.5px] font-semibold text-paper/90">{user.name}</p>
-                <p className="truncate text-[12px] text-white/40">{ROLE_LABELS[user.role]}</p>
+                <p className="truncate text-[12px] text-white/40">{roleLabel}</p>
               </div>
               <button
                 type="button"
@@ -328,7 +328,7 @@ export function Layout() {
               <div className="absolute right-0 top-full z-50 mt-2 w-56 rounded-[5px] border border-slate-200 bg-surface p-1.5 shadow-[0_16px_40px_-12px_rgba(30,37,45,0.3)]">
                 <div className="border-b border-slate-100 px-2.5 pb-2.5 pt-1.5">
                   <p className="truncate text-[12.5px] font-semibold text-slate-800">{user.name}</p>
-                  <RoleBadge role={user.role} className="mt-1" />
+                  <RoleBadge role={user.role} label={roleLabel} className="mt-1" />
                 </div>
                 {can('settings.view') ? (
                   <NavLink

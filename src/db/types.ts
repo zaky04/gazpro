@@ -1,3 +1,4 @@
+import type { Permission } from '../lib/permissions';
 /** Types métier de l'application GazPro. Tous les montants sont en FCFA (entiers). */
 
 export type SaleMode = 'exchange' | 'with_bottle';
@@ -11,6 +12,11 @@ export interface User {
   id?: number;
   name: string;
   role: UserRole;
+  /** Profil personnalisé (voir `AccessConfig`) ; `role` reste son niveau de base. */
+  profileId?: string;
+  /** Droits ajoutés ou retirés à cette personne seulement. */
+  grants?: Permission[];
+  revokes?: Permission[];
   pinHash: string;
   pinSalt: string;
   active: boolean;

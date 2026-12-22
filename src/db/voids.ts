@@ -16,7 +16,7 @@ import type {
   StoreLabels,
   UserRole,
 } from './types';
-import { canVoidDocument } from '../lib/permissions';
+import { actorCan, canVoidDocument } from '../lib/permissions';
 
 /**
  * Annulations tracées. Principe : on n'efface jamais une écriture financière. On ajoute les
@@ -635,8 +635,8 @@ export async function reopenCashPeriod(periodId: number, options: VoidOptions): 
     throw new Error('Indiquez le motif de la réouverture (au moins 3 caractères).');
   }
   const role = requireActor(options.actor);
-  if (role !== 'admin' && role !== 'owner') {
-    throw new Error('Seuls l’administrateur et le propriétaire peuvent rouvrir une période.');
+  if (!actorCan(role, 'records.voidAny')) {
+    throw new Error('Vous n’avez pas le droit de rouvrir une période.');
   }
   const now = new Date().toISOString();
   await db.transaction('rw', [db.cashPeriods, db.auditLog], async () => {
@@ -746,8 +746,8 @@ export async function reopenDay(closureId: number, options: VoidOptions): Promis
     throw new Error('Indiquez le motif de la réouverture (au moins 3 caractères).');
   }
   const role = requireActor(options.actor);
-  if (role !== 'admin' && role !== 'owner') {
-    throw new Error('Seuls l’administrateur et le propriétaire peuvent rouvrir une journée.');
+  if (!actorCan(role, 'records.voidAny')) {
+    throw new Error('Vous n’avez pas le droit de rouvrir une journée.');
   }
   const now = new Date().toISOString();
   await db.transaction('rw', [db.dayClosures, db.auditLog], async () => {

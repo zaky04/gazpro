@@ -37,7 +37,9 @@ import { LOGO_STYLE_LABELS, LogoGlyph } from '../components/Logo';
 import { useSettings, useStock } from '../lib/hooks';
 import { useAuth } from '../lib/auth-context';
 import { changeOwnPin as updateOwnPin, isTrivialPin, isValidPin, removeUser, TRIVIAL_PIN_MESSAGE } from '../lib/auth';
-import { ROLE_LABELS } from '../lib/permissions';
+import { accessLabel, EMPTY_ACCESS, ROLE_LABELS } from '../lib/permissions';
+import { loadAccessConfig } from '../lib/access';
+import { AccessCard } from '../components/AccessCard';
 import { formatDateTime, formatMoney, percent } from '../lib/format';
 import { cx } from '../lib/cx';
 import {
@@ -516,6 +518,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
   const [supplierModal, setSupplierModal] = useState<Supplier | null | undefined>(undefined);
   const [productModal, setProductModal] = useState<Product | null | undefined>(undefined);
   const [userModal, setUserModal] = useState<User | null | undefined>(undefined);
+  const access = useLiveQuery(() => loadAccessConfig(), [], EMPTY_ACCESS);
   const [newBrandName, setNewBrandName] = useState('');
   const [lookBrand, setLookBrand] = useState<Brand | null>(null);
   const [methods, setMethods] = useState<PaymentMethod[]>(settings.paymentMethods);
@@ -1210,7 +1213,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                 {currentUser?.name ?? 'Utilisateur'}
               </p>
               <p className="text-[12px] text-slate-400">
-                {currentUser ? ROLE_LABELS[currentUser.role] : ''} · connecté sur cet appareil
+                {currentUser ? accessLabel(currentUser, access) : ''} · connecté sur cet appareil
               </p>
             </div>
           </div>
@@ -1786,6 +1789,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
       {settings.voiceEnabled && can('settings.store') ? <VoiceMessagesCard /> : null}
 
       {can('users.manage') ? (
+        <>
         <Card className="mt-4">
           <CardHeader
             title="Utilisateurs & droits"
@@ -1800,11 +1804,8 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
             <div className="mb-3 flex items-start gap-2 rounded-md border-l-2 border-brand-600 bg-brand-50/70 px-3.5 py-2.5 text-[12px] leading-snug text-brand-900">
               <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brand-700" />
               <span>
-                Administrateur : accès total. Propriétaire : tout le dépôt sauf remise à zéro.
-                Gérant : opérations, comptabilité et remise de caisse des livreurs. Vendeur :{' '}
-                {settings.labels.sales.toLowerCase()}, {settings.labels.deliveries.toLowerCase()},
-                stock, clients et {settings.labels.credit.toLowerCase()}. Livreur : uniquement ses{' '}
-                {settings.labels.deliveries.toLowerCase()} et leur encaissement.
+                Administrateur : accès total. Les droits des autres niveaux se modifient dans « Droits et
+                profils » ci-dessous ; ceux d’une seule personne, sur sa fiche.
               </span>
             </div>
 
@@ -1823,7 +1824,10 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                           {account.name}
                         </p>
                         {isSelf ? <Badge tone="blue">Vous</Badge> : null}
-                        <RoleBadge role={account.role} />
+                        <RoleBadge role={account.role} label={accessLabel(account, access)} />
+                        {account.grants?.length || account.revokes?.length ? (
+                          <Badge tone="amber">Droits sur mesure</Badge>
+                        ) : null}
                         {!account.active ? <Badge tone="slate">Désactivé</Badge> : null}
                       </div>
                       <p className="mt-0.5 text-[12px] text-slate-400">
@@ -1880,6 +1884,8 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
             ) : null}
           </div>
         </Card>
+        <AccessCard />
+        </>
       ) : null}
 
       {can('backup.export') || can('backup.import') || can('demo.load') || can('data.reset') ? (

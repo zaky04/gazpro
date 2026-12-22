@@ -146,6 +146,21 @@ ouvrir l'application et à créer les autres utilisateurs.
 
 ---
 
+### Droits sur mesure et profils
+
+Ces niveaux sont des réglages de départ. Dans **Paramètres → Droits et profils** :
+
+- **modifier les droits d'un niveau** (par exemple ce que peuvent faire tous les vendeurs), puis
+  « Rétablir » pour revenir aux droits d'origine ;
+- **créer un profil** (« Vendeur de confiance »…) qui fonctionne comme un gérant, un vendeur ou un
+  livreur, et l'attribuer sur la fiche d'un utilisateur ;
+- **ajuster une seule personne** : sur sa fiche, « Droits de cette personne… » ajoute ou retire des
+  droits (le vendeur A peut, pas le vendeur B).
+
+Garde-fous : l'administrateur garde toujours tout ; personne ne modifie ses propres droits ; on ne
+donne pas un droit que l'on n'a pas, et l'on ne gère pas (PIN, suppression) un compte qui en a plus
+que soi ; seul un administrateur modifie le niveau Propriétaire.
+
 ## Démarrage rapide
 
 Prérequis : [Node.js](https://nodejs.org) 20 ou plus récent.

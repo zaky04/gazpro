@@ -8,7 +8,9 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
+import { loadAccessConfig } from './access';
 import type { User } from '../db/types';
 import {
   authenticate,
@@ -20,8 +22,8 @@ import {
   writeSession,
 } from './auth';
 import { useSettings } from './hooks';
-import { can as roleCan, type Permission } from './permissions';
-import { setActorRole } from './actor';
+import { accessLabel, effectivePermissions, type Permission } from './permissions';
+import { setActorRole, setActorUserId } from './actor';
 
 const LOCK_KEY = 'gazpro-locked-v1';
 /** Fréquence de vérification de l'inactivité. */
@@ -60,6 +62,8 @@ interface AuthValue {
   unlock: (pin: string) => Promise<void>;
   can: (permission: Permission) => boolean;
   isRole: (role: User['role']) => boolean;
+  /** Nom du niveau ou du profil de la session. */
+  roleLabel: string;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -73,9 +77,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [locked, setLocked] = useState(false);
   const lastActivity = useRef(Date.now());
 
-  // La couche données applique le rôle de la session même si un écran oublie de le transmettre.
+  // Droits réels de la session : niveau ou profil (modifiables) et exceptions de la personne.
+  // La fiche est relue en direct, pour qu'un droit retiré s'applique sans se reconnecter.
+  const access = useLiveQuery(() => loadAccessConfig(), []);
+  const stored = useLiveQuery(
+    async () => (user?.id === undefined ? undefined : await db.users.get(user.id)),
+    [user?.id],
+  );
+  const account = stored?.id === user?.id && stored ? stored : user;
+  const permissions = useMemo(
+    () => (account && access ? effectivePermissions(account, access) : []),
+    [account, access],
+  );
+
+  // La couche données applique les droits de la session même si un écran oublie de les transmettre.
   // Posé pendant le rendu : les effets des écrans enfants s'exécutent avant ceux de ce composant.
-  setActorRole(user?.role);
+  setActorRole(account?.role, access ? permissions : undefined);
+  setActorUserId(user?.id);
 
   useEffect(() => {
     let cancelled = false;
@@ -191,8 +209,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthValue>(
     () => ({
-      user,
-      loading,
+      user: account,
+      // Les droits doivent être lus avant d'afficher un écran protégé.
+      loading: loading || (user !== null && !access),
       setupRequired,
       recoveryAdmins,
       locked,
@@ -202,10 +221,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       lock,
       unlock,
-      can: (permission: Permission) => roleCan(user?.role, permission),
-      isRole: (role: User['role']) => user?.role === role,
+      can: (permission: Permission) => permissions.includes(permission),
+      isRole: (role: User['role']) => account?.role === role,
+      roleLabel: account && access ? accessLabel(account, access) : '',
     }),
-    [user, loading, setupRequired, recoveryAdmins, locked, login, setup, recover, logout, lock, unlock],
+    [account, access, permissions, user, loading, setupRequired, recoveryAdmins, locked, login, setup, recover, logout, lock, unlock],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

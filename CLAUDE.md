@@ -242,6 +242,12 @@ Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossie
 - Un compte sans `customer.manage` ne choisit ni plafond, ni délai, ni tarif d'un client : plafond par défaut, ou `creditBlocked` si ce plafond vaut 0 (vérifié dans `saveCustomer`, `saveSale`, `saveDelivery`). Marge et valeur du stock réservées à `finance.view`.
 - Démonstration sur dépôt neuf : crée un catalogue marqué « (démo) ».
 
+### Droits sur mesure (22 déc. 2026)
+
+- Droits réels = niveau (`ROLE_PERMISSIONS`, modifiable) ou profil créé, + `User.grants`, − `User.revokes` (`effectivePermissions`, `lib/permissions.ts`). Admin : tout. `data.reset` / `demo.load` ne se distribuent pas. Profils et niveaux modifiés : réglage `accessConfig` (`lib/access.ts`), sans changement de schéma. `User.role` reste le niveau de base (livreur = ses tournées seulement).
+- **Ne jamais tester `role === …` pour un droit** : `useAuth().can`, ou `actorCan` / `assertRoleCan` dans la couche données. Annuler : `records.delete` (jour même), `records.voidAny` (toute date, réouvertures).
+- Garde-fous dans la couche données : pas de modification de ses propres droits, pas de distribution d'un droit non possédé, pas de gestion d'un compte plus puissant, niveau Propriétaire réservé à l'administrateur (`tests/p13-access.test.ts`).
+
 ### Aides à l'usage (22 déc. 2026)
 
 - **Mise en service guidée** (`/demarrage`, `pages/Setup.tsx`, `db/setup.ts`) : relançable, ne double ni ne réécrit produits, stock ni caisse ; aucun nom ni prix proposé d'office.

@@ -1,8 +1,18 @@
 import { useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { loadAccessConfig } from '../lib/access';
+import { PermissionChecklist } from './PermissionChecklist';
 import { addUser, updateUser } from '../lib/auth';
 import { useAuth } from '../lib/auth-context';
 import { useSettings } from '../lib/hooks';
-import { roleDescription, ROLE_LABELS } from '../lib/permissions';
+import {
+  basePermissions,
+  effectivePermissions,
+  EMPTY_ACCESS,
+  roleDescription,
+  ROLE_LABELS,
+  type Permission,
+} from '../lib/permissions';
 import type { User, UserRole } from '../db/types';
 import { Button, Field, inputCls, Modal, selectCls } from './ui';
 import { useToast } from './Toast';
@@ -34,6 +44,31 @@ export function UserModal({
     user?.commissionRate ? String(user.commissionRate) : '',
   );
   const [saving, setSaving] = useState(false);
+  const config = useLiveQuery(() => loadAccessConfig(), [], EMPTY_ACCESS);
+  const [profileId, setProfileId] = useState(user?.profileId);
+  const [grants, setGrants] = useState<Permission[]>(user?.grants ?? []);
+  const [revokes, setRevokes] = useState<Permission[]>(user?.revokes ?? []);
+  const [showRights, setShowRights] = useState(
+    Boolean(user?.grants?.length || user?.revokes?.length),
+  );
+  const isSelf = user !== null && user.id === currentUser?.id;
+  const profile = config.profiles.find((item) => item.id === profileId);
+  const base = basePermissions(role, profile, config);
+  const effective = effectivePermissions({ role, profileId, grants, revokes }, config);
+
+  // Les exceptions sont l'écart avec le niveau ou le profil choisi.
+  function changeRights(next: Permission[]) {
+    setGrants(next.filter((permission) => !base.includes(permission)));
+    setRevokes(base.filter((permission) => !next.includes(permission)));
+  }
+
+  function chooseRole(value: string) {
+    const picked = config.profiles.find((item) => `profile:${item.id}` === value);
+    setRole(picked ? picked.base : (value as UserRole));
+    setProfileId(picked?.id);
+    setGrants([]);
+    setRevokes([]);
+  }
 
   const roleOptions: UserRole[] = isAdmin
     ? ['admin', 'owner', 'manager', 'seller', 'driver']
@@ -81,10 +116,14 @@ export function UserModal({
           pin: pin || undefined,
           salesTarget,
           commissionRate,
+          ...(isSelf ? {} : { profileId: profileId ?? null, grants, revokes }),
         }, currentUser?.role);
         show('Utilisateur modifié.');
       } else {
-        await addUser({ name, role, pin, active, salesTarget, commissionRate }, currentUser?.role);
+        await addUser(
+          { name, role, pin, active, salesTarget, commissionRate, profileId, grants, revokes },
+          currentUser?.role,
+        );
         show('Utilisateur créé.');
       }
       onClose();
@@ -124,20 +163,46 @@ export function UserModal({
           />
         </Field>
 
-        <Field label="Niveau de droit" hint={roleDescription(role, settings.labels)}>
+        <Field
+          label="Niveau de droit"
+          hint={profile ? `Profil créé par le magasin, comme un ${ROLE_LABELS[profile.base].toLowerCase()}.` : roleDescription(role, settings.labels)}
+        >
           <select
             className={selectCls}
-            value={role}
-            onChange={(event) => setRole(event.target.value as UserRole)}
-            disabled={editingAdmin && !isAdmin}
+            value={profile ? `profile:${profile.id}` : role}
+            onChange={(event) => chooseRole(event.target.value)}
+            disabled={(editingAdmin && !isAdmin) || isSelf}
           >
             {roleOptions.map((value) => (
               <option key={value} value={value}>
                 {ROLE_LABELS[value]}
               </option>
             ))}
+            {config.profiles.map((item) => (
+              <option key={item.id} value={`profile:${item.id}`}>
+                {item.name}
+              </option>
+            ))}
           </select>
         </Field>
+
+        {role !== 'admin' && !isSelf ? (
+          <div>
+            <Button variant="outline" size="sm" onClick={() => setShowRights((value) => !value)}>
+              {showRights ? 'Masquer les droits' : 'Droits de cette personne…'}
+            </Button>
+            {grants.length + revokes.length > 0 ? (
+              <span className="ml-2 text-[12px] text-slate-500">
+                {grants.length} ajouté(s), {revokes.length} retiré(s)
+              </span>
+            ) : null}
+            {showRights ? (
+              <div className="mt-2">
+                <PermissionChecklist value={effective} onChange={changeRights} compareWith={base} />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         <Field
           label={`${settings.labels.salesTarget} (FCFA / mois)`}

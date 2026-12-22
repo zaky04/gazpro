@@ -5,7 +5,8 @@ import { loadUsers } from '../db/db';
 import type { User, UserRole } from '../db/types';
 import { useAuth } from '../lib/auth-context';
 import { useSettings } from '../lib/hooks';
-import { ROLE_LABELS } from '../lib/permissions';
+import { accessLabel, EMPTY_ACCESS, ROLE_LABELS } from '../lib/permissions';
+import { loadAccessConfig } from '../lib/access';
 import { cx } from '../lib/cx';
 import { Button, Card, Field, inputCls } from './ui';
 import { LogoMark } from './Logo';
@@ -18,7 +19,16 @@ const ROLE_TONES: Record<UserRole, string> = {
   driver: 'border-emerald-200 bg-emerald-50 text-emerald-800',
 };
 
-export function RoleBadge({ role, className }: { role: UserRole; className?: string }) {
+export function RoleBadge({
+  role,
+  label,
+  className,
+}: {
+  role: UserRole;
+  /** Nom d'un profil personnalisé, à la place de celui du niveau */
+  label?: string;
+  className?: string;
+}) {
   return (
     <span
       className={cx(
@@ -27,7 +37,7 @@ export function RoleBadge({ role, className }: { role: UserRole; className?: str
         className,
       )}
     >
-      {ROLE_LABELS[role]}
+      {label || ROLE_LABELS[role]}
     </span>
   );
 }
@@ -391,6 +401,7 @@ function SetupScreen() {
 function LoginScreen() {
   const { login } = useAuth();
   const users = useLiveQuery(async () => loadUsers(), [], [] as User[]);
+  const access = useLiveQuery(() => loadAccessConfig(), [], EMPTY_ACCESS);
   const activeUsers = useMemo(() => users.filter((user) => user.active), [users]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [pin, setPin] = useState('');
@@ -457,7 +468,7 @@ function LoginScreen() {
                       <span className="block truncate text-[13px] font-medium text-slate-800">
                         {user.name}
                       </span>
-                      <RoleBadge role={user.role} className="mt-1" />
+                      <RoleBadge role={user.role} label={accessLabel(user, access)} className="mt-1" />
                     </span>
                     <KeyRound className="size-4 text-slate-300" />
                   </button>
@@ -487,7 +498,7 @@ function LoginScreen() {
                 <p className="truncate font-serif text-[18px] font-medium text-slate-900">
                   {selected.name}
                 </p>
-                <RoleBadge role={selected.role} className="mt-1" />
+                <RoleBadge role={selected.role} label={accessLabel(selected, access)} className="mt-1" />
               </div>
             </div>
 
