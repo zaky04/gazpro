@@ -1095,7 +1095,14 @@ export function SalePage() {
     onCheckout: checkout,
     saving,
     channel,
-    setChannel,
+    setChannel: (value: SaleChannel) => {
+      // Au comptoir en espèces, le client n'est plus affiché : son tarif ne doit pas rester.
+      if (value === 'counter' && channel === 'delivery' && paymentMode === 'cash') {
+        setCustomer('');
+        setCustomerId(null);
+      }
+      setChannel(value);
+    },
     deliveryFee,
     setDeliveryFee,
     deliverySlot,

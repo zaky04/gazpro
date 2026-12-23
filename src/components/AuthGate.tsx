@@ -137,7 +137,7 @@ function LockScreen() {
                 <h1 className="font-serif text-[20px] font-medium leading-tight text-slate-900">
                   Session verrouillée
                 </h1>
-                <p className="mt-0.5 truncate text-[12px] text-slate-500">
+                <p className="mt-0.5 break-words text-[12px] text-slate-500">
                   {user?.name} · saisissez votre code PIN pour reprendre.
                 </p>
               </div>

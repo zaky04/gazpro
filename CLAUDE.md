@@ -2,7 +2,7 @@
 
 > Fichier de reprise destiné à Claude Code ou à tout assistant qui poursuit le projet.
 > À lire avec `README.md` (guide utilisateur) et `ROADMAP.md` (feuille de route détaillée).
-> Dernière mise à jour : **18 décembre 2026**.
+> Dernière mise à jour : **23 décembre 2026**.
 
 ---
 
@@ -41,9 +41,9 @@ comptabilité, inventaire, multi-dépôts, objectifs et commissions.
 
 - React 19 + TypeScript, Vite 8, Tailwind CSS 4, Dexie 4 (IndexedDB), React Router 7 (HashRouter).
 - PWA : `vite-plugin-pwa` (Workbox), `registerType: 'prompt'`.
-- Icônes : `lucide-react`. Polices : `@fontsource-variable/instrument-sans` et
+- Icônes : `lucide-react` ; icônes de navigation dessinées pour l’application (`NavIcons.tsx`). Polices : `@fontsource-variable/instrument-sans` et
   `@fontsource-variable/newsreader` (embarquées, donc hors ligne).
-- Pas de framework de test : la validation se fait par `tsc`, build, smoke test navigateur.
+- Tests : Vitest (`npm.cmd test`, dossier `tests/`), complétés par `tsc`, build et essai dans le navigateur.
 
 ### Commandes (Windows / PowerShell)
 
@@ -114,7 +114,7 @@ src/
   index.css                    design tokens, polices, grain papier, impression
   vite-env.d.ts
   db/
-    db.ts                      schéma Dexie v10 + toute la logique métier transactionnelle
+    db.ts                      schéma Dexie v14 + toute la logique métier transactionnelle
     types.ts                   types (produits, ventes, livraisons, réglages, libellés…)
     seed.ts                    valeurs par défaut + dépôt principal
     demo.ts                    jeu de démonstration
@@ -136,8 +136,9 @@ src/
     ui.tsx                     design system (Button, Card, CardHeader, Stat, Badge,
                                PageHeader, Modal, Segmented, EmptyState, Field…)
     Layout.tsx                 sidebar desktop encre, header/bottom-nav mobile, UpdateBanner
-    AuthGate.tsx               login split-screen + première mise en service + RoleBadge
-    Logo.tsx                   LogoMark + LogoFull (bouteille + flamme)
+    AuthGate.tsx               connexion (colonne centrée), mise en service, écran verrouillé + RoleBadge
+    Logo.tsx                   LogoMark + LogoFull (bouteille, 3 styles : réglage `logoStyle`)
+    NavIcons.tsx               icônes de navigation
     UpdateBanner.tsx           bandeau de mise à jour PWA
     Toast.tsx                  notifications
     …Modal.tsx                 clients, prix, reçus, relevés, feuilles, paiements, PIN
@@ -350,12 +351,13 @@ chaleureuse de carnet de comptoir.
   **Newsreader** (serif) ; texte courant en **Instrument Sans** ; badges/micro-libellés
   en petites capitales espacées.
 - **Détails** : grain de papier via `body::before` (SVG turbulence), rayons 4–6 px,
-  ombres quasi nulles, overlays `bg-ink/55`, sidebar pleine encre, login en deux volets
-  avec l'accroche « Chaque bouteille. Chaque crédit. Chaque tournée. ».
-- **Composants porteurs** : `PageHeader`, `CardHeader`, `Stat` (filet supérieur coloré),
+  ombres quasi nulles, overlays `bg-ink/55`, sidebar pleine encre, connexion sobre en une colonne centrée (sans accroche).
+- **Composants porteurs** : `PageHeader`, `CardHeader`, `Stat` (case sobre d’un bandeau de totaux, classe `statBandCls`, sans icône),
   `Badge`, `EmptyState`, `Modal`, `Segmented`, `Button`.
-- KPI convertis en `Stat` sur Stock, Livraisons, Clients, Inventaire, Dépôts ; KPI du
-  tableau de bord avec filets colorés et graphique 7 jours (jour courant en ocre).
+- Totaux de Stock, Livraisons, Clients, Inventaire, Dépôts et tableau de bord en bandeaux
+  `Stat` ; graphique 7 jours (jour courant en ocre).
+- À éviter (effet « appli générée ») : cartes à filet coloré, pastilles d’icônes sur les totaux,
+  écran de connexion en deux volets avec slogan.
 - Captures desktop 1440×900 et mobile vérifiées ; 0 erreur console.
 
 ---
@@ -363,7 +365,8 @@ chaleureuse de carnet de comptoir.
 ## 10. Vérifications déjà effectuées
 
 - `npx.cmd tsc --noEmit` : OK.
-- `npm.cmd run build` : OK, **50 entrées précachées** (~857 KiB).
+- `npm.cmd run build` : OK, **74 entrées précachées** (~1,1 Mo) (23 déc. 2026).
+- `npm.cmd test` : **180 tests** verts, 23 fichiers (23 déc. 2026).
 - Smoke test des 11 routes : toutes s'affichent, **0 erreur console**.
 - Design : captures desktop (connexion, tableau de bord, vente, stock, livraisons,
   clients, comptabilité, achats, inventaire, dépôts, équipe, paramètres) et mobile.

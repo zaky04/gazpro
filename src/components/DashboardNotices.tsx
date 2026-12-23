@@ -71,13 +71,19 @@ export function BackupReminder({ onlyUrgent = false }: { onlyUrgent?: boolean })
       ) : (
         <AlertTriangle className="size-4 shrink-0 text-clay-600" />
       )}
-      <p className="min-w-0 flex-1">
-        <strong className="font-semibold">{since}.</strong>{' '}
-        {urgent
-          ? `${changes} opération(s) enregistrée(s) depuis ne sont dans aucune copie : si cet appareil est perdu, volé ou réinitialisé, elles disparaissent. `
-          : 'Les données restent sur cet appareil : exportez un fichier de sauvegarde. '}
-        {urgent ? 'Envoyez le fichier vers Drive, WhatsApp ou une clé USB.' : ''}
-      </p>
+      {onlyUrgent ? (
+        // Une phrase seulement : ce rappel ne doit pas repousser les produits hors de l'écran.
+        <p className="min-w-0 flex-1 font-semibold">
+          {changes} opération(s) sans sauvegarde.
+        </p>
+      ) : (
+        <p className="min-w-0 flex-1">
+          <strong className="font-semibold">{since}.</strong>{' '}
+          {urgent
+            ? `${changes} opération(s) enregistrée(s) depuis ne sont dans aucune copie : si cet appareil est perdu, volé ou réinitialisé, elles disparaissent. Envoyez le fichier vers Drive, WhatsApp ou une clé USB.`
+            : 'Les données restent sur cet appareil : exportez un fichier de sauvegarde.'}
+        </p>
+      )}
       {canShareBackup() ? (
         <SendBackupButton />
       ) : (
