@@ -106,6 +106,7 @@ function splitList(value: string): string[] {
 }
 import { UserModal } from '../components/UserModal';
 import { VoiceMessagesCard } from '../components/VoiceMessagesCard';
+import { DriveBackupCard } from '../components/DriveBackupCard';
 import { BrandLookModal, BrandMark } from '../components/BrandLook';
 
 /* -------------------------------------------------------------------------- */
@@ -813,7 +814,8 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
     }
   }
 
-  async function onImport(file: File) {
+  /** Restauration commune au fichier choisi et à la copie Google Drive. */
+  async function onImport(load: () => Promise<string>): Promise<boolean> {
     const ok = await confirmDialog({
       title: 'Importer cette sauvegarde ?',
       message:
@@ -821,9 +823,9 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
       confirmLabel: 'Importer',
       danger: true,
     });
-    if (!ok) return;
+    if (!ok) return false;
     try {
-      const text = await file.text();
+      const text = await load();
       let passphrase: string | undefined;
       if (isEncryptedBackup(text)) {
         const given = await askDialog({
@@ -832,17 +834,19 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
           type: 'password',
           confirmLabel: 'Déchiffrer',
         });
-        if (given === null) return;
+        if (given === null) return false;
         passphrase = given;
       }
       // Valide le fichier et le mot de passe avant toute copie ou écriture.
       await readBackup(text, passphrase);
-      if (!(await safetyExport('gazpro-avant-import'))) return;
+      if (!(await safetyExport('gazpro-avant-import'))) return false;
       await importBackup(text, passphrase);
       show('Sauvegarde importée.');
       window.setTimeout(() => window.location.reload(), 800);
+      return true;
     } catch (error) {
       show(error instanceof Error ? error.message : 'Import impossible.', 'error');
+      return false;
     }
   }
 
@@ -1930,7 +1934,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                   Envoyer la sauvegarde…
                 </span>
                 <span className="mt-0.5 block text-[12px] leading-snug text-slate-600">
-                  Vers Drive, WhatsApp, e-mail : la seule copie qui quitte cet appareil.
+                  Vers Drive, WhatsApp, e-mail : une copie à garder hors de cet appareil.
                 </span>
               </span>
             </button>
@@ -1962,7 +1966,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                 className="hidden"
                 onChange={(event) => {
                   const file = event.target.files?.[0];
-                  if (file) onImport(file);
+                  if (file) void onImport(() => file.text());
                   event.target.value = '';
                 }}
               />
@@ -2013,6 +2017,8 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
         </div>
       </Card>
       ) : null}
+
+      <DriveBackupCard onRestore={onImport} />
 
       {supplierModal !== undefined ? (
         <SupplierModal supplier={supplierModal} onClose={() => setSupplierModal(undefined)} />

@@ -251,7 +251,7 @@ nécessaire.
 ## Données et sauvegarde
 
 - Toutes les données sont stockées **localement** dans le navigateur
-  (**IndexedDB**, base `gazpro-db`). Aucune donnée n'est envoyée sur internet.
+  (**IndexedDB**, base `gazpro-db`). Aucune donnée n’est envoyée sur internet, sauf la copie Google Drive chiffrée que vous demandez (voir ci-dessous).
 - La sauvegarde JSON **version 9** inclut toutes les données : clients,
   mouvements de crédit, utilisateurs (noms, rôles et PIN hachés), livraisons,
   tournées, remises de caisse, relances, commissions, prix négociés,
@@ -268,6 +268,20 @@ nécessaire.
   être supprimées si l'icône est retirée : gardez une sauvegarde à jour.
 
 ---
+
+### Google Drive (facultatif)
+
+**Paramètres → Google Drive → Activer**, puis **Envoyer sur Drive** ou **Restaurer depuis Drive**.
+Chacun choisit son compte Google ; la carte affiche l’adresse connectée et permet d’en changer.
+Plusieurs appareils peuvent partager un compte : avant un envoi, GazPro avertit si un autre appareil
+a envoyé une copie plus récente. Une restauration remplace les données, sans fusion.
+La copie est toujours chiffrée avec un mot de passe (irrécupérable s’il est perdu). Les 10 dernières de
+chaque appareil sont gardées, les plus anciennes vont à la corbeille. L’application ne voit que les fichiers qu’elle a
+créés. L’envoi est manuel : sans serveur, Google ne permet pas de sauvegarde automatique fiable.
+
+Réglage unique dans Google Cloud (projet du client OAuth) : activer **Google Drive API**, ajouter la
+portée `drive.file` à l’écran de consentement, et déclarer l’adresse du site dans les « origines
+JavaScript autorisées ». Un autre client peut être fourni à la compilation (`VITE_GOOGLE_CLIENT_ID`).
 
 ## Stack technique
 

@@ -270,7 +270,7 @@ export async function exportBackupText(passphrase?: string): Promise<string> {
   return (await exportBackupBlob(passphrase)).text();
 }
 
-function backupFileName(options: { passphrase?: string; prefix?: string }): string {
+export function backupFileName(options: { passphrase?: string; prefix?: string }): string {
   const now = new Date();
   const stamp = `${dayKey(now)}_${String(now.getHours()).padStart(2, '0')}h${String(now.getMinutes()).padStart(2, '0')}`;
   const prefix = options.prefix ?? 'gazpro-sauvegarde';

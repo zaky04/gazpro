@@ -6,17 +6,19 @@ import { VitePWA } from 'vite-plugin-pwa';
 /**
  * S6 : politique de sécurité du contenu, ajoutée au build seulement (le serveur
  * de développement injecte des scripts en ligne pour le rechargement à chaud).
- * Application 100 % locale : aucune ressource externe n'est autorisée.
+ * Application locale : la seule ressource externe autorisée est Google (connexion et Drive),
+ * chargée uniquement si la sauvegarde Google Drive est activée sur l'appareil.
  * `style-src 'unsafe-inline'` reste nécessaire pour les attributs style de React.
  */
 const CSP = [
   "default-src 'self'",
-  "script-src 'self'",
+  "script-src 'self' https://accounts.google.com/gsi/client",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "media-src 'self' data: blob:",
   "font-src 'self' data:",
-  "connect-src 'self'",
+  "connect-src 'self' https://www.googleapis.com https://accounts.google.com/gsi/",
+  "frame-src https://accounts.google.com/gsi/",
   "manifest-src 'self'",
   "worker-src 'self'",
   "object-src 'none'",

@@ -177,7 +177,7 @@ Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossie
 - `navigator.storage.persist()` est demandé au démarrage pour limiter l'éviction.
 - **Sauvegarde JSON v14** : `Paramètres → Sauvegarde & données` (administrateur seulement).
   - **Export compact par lots** (`buildBackupBlob`, `src/lib/backup.ts`) : table par table, 2 000 lignes par lot, une seule transaction de lecture, JSON non indenté. `BACKUP_TABLES` doit lister **toutes** les tables (un test le vérifie) : tout nouveau store s'y ajoute. La sauvegarde chiffrée garde l'ancien chemin (tout en mémoire).
-  - **Partage natif** (`shareBackup`, bouton « Envoyer la sauvegarde… » si `navigator.canShare` accepte un fichier) : seule copie qui quitte réellement l'appareil ; `lastBackupAt` n'est mis à jour qu'après un envoi abouti.
+  - **Partage natif** (`shareBackup`, bouton « Envoyer la sauvegarde… » si `navigator.canShare` accepte un fichier) : copie qui quitte l'appareil sans aucun réglage ; `lastBackupAt` n'est mis à jour qu'après un envoi abouti.
   - **Rappel gradué** (`src/lib/backup-status.ts`) : rappel simple après `backupReminderDays`, **urgent** (rouge, sur toutes les pages) après max(14 j, 2× le délai) ou si jamais sauvegardé, dès qu'il y a des opérations non couvertes. **Stockage** (`src/lib/storage.ts`, `StorageNotice`) : alerte à 80 % / 95 % du quota et information si `persist()` est refusé.
   - `Exporter la sauvegarde` → `gazpro-sauvegarde-AAAA-MM-JJ.json`.
   - `Importer une sauvegarde` → validation stricte (application, version, sections)
@@ -188,6 +188,7 @@ Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossie
   `customers`, `customerPrices`, `creditMovements`, `creditReminders`,
   `commissionPayments`, `supplierPayments`, `dayClosures`, `cashPeriods`, `bankEntries`, `obligations`, `obligationPayments`, `deliveries`,
   `deliverySettlements`.
+- **Google Drive (facultatif, activé par appareil via `localStorage`)** : `src/lib/drive.ts` + `DriveBackupCard`. Jeton Google Identity Services en mémoire (1 h), portée `drive.file`, copie **toujours chiffrée**, envoi manuel avec avertissement si un autre appareil a une copie plus récente non reprise (`findNewerDriveBackup`, repère `gazpro.drive.seen.<dossier>` ; pas de fusion, les identifiants auto-incrémentés l'interdisent), 10 copies gardées **par appareil** (identifiant `gazpro.drive.device`, le reste à la corbeille), jeton et adresse du compte (affichée, jamais enregistrée) oubliés à la déconnexion et au verrouillage, choix du compte à chaque connexion, restauration par le même chemin que l’import. Seule exception au « rien ne sort de l’appareil » : la CSP (`vite.config.ts`) n’autorise que Google. Le client OAuth est celui du projet `geofinance-backup` (partagé avec Djignan).
 - **Limite de sécurité connue** : IndexedDB n'est pas chiffrée au repos. Le PIN protège
   l'interface, pas les fichiers du navigateur. Sauvegardes régulières recommandées.
 - Sur iPhone, retirer l'icône de l'écran d'accueil peut supprimer les données : garder

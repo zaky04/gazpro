@@ -11,6 +11,7 @@ import {
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import { loadAccessConfig } from './access';
+import { forgetDriveToken } from './drive';
 import type { User } from '../db/types';
 import {
   authenticate,
@@ -138,6 +139,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const lock = useCallback(() => {
+    forgetDriveToken();
     writeLocked(true);
     setLocked(true);
   }, []);
@@ -201,6 +203,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    forgetDriveToken();
     clearSession();
     writeLocked(false);
     setLocked(false);

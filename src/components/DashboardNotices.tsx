@@ -98,7 +98,7 @@ export function BackupReminder({ onlyUrgent = false }: { onlyUrgent?: boolean })
 }
 
 /**
- * La seule copie qui quitte le téléphone sans serveur : la feuille de partage (WhatsApp, Drive…).
+ * Une copie qui quitte le téléphone sans serveur ni réglage : la feuille de partage (WhatsApp, Drive…).
  * N'apparaît que si le navigateur sait envoyer un fichier et pour les comptes autorisés.
  */
 export function SendBackupButton({ large = false }: { large?: boolean }) {
