@@ -17,7 +17,7 @@ import { MIN_PASSPHRASE_LENGTH } from './vault';
  */
 const CLIENT_ID: string =
   import.meta.env?.VITE_GOOGLE_CLIENT_ID ||
-  '868830301244-a57es0a6hebp31s5ppnp2d14p7nfk49h.apps.googleusercontent.com';
+  '187113968960-e4olo5rv5u8km7ma2pde33mjh511sovd.apps.googleusercontent.com';
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const API = 'https://www.googleapis.com/drive/v3';
