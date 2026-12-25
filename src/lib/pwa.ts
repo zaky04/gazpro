@@ -25,7 +25,10 @@ interface PwaUpdateState {
   updateError: string | null;
 }
 
-let updateSW: ((reloadPage?: boolean) => Promise<void>) | null = null;
+/** Délai laissé à la nouvelle version avant de recharger d'office. */
+const RELOAD_FALLBACK_MS = 4000;
+
+let updateSW:((reloadPage?: boolean) => Promise<void>) | null = null;
 let registration: ServiceWorkerRegistration | null = null;
 let initialized = false;
 let checking: Promise<void> | null = null;
@@ -213,6 +216,13 @@ export async function applyUpdate(options: { skipBackup?: boolean } = {}): Promi
   if (updateSW) {
     try {
       await updateSW(true);
+      // Le rechargement attend que la nouvelle version prenne la main. Ce signal n'arrive pas
+      // toujours (version déjà activée par un autre onglet, application restée longtemps en
+      // veille) : sans secours, le bandeau restait sur « installation… » indéfiniment.
+      window.setTimeout(() => {
+        registration?.waiting?.postMessage({ type: 'SKIP_WAITING' });
+        window.location.reload();
+      }, RELOAD_FALLBACK_MS);
       return;
     } catch {
       // Repli ci-dessous.
