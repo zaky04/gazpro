@@ -87,7 +87,7 @@ export function BackupReminder({ onlyUrgent = false }: { onlyUrgent?: boolean })
       {canShareBackup() ? (
         <SendBackupButton />
       ) : (
-        <Link to="/parametres">
+        <Link to="/parametres?section=sauvegarde">
           <Button size="sm" variant={urgent ? 'primary' : 'outline'}>
             Sauvegarder
           </Button>

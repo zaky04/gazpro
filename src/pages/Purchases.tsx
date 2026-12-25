@@ -476,7 +476,7 @@ export function PurchasesPage() {
             title={`Configurez votre ${settings.labels.warehouse.toLowerCase()}`}
             description={`Ajoutez au moins un ${settings.labels.supplier.toLowerCase()} et un ${settings.labels.product.toLowerCase()} avant votre première opération.`}
             action={
-              <Link to="/parametres">
+              <Link to={`/parametres?section=${suppliers.length === 0 ? 'fournisseurs' : 'produits'}`}>
                 <Button size="sm">Ouvrir les paramètres</Button>
               </Link>
             }

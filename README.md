@@ -109,6 +109,8 @@ l'appareil.
 
 ### Paramètres
 
+La page affiche une case par rubrique ; chacune s'ouvre en sous-fenêtre (le bouton « retour » du téléphone la ferme).
+
 - Informations du dépôt (nom, gérant, téléphone, adresse) affichées sur les reçus.
 - Gestion des **fournisseurs** et des **produits** (prix d'achat, prix de vente,
   consigne, seuil d'alerte, activation/désactivation).
@@ -148,7 +150,7 @@ ouvrir l'application et à créer les autres utilisateurs.
 
 ### Droits sur mesure et profils
 
-Ces niveaux sont des réglages de départ. Dans **Paramètres → Droits et profils** :
+Ces niveaux sont des réglages de départ. Dans **Paramètres → Utilisateurs & droits → Droits et profils** :
 
 - **modifier les droits d'un niveau** (par exemple ce que peuvent faire tous les vendeurs), puis
   « Rétablir » pour revenir aux droits d'origine ;

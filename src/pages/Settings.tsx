@@ -1,12 +1,17 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
+  ChevronRight,
   Database,
   Download,
   Share2,
   Info,
+  Mic,
+  KeyRound,
   Package,
+  Palette,
   Settings2,
   Wallet,
   Pencil,
@@ -17,7 +22,9 @@ import {
   Smartphone,
   Sparkles,
   Store,
+  Tag,
   Trash2,
+  Truck,
   Upload,
   UserPlus,
   Users,
@@ -46,8 +53,6 @@ import { cx } from '../lib/cx';
 import {
   Badge,
   Button,
-  Card,
-  CardHeader,
   EmptyState,
   Field,
   inputCls,
@@ -468,6 +473,21 @@ function ProductModal({
   );
 }
 
+type SectionId =
+  | 'magasin'
+  | 'options'
+  | 'paiements'
+  | 'marques'
+  | 'produits'
+  | 'fournisseurs'
+  | 'equipe'
+  | 'compte'
+  | 'apparence'
+  | 'vocabulaire'
+  | 'voix'
+  | 'sauvegarde'
+  | 'application';
+
 /* -------------------------------------------------------------------------- */
 /*                                  Page                                      */
 /* -------------------------------------------------------------------------- */
@@ -499,6 +519,17 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
   const install = useInstallPrompt();
   const update = usePwaUpdate();
   const fileInput = useRef<HTMLInputElement>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  // Bouton « retour » du téléphone : la sous-fenêtre disparaît, le champ en cours s’enregistre d’abord.
+  // En phase de capture, pour passer avant que le routeur ne change l’écran.
+  useEffect(() => {
+    const flush = () => (document.activeElement as HTMLElement | null)?.blur();
+    window.addEventListener('popstate', flush, true);
+    return () => window.removeEventListener('popstate', flush, true);
+  }, []);
 
   const [storeName, setStoreName] = useState(settings.storeName);
   const [ownerName, setOwnerName] = useState(settings.ownerName);
@@ -569,6 +600,14 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
         expenseCategories: categories,
         adjustmentReasons: reasons,
       });
+      setStoreName(storeName.trim());
+      setOwnerName(ownerName.trim());
+      setPhone(phone.trim());
+      setPhonePrefix(phonePrefix.replace(/[^\d]/g, '') || '225');
+      setIdleLock(String(Math.min(240, Number.parseInt(idleLock, 10) || 0)));
+      setAddress(address.trim());
+      setExpenseCategories(categories.join(', '));
+      setAdjustmentReasons(reasons.join(', '));
       show(`Informations du ${settings.labels.warehouse.toLowerCase()} enregistrées.`);
     } finally {
       setSavingShop(false);
@@ -919,1114 +958,1173 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
     });
   }
 
+  const labelsL = settings.labels;
+  const sections: {
+    id: SectionId;
+    title: string;
+    hint: string;
+    icon: typeof Store;
+    wide?: boolean;
+    visible?: boolean;
+    badge?: string;
+  }[] = [
+    { id: 'magasin', title: `Informations du ${labelsL.warehouse.toLowerCase()}`, hint: 'Nom, téléphone, adresse, affichés sur les reçus', icon: Store },
+    { id: 'options', title: 'Options du magasin', hint: 'Logo, mode simple, billets, caisse, banque', icon: Settings2 },
+    { id: 'paiements', title: 'Modes de paiement', hint: 'Espèces, mobile money et autres', icon: Wallet },
+    { id: 'marques', title: labelsL.brands, hint: `Vos ${labelsL.brands.toLowerCase()} de ${labelsL.bottles.toLowerCase()}`, icon: Tag },
+    { id: 'produits', title: `${labelsL.products} & prix`, hint: `Modèles, prix et ${labelsL.deposit.toLowerCase()}`, icon: Package },
+    { id: 'fournisseurs', title: labelsL.suppliers, hint: 'Noms et téléphones', icon: Truck },
+    { id: 'equipe', title: 'Utilisateurs & droits', hint: 'Comptes, codes PIN, profils', icon: Users, wide: true, visible: can('users.manage') },
+    { id: 'compte', title: 'Mon compte', hint: 'Mon code PIN', icon: KeyRound },
+    { id: 'apparence', title: 'Apparence', hint: 'Le thème de votre compte', icon: Palette },
+    { id: 'vocabulaire', title: 'Vocabulaire des opérations', hint: 'Les mots utilisés dans l’application', icon: Pencil, wide: true },
+    { id: 'voix', title: 'Messages dans votre langue', hint: 'Enregistrer les messages lus à voix haute', icon: Mic, visible: settings.voiceEnabled && can('settings.store') },
+    {
+      id: 'sauvegarde',
+      title: 'Sauvegarde & données',
+      hint: 'Exporter, restaurer, Google Drive',
+      icon: Database,
+      visible: can('backup.export') || can('backup.import') || can('demo.load') || can('data.reset'),
+    },
+    { id: 'application', title: 'Application', hint: 'Installation et mises à jour', icon: Smartphone, badge: update.needRefresh ? 'Nouvelle version' : undefined },
+  ];
+  const current = sections.find((section) => section.id === searchParams.get('section') && section.visible !== false);
+
+  /** Repart des réglages enregistrés : une saisie abandonnée ne doit pas réapparaître. */
+  function resetDrafts() {
+    setStoreName(settings.storeName);
+    setOwnerName(settings.ownerName);
+    setPhone(settings.phone);
+    setPhonePrefix(settings.phonePrefix);
+    setAddress(settings.address);
+    setIdleLock(String(settings.idleLockMinutes));
+    setExpenseCategories(settings.expenseCategories.join(', '));
+    setAdjustmentReasons(settings.adjustmentReasons.join(', '));
+    setLabels(settings.labels);
+    setCurrentPin('');
+    setNewPin('');
+    setConfirmPin('');
+  }
+
+  /** Les sous-fenêtres à bouton « Enregistrer » ; les autres enregistrent au fil de la saisie. */
+  function hasDraft(id: SectionId): boolean {
+    if (id === 'magasin') {
+      return (
+        storeName !== settings.storeName ||
+        ownerName !== settings.ownerName ||
+        phone !== settings.phone ||
+        phonePrefix !== settings.phonePrefix ||
+        address !== settings.address ||
+        idleLock !== String(settings.idleLockMinutes) ||
+        expenseCategories !== settings.expenseCategories.join(', ') ||
+        adjustmentReasons !== settings.adjustmentReasons.join(', ')
+      );
+    }
+    if (id === 'vocabulaire') {
+      return (Object.keys(labels) as (keyof StoreLabels)[]).some((key) => labels[key] !== settings.labels[key]);
+    }
+    if (id === 'compte') return Boolean(currentPin || newPin || confirmPin);
+    return false;
+  }
+
+  function openSection(id: SectionId) {
+    resetDrafts();
+    setSearchParams({ section: id }, { state: { fromSettings: true } });
+  }
+
+  async function closeSection(id: SectionId) {
+    // Les champs qui enregistrent en les quittant doivent le faire avant de disparaître (touche Échap).
+    (document.activeElement as HTMLElement | null)?.blur();
+    if (hasDraft(id)) {
+      const ok = await confirmDialog({
+        title: 'Fermer sans enregistrer ?',
+        message: 'Ce que vous avez saisi dans cette fenêtre sera perdu.',
+        confirmLabel: 'Fermer',
+      });
+      if (!ok) return;
+    }
+    // Ouverte depuis cette page : on revient en arrière, sinon (lien direct) on reste sur Paramètres.
+    if ((location.state as { fromSettings?: boolean } | null)?.fromSettings) navigate(-1);
+    else setSearchParams({}, { replace: true });
+  }
+
+  const footer =
+    current?.id === 'magasin' ? (
+      <Button className="w-full" onClick={saveShop} disabled={savingShop}>
+        <Save className="size-4" /> {savingShop ? 'Enregistrement…' : 'Enregistrer'}
+      </Button>
+    ) : current?.id === 'vocabulaire' ? (
+      <div className="flex flex-wrap gap-2">
+        <Button className="flex-1" onClick={saveLabels} disabled={savingLabels}>
+          <Save className="size-4" />
+          {savingLabels ? 'Enregistrement…' : 'Enregistrer le vocabulaire'}
+        </Button>
+        <Button variant="outline" onClick={() => setLabels(DEFAULT_LABELS)} disabled={savingLabels}>
+          Rétablir les termes par défaut
+        </Button>
+      </div>
+    ) : current?.id === 'compte' ? (
+      <Button className="w-full" onClick={changeOwnPin} disabled={savingPin || !currentPin || !newPin || !confirmPin}>
+        <Save className="size-4" /> {savingPin ? 'Modification…' : 'Modifier mon PIN'}
+      </Button>
+    ) : undefined;
+
   return (
     <div>
       <PageHeader
         title="Paramètres"
-        subtitle={`Votre ${settings.labels.warehouse.toLowerCase()}, vos ${settings.labels.suppliers.toLowerCase()}, vos ${settings.labels.products.toLowerCase()} et vos sauvegardes.`}
+        subtitle="Touchez une rubrique pour l’ouvrir."
       />
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader
-            title={`Informations du ${settings.labels.warehouse.toLowerCase()}`}
-            subtitle="Affichées sur l’application et les reçus"
-            action={<Store className="size-4 text-slate-300" />}
-          />
-          <div className="grid gap-3 p-4 pt-3 sm:grid-cols-2 sm:p-5 sm:pt-3">
-            <Field label={`Nom du ${settings.labels.warehouse.toLowerCase()}`} className="sm:col-span-2">
-              <input
-                className={inputCls}
-                value={storeName}
-                onChange={(event) => setStoreName(event.target.value)}
-              />
-            </Field>
-            <Field label="Nom du gérant">
-              <input
-                className={inputCls}
-                placeholder="Facultatif"
-                value={ownerName}
-                onChange={(event) => setOwnerName(event.target.value)}
-              />
-            </Field>
-            <Field label="Téléphone">
-              <input
-                className={inputCls}
-                placeholder="+225 …"
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-              />
-            </Field>
-            <Field
-              label="Indicatif pays (WhatsApp)"
-              hint="Chiffres uniquement, ex. 225"
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {sections
+          .filter((section) => section.visible !== false)
+          .map((section) => (
+            <button
+              key={section.id}
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => openSection(section.id)}
+              className="flex items-center gap-3 rounded-md border border-slate-200 bg-surface p-4 text-left transition hover:border-slate-400"
             >
-              <input
-                className={inputCls}
-                inputMode="numeric"
-                placeholder="225"
-                value={phonePrefix}
-                onChange={(event) => setPhonePrefix(event.target.value)}
-              />
-            </Field>
-            <Field
-              label="Verrouillage automatique (minutes)"
-              hint="Écran verrouillé après inactivité ; 0 = jamais. Le PIN est redemandé, la saisie en cours est conservée."
-            >
-              <input
-                className={inputCls}
-                inputMode="numeric"
-                placeholder="10"
-                value={idleLock}
-                onChange={(event) => setIdleLock(event.target.value.replace(/\D/g, ''))}
-              />
-            </Field>
-            <Field label="Adresse / quartier" className="sm:col-span-2">
-              <input
-                className={inputCls}
-                placeholder="Ex. Abidjan, Yopougon…"
-                value={address}
-                onChange={(event) => setAddress(event.target.value)}
-              />
-            </Field>
-            <Field
-              label={`Catégories de ${settings.labels.expense.toLowerCase()}`}
-              hint={`Séparées par des virgules. Elles alimentent le formulaire de comptabilité.`}
-              className="sm:col-span-2"
-            >
-              <input
-                className={inputCls}
-                value={expenseCategories}
-                onChange={(event) => setExpenseCategories(event.target.value)}
-              />
-            </Field>
-            <Field
-              label="Motifs d’ajustement de stock"
-              hint="Séparés par des virgules. Ils alimentent le formulaire d’ajustement."
-              className="sm:col-span-2"
-            >
-              <input
-                className={inputCls}
-                value={adjustmentReasons}
-                onChange={(event) => setAdjustmentReasons(event.target.value)}
-              />
-            </Field>
-            <div className="sm:col-span-2">
-              <Button onClick={saveShop} disabled={savingShop}>
-                <Save className="size-4" /> {savingShop ? 'Enregistrement…' : 'Enregistrer'}
-              </Button>
-            </div>
-          </div>
-        </Card>
-
-        <Card className="flex flex-col">
-          <CardHeader
-            title="Application"
-            subtitle="Mobile & PC, hors ligne"
-            action={<Smartphone className="size-4 text-slate-300" />}
-          />
-          <div className="flex flex-1 flex-col gap-3 p-4 pt-3 sm:p-5 sm:pt-3">
-            {install.installed ? (
-              <div className="flex items-center gap-2 rounded-md border-l-2 border-brand-600 bg-brand-50 px-3 py-2.5 text-[12px] font-medium text-brand-800">
-                <CheckCircle2 className="size-4" /> Application installée
-              </div>
-            ) : install.canInstall ? (
-              <Button onClick={() => install.install()}>
-                <Download className="size-4" /> Installer l’application
-              </Button>
-            ) : (
-              <div className="rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-[12px] leading-snug text-slate-500">
-                Pour installer : ouvrez le menu du navigateur puis{' '}
-                <span className="font-semibold">« Installer l’application »</span> ou{' '}
-                <span className="font-semibold">« Ajouter à l’écran d’accueil »</span>.
-              </div>
-            )}
-            <div className="rounded-md border border-slate-200 bg-slate-50/50 p-3">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-[12px] font-semibold text-slate-800">Mises à jour</p>
-                  <p className="mt-0.5 text-[12px] leading-snug text-slate-500" aria-live="polite">
-                    {updateMessageFor(update.status, update.needRefresh)}
-                  </p>
-                  {update.needRefresh ? (
-                    <p className="mt-0.5 text-[12px] leading-snug text-slate-600">
-                      Une copie de sécurité est téléchargée avant l’installation.
-                    </p>
-                  ) : null}
-                  {update.updateError ? (
-                    <p role="alert" className="mt-1 text-[12px] font-medium leading-snug text-red-700">
-                      {update.updateError}{' '}
-                      <button
-                        type="button"
-                        className="underline"
-                        onClick={() => void update.applyUpdate({ skipBackup: true })}
-                      >
-                        Installer sans copie
-                      </button>
-                    </p>
-                  ) : null}
-                </div>
-                {update.needRefresh ? (
-                  <Button size="sm" onClick={() => void update.applyUpdate()} disabled={update.applying}>
-                    <RefreshCw className="size-3.5" /> Recharger
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => void update.checkForUpdates()}
-                    disabled={update.status === 'checking'}
-                  >
-                    <RefreshCw
-                      className={cx('size-3.5', update.status === 'checking' && 'animate-spin')}
-                    />
-                    {update.status === 'checking' ? 'Vérification…' : 'Vérifier les mises à jour'}
-                  </Button>
-                )}
-              </div>
-            </div>
-            <div className="space-y-1.5 text-[12px] text-slate-500">
-              <p className="flex items-start gap-2">
-                <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-brand-600" />
-                Fonctionne sans internet une fois chargée.
-              </p>
-              <p className="flex items-start gap-2">
-                <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-brand-600" />
-                Données enregistrées sur cet appareil (IndexedDB).
-              </p>
-              <p className="flex items-start gap-2">
-                <Info className="mt-0.5 size-3.5 shrink-0 text-clay-700" />
-                Exportez une sauvegarde régulièrement.
-              </p>
-            </div>
-            <p className="mt-auto border-t border-slate-100 pt-2 text-[12px] text-slate-400">
-              {settings.storeName} · stockage local
-            </p>
-          </div>
-        </Card>
+              <section.icon className="size-5 shrink-0 text-brand-700" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-serif text-[17px] font-medium leading-tight text-slate-900">
+                  {section.title}
+                </span>
+                <span className="mt-0.5 block text-[12px] leading-snug text-slate-500">{section.hint}</span>
+                {section.badge ? (
+                  <span className="mt-1.5 block">
+                    <Badge tone="amber">{section.badge}</Badge>
+                  </span>
+                ) : null}
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-slate-400" />
+            </button>
+          ))}
       </div>
 
-      <Card className="mt-4">
-        <CardHeader title="Apparence" subtitle="Le thème de votre compte" />
-        <div className="p-4">
-          <ThemePicker />
-        </div>
-      </Card>
-
-      <Card className="mt-4">
-        <CardHeader
-          title="Vocabulaire des opérations"
-          subtitle="Adaptez les noms à votre activité : ils remplacent les termes par défaut partout dans l’application."
-          action={<Pencil className="size-4 text-slate-300" />}
-        />
-        <div className="p-4 pt-3 sm:p-5 sm:pt-3">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {(
-              [
-                ['sale', 'Vente (opération)'],
-                ['sales', 'Ventes (pluriel)'],
-                ['purchase', 'Approvisionnement'],
-                ['purchases', 'Approvisionnements (pluriel)'],
-                ['delivery', 'Livraison (opération)'],
-                ['deliveries', 'Livraisons (pluriel)'],
-                ['emptyReturn', 'Reprise de vide'],
-                ['emptyReturns', 'Reprises de vide (pluriel)'],
-                ['expense', 'Dépense'],
-                ['expenses', 'Dépenses (pluriel)'],
-                ['creditPayment', 'Règlement de crédit'],
-                ['creditPayments', 'Règlements de crédit (pluriel)'],
-                ['reminder', 'Relance de crédit'],
-                ['reminders', 'Relances de crédit (pluriel)'],
-                ['commission', 'Commission (équipe)'],
-                ['commissions', 'Commissions (pluriel)'],
-                ['salesTarget', 'Objectif de ventes'],
-                ['cashIn', 'Entrée de caisse'],
-                ['cashOut', 'Sortie de caisse'],
-                ['driverShortfall', 'Manquant de caisse livreur'],
-                ['adjustment', 'Ajustement de stock'],
-                ['exchange', 'Mode « échange »'],
-                ['withBottle', 'Mode « avec consigne »'],
-                ['deposit', 'Terme de consigne'],
-                ['cash', 'Paiement espèces'],
-                ['credit', 'Paiement crédit'],
-                ['purchasePrice', 'Prix d’achat'],
-                ['costPrice', 'Coût d’achat'],
-                ['warehouse', 'Dépôt (lieu)'],
-                ['warehouseDefault', 'Dépôt principal'],
-                ['inventory', 'Inventaire'],
-                ['transfer', 'Transfert'],
-                ['product', 'Produit'],
-                ['supplier', 'Fournisseur'],
-                ['brand', 'Marque'],
-                ['customer', 'Client'],
-                ['walkInCustomer', 'Client de passage'],
-                ['bottle', 'Bouteille'],
-                ['fullBottle', 'Bouteille pleine'],
-                ['emptyBottle', 'Bouteille vide'],
-                ['outOfStock', 'Produit épuisé'],
-                ['reserved', 'Produit réservé'],
-                ['deliveryFee', 'Frais de livraison'],
-                ['unassigned', 'Sans livreur'],
-                ['simpleSell', 'Mode simple : vendre'],
-                ['simpleReceive', 'Mode simple : réception'],
-                ['simpleCollect', 'Mode simple : encaisser une dette'],
-                ['simpleClose', 'Mode simple : fermer'],
-                ['owedToMe', 'Mode simple : créances'],
-                ['moneyAvailable', 'Mode simple : trésorerie'],
-                ['moneyOut', 'Mode simple : dépenses'],
-                ['salesGain', 'Mode simple : marge brute'],
-                ['realGain', 'Mode simple : résultat net'],
-              ] as [keyof StoreLabels, string][]
-            ).map(([key, label]) => (
-              <Field key={key} label={label}>
+      {current ? (
+        <Modal
+          key={current.id}
+          open
+          title={current.title}
+          subtitle={current.hint}
+          width={current.wide ? 'xl' : 'lg'}
+          guardClose={false}
+          autoFocusField={false}
+          onClose={() => void closeSection(current.id)}
+          footer={footer}
+        >
+          {current.id === 'magasin' ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label={`Nom du ${settings.labels.warehouse.toLowerCase()}`} className="sm:col-span-2">
                 <input
                   className={inputCls}
-                  value={labels[key]}
-                  onChange={(event) =>
-                    setLabels((current) => ({ ...current, [key]: event.target.value }))
+                  value={storeName}
+                  onChange={(event) => setStoreName(event.target.value)}
+                />
+              </Field>
+              <Field label="Nom du gérant">
+                <input
+                  className={inputCls}
+                  placeholder="Facultatif"
+                  value={ownerName}
+                  onChange={(event) => setOwnerName(event.target.value)}
+                />
+              </Field>
+              <Field label="Téléphone">
+                <input
+                  className={inputCls}
+                  placeholder="+225 …"
+                  value={phone}
+                  onChange={(event) => setPhone(event.target.value)}
+                />
+              </Field>
+              <Field
+                label="Indicatif pays (WhatsApp)"
+                hint="Chiffres uniquement, ex. 225"
+              >
+                <input
+                  className={inputCls}
+                  inputMode="numeric"
+                  placeholder="225"
+                  value={phonePrefix}
+                  onChange={(event) => setPhonePrefix(event.target.value)}
+                />
+              </Field>
+              <Field
+                label="Verrouillage automatique (minutes)"
+                hint="Écran verrouillé après inactivité ; 0 = jamais. Le PIN est redemandé, la saisie en cours est conservée."
+              >
+                <input
+                  className={inputCls}
+                  inputMode="numeric"
+                  placeholder="10"
+                  value={idleLock}
+                  onChange={(event) => setIdleLock(event.target.value.replace(/\D/g, ''))}
+                />
+              </Field>
+              <Field label="Adresse / quartier" className="sm:col-span-2">
+                <input
+                  className={inputCls}
+                  placeholder="Ex. Abidjan, Yopougon…"
+                  value={address}
+                  onChange={(event) => setAddress(event.target.value)}
+                />
+              </Field>
+              <Field
+                label={`Catégories de ${settings.labels.expense.toLowerCase()}`}
+                hint={`Séparées par des virgules. Elles alimentent le formulaire de comptabilité.`}
+                className="sm:col-span-2"
+              >
+                <input
+                  className={inputCls}
+                  value={expenseCategories}
+                  onChange={(event) => setExpenseCategories(event.target.value)}
+                />
+              </Field>
+              <Field
+                label="Motifs d’ajustement de stock"
+                hint="Séparés par des virgules. Ils alimentent le formulaire d’ajustement."
+                className="sm:col-span-2"
+              >
+                <input
+                  className={inputCls}
+                  value={adjustmentReasons}
+                  onChange={(event) => setAdjustmentReasons(event.target.value)}
+                />
+              </Field>
+            </div>
+          ) : null}
+          {current.id === 'application' ? (
+            <div className="flex flex-col gap-3">
+              {install.installed ? (
+                <div className="flex items-center gap-2 rounded-md border-l-2 border-brand-600 bg-brand-50 px-3 py-2.5 text-[12px] font-medium text-brand-800">
+                  <CheckCircle2 className="size-4" /> Application installée
+                </div>
+              ) : install.canInstall ? (
+                <Button onClick={() => install.install()}>
+                  <Download className="size-4" /> Installer l’application
+                </Button>
+              ) : (
+                <div className="rounded-md border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-[12px] leading-snug text-slate-500">
+                  Pour installer : ouvrez le menu du navigateur puis{' '}
+                  <span className="font-semibold">« Installer l’application »</span> ou{' '}
+                  <span className="font-semibold">« Ajouter à l’écran d’accueil »</span>.
+                </div>
+              )}
+              <div className="rounded-md border border-slate-200 bg-slate-50/50 p-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[12px] font-semibold text-slate-800">Mises à jour</p>
+                    <p className="mt-0.5 text-[12px] leading-snug text-slate-500" aria-live="polite">
+                      {updateMessageFor(update.status, update.needRefresh)}
+                    </p>
+                    {update.needRefresh ? (
+                      <p className="mt-0.5 text-[12px] leading-snug text-slate-600">
+                        Une copie de sécurité est téléchargée avant l’installation.
+                      </p>
+                    ) : null}
+                    {update.updateError ? (
+                      <p role="alert" className="mt-1 text-[12px] font-medium leading-snug text-red-700">
+                        {update.updateError}{' '}
+                        <button
+                          type="button"
+                          className="underline"
+                          onClick={() => void update.applyUpdate({ skipBackup: true })}
+                        >
+                          Installer sans copie
+                        </button>
+                      </p>
+                    ) : null}
+                  </div>
+                  {update.needRefresh ? (
+                    <Button size="sm" onClick={() => void update.applyUpdate()} disabled={update.applying}>
+                      <RefreshCw className="size-3.5" /> Recharger
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void update.checkForUpdates()}
+                      disabled={update.status === 'checking'}
+                    >
+                      <RefreshCw
+                        className={cx('size-3.5', update.status === 'checking' && 'animate-spin')}
+                      />
+                      {update.status === 'checking' ? 'Vérification…' : 'Vérifier les mises à jour'}
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <div className="space-y-1.5 text-[12px] text-slate-500">
+                <p className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-brand-600" />
+                  Fonctionne sans internet une fois chargée.
+                </p>
+                <p className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-brand-600" />
+                  Données enregistrées sur cet appareil (IndexedDB).
+                </p>
+                <p className="flex items-start gap-2">
+                  <Info className="mt-0.5 size-3.5 shrink-0 text-clay-700" />
+                  Exportez une sauvegarde régulièrement.
+                </p>
+              </div>
+              <p className="border-t border-slate-100 pt-2 text-[12px] text-slate-400">
+                {settings.storeName} · stockage local
+              </p>
+            </div>
+          ) : null}
+          {current.id === 'apparence' ? (
+            <ThemePicker />
+          ) : null}
+          {current.id === 'vocabulaire' ? (
+            <div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {(
+                  [
+                    ['sale', 'Vente (opération)'],
+                    ['sales', 'Ventes (pluriel)'],
+                    ['purchase', 'Approvisionnement'],
+                    ['purchases', 'Approvisionnements (pluriel)'],
+                    ['delivery', 'Livraison (opération)'],
+                    ['deliveries', 'Livraisons (pluriel)'],
+                    ['emptyReturn', 'Reprise de vide'],
+                    ['emptyReturns', 'Reprises de vide (pluriel)'],
+                    ['expense', 'Dépense'],
+                    ['expenses', 'Dépenses (pluriel)'],
+                    ['creditPayment', 'Règlement de crédit'],
+                    ['creditPayments', 'Règlements de crédit (pluriel)'],
+                    ['reminder', 'Relance de crédit'],
+                    ['reminders', 'Relances de crédit (pluriel)'],
+                    ['commission', 'Commission (équipe)'],
+                    ['commissions', 'Commissions (pluriel)'],
+                    ['salesTarget', 'Objectif de ventes'],
+                    ['cashIn', 'Entrée de caisse'],
+                    ['cashOut', 'Sortie de caisse'],
+                    ['driverShortfall', 'Manquant de caisse livreur'],
+                    ['adjustment', 'Ajustement de stock'],
+                    ['exchange', 'Mode « échange »'],
+                    ['withBottle', 'Mode « avec consigne »'],
+                    ['deposit', 'Terme de consigne'],
+                    ['cash', 'Paiement espèces'],
+                    ['credit', 'Paiement crédit'],
+                    ['purchasePrice', 'Prix d’achat'],
+                    ['costPrice', 'Coût d’achat'],
+                    ['warehouse', 'Dépôt (lieu)'],
+                    ['warehouseDefault', 'Dépôt principal'],
+                    ['inventory', 'Inventaire'],
+                    ['transfer', 'Transfert'],
+                    ['product', 'Produit'],
+                    ['supplier', 'Fournisseur'],
+                    ['brand', 'Marque'],
+                    ['customer', 'Client'],
+                    ['walkInCustomer', 'Client de passage'],
+                    ['bottle', 'Bouteille'],
+                    ['fullBottle', 'Bouteille pleine'],
+                    ['emptyBottle', 'Bouteille vide'],
+                    ['outOfStock', 'Produit épuisé'],
+                    ['reserved', 'Produit réservé'],
+                    ['deliveryFee', 'Frais de livraison'],
+                    ['unassigned', 'Sans livreur'],
+                    ['simpleSell', 'Mode simple : vendre'],
+                    ['simpleReceive', 'Mode simple : réception'],
+                    ['simpleCollect', 'Mode simple : encaisser une dette'],
+                    ['simpleClose', 'Mode simple : fermer'],
+                    ['owedToMe', 'Mode simple : créances'],
+                    ['moneyAvailable', 'Mode simple : trésorerie'],
+                    ['moneyOut', 'Mode simple : dépenses'],
+                    ['salesGain', 'Mode simple : marge brute'],
+                    ['realGain', 'Mode simple : résultat net'],
+                  ] as [keyof StoreLabels, string][]
+                ).map(([key, label]) => (
+                  <Field key={key} label={label}>
+                    <input
+                      className={inputCls}
+                      value={labels[key]}
+                      onChange={(event) =>
+                        setLabels((current) => ({ ...current, [key]: event.target.value }))
+                      }
+                    />
+                  </Field>
+                ))}
+              </div>
+              <p className="mt-4 text-[12px] leading-snug text-slate-500">
+                Les codes internes et l’historique déjà enregistré ne changent pas. Seuls les libellés
+                affichés sont personnalisés.
+              </p>
+            </div>
+          ) : null}
+          {current.id === 'compte' ? (
+            <div>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="grid size-11 shrink-0 place-items-center rounded-full tone-solid bg-brand-800 text-[12px] font-semibold text-white">
+                  {currentUser ? initials(currentUser.name) : '—'}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-semibold text-slate-800">
+                    {currentUser?.name ?? 'Utilisateur'}
+                  </p>
+                  <p className="text-[12px] text-slate-400">
+                    {currentUser ? accessLabel(currentUser, access) : ''} · connecté sur cet appareil
+                  </p>
+                </div>
+                {currentUser ? <RoleBadge role={currentUser.role} /> : null}
+              </div>
+
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <Field label="PIN actuel">
+                  <input
+                    className={inputCls}
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="current-password"
+                    maxLength={8}
+                    value={currentPin}
+                    onChange={(event) => setCurrentPin(event.target.value.replace(/\D/g, ''))}
+                  />
+                </Field>
+                <Field label="Nouveau PIN" hint="4 à 8 chiffres">
+                  <input
+                    className={inputCls}
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="new-password"
+                    maxLength={8}
+                    value={newPin}
+                    onChange={(event) => setNewPin(event.target.value.replace(/\D/g, ''))}
+                  />
+                </Field>
+                <Field label="Confirmer le nouveau PIN">
+                  <input
+                    className={inputCls}
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="new-password"
+                    maxLength={8}
+                    value={confirmPin}
+                    onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, ''))}
+                  />
+                </Field>
+              </div>
+            </div>
+          ) : null}
+          {current.id === 'options' ? (
+            <div className="space-y-3.5">
+              <Field
+                label="Logo"
+                hint="Apparaît dans la barre latérale, à la connexion et sur les reçus. L’icône d’installation de l’application ne change pas."
+              >
+                <div className="grid grid-cols-3 gap-2.5">
+                  {LOGO_STYLES.map((style) => {
+                    const active = settings.logoStyle === style;
+                    return (
+                      <button
+                        key={style}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          if (!active) void saveOption({ logoStyle: style });
+                        }}
+                        className={cx(
+                          'flex flex-col items-center gap-2 rounded-[4px] border p-2.5 text-center transition',
+                          active
+                            ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600'
+                            : 'border-slate-300 bg-surface hover:border-slate-400',
+                        )}
+                      >
+                        <LogoGlyph style={style} className="size-12" />
+                        <span className="text-[12px] font-medium leading-tight text-slate-700">
+                          {LOGO_STYLE_LABELS[style]}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </Field>
+              {can('catalog.manage') ? (
+                <a href="#/demarrage" className="block text-[12.5px] font-semibold text-brand-800 underline">
+                  Préparer mon magasin : marques, prix et stock, question par question
+                </a>
+              ) : null}
+              {(
+                [
+                  ['simpleMode', 'Mode simple', 'Accueil à quatre grandes tuiles, mots de tous les jours, billets reçus et monnaie à rendre. Pour tous les comptes sauf le livreur.'],
+                  ['voiceEnabled', 'Lire les montants à voix haute', 'Avec la voix française du téléphone. Sans elle, ou hors ligne sur certains appareils, rien n’est lu.'],
+                  ['accessoriesEnabled', 'Vendre des accessoires', 'Détendeurs, tuyaux… : articles sans consigne ni vide à rapporter.'],
+                  ['officialPriceAlert', 'Alerte prix officiel', 'Avertit au comptoir quand un prix dépasse le prix officiel du produit (la vente reste possible).'],
+                  ['dailySummaryEnabled', 'Résumé du jour par WhatsApp', 'Ajoute un bouton sur le tableau de bord, vers le téléphone du magasin.'],
+                  ['showLegalIds', 'Afficher le NIF / RCCM sur les reçus', 'Imprimés sur les reçus, factures et relevés.'],
+                ] as const
+              ).map(([key, title, hint]) => (
+                <label key={key} className="flex cursor-pointer items-start gap-2.5">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={settings[key]}
+                    onChange={(event) => saveOption({ [key]: event.target.checked })}
+                  />
+                  <span>
+                    <span className="block text-[12.5px] font-semibold text-slate-800">{title}</span>
+                    <span className="block text-[12px] text-slate-500">{hint}</span>
+                  </span>
+                </label>
+              ))}
+              {settings.showLegalIds ? (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <Field label="NIF">
+                    <input
+                      className={inputCls}
+                      value={nif}
+                      maxLength={40}
+                      onChange={(event) => setNif(event.target.value)}
+                      onBlur={() => saveOption({ nif: nif.trim() })}
+                    />
+                  </Field>
+                  <Field label="RCCM">
+                    <input
+                      className={inputCls}
+                      value={rccm}
+                      maxLength={40}
+                      onChange={(event) => setRccm(event.target.value)}
+                      onBlur={() => saveOption({ rccm: rccm.trim() })}
+                    />
+                  </Field>
+                </div>
+              ) : null}
+              <Field
+                label="Billets et pièces"
+                hint="Séparés par des virgules. Utilisés par le mode simple au comptoir et au comptage de la caisse."
+              >
+                <input
+                  className={inputCls}
+                  inputMode="numeric"
+                  defaultValue={settings.cashDenominations}
+                  key={settings.cashDenominations}
+                  onBlur={(event) => {
+                    const list = parseDenominations(event.target.value);
+                    if (list.length > 0) void saveOption({ cashDenominations: list.join(',') });
+                  }}
+                />
+              </Field>
+              <Field
+                label={`Plafond des nouveaux ${settings.labels.customers.toLowerCase()} créés par un vendeur (FCFA)`}
+                hint={`0 = pas de ${settings.labels.credit.toLowerCase()} tant qu’un gérant ne l’a pas autorisé.`}
+              >
+                <input
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  className={inputCls}
+                  defaultValue={settings.newCustomerCreditLimit}
+                  key={settings.newCustomerCreditLimit}
+                  onBlur={(event) =>
+                    void saveOption({ newCustomerCreditLimit: Math.max(0, Number.parseInt(event.target.value, 10) || 0) })
                   }
                 />
               </Field>
-            ))}
-          </div>
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Button onClick={saveLabels} disabled={savingLabels}>
-              <Save className="size-4" />
-              {savingLabels ? 'Enregistrement…' : 'Enregistrer le vocabulaire'}
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => setLabels(DEFAULT_LABELS)}
-              disabled={savingLabels}
-            >
-              Rétablir les termes par défaut
-            </Button>
-          </div>
-          <p className="mt-3 text-[12px] leading-snug text-slate-500">
-            Les codes internes et l’historique déjà enregistré ne changent pas. Seuls les libellés
-            affichés sont personnalisés.
-          </p>
-        </div>
-      </Card>
-
-      <Card className="mt-4">
-        <CardHeader
-          title="Mon compte"
-          subtitle="Votre accès personnel et votre code PIN"
-          action={currentUser ? <RoleBadge role={currentUser.role} /> : undefined}
-        />
-        <div className="p-4 pt-3 sm:p-5 sm:pt-3">
-          <div className="flex items-center gap-3">
-            <span className="grid size-11 shrink-0 place-items-center rounded-full tone-solid bg-brand-800 text-[12px] font-semibold text-white">
-              {currentUser ? initials(currentUser.name) : '—'}
-            </span>
-            <div className="min-w-0">
-              <p className="truncate text-[13px] font-semibold text-slate-800">
-                {currentUser?.name ?? 'Utilisateur'}
-              </p>
-              <p className="text-[12px] text-slate-400">
-                {currentUser ? accessLabel(currentUser, access) : ''} · connecté sur cet appareil
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            <Field label="PIN actuel">
-              <input
-                className={inputCls}
-                type="password"
-                inputMode="numeric"
-                autoComplete="current-password"
-                maxLength={8}
-                value={currentPin}
-                onChange={(event) => setCurrentPin(event.target.value.replace(/\D/g, ''))}
-              />
-            </Field>
-            <Field label="Nouveau PIN" hint="4 à 8 chiffres">
-              <input
-                className={inputCls}
-                type="password"
-                inputMode="numeric"
-                autoComplete="new-password"
-                maxLength={8}
-                value={newPin}
-                onChange={(event) => setNewPin(event.target.value.replace(/\D/g, ''))}
-              />
-            </Field>
-            <Field label="Confirmer le nouveau PIN">
-              <input
-                className={inputCls}
-                type="password"
-                inputMode="numeric"
-                autoComplete="new-password"
-                maxLength={8}
-                value={confirmPin}
-                onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, ''))}
-              />
-            </Field>
-          </div>
-          <div className="mt-3">
-            <Button
-              onClick={changeOwnPin}
-              disabled={savingPin || !currentPin || !newPin || !confirmPin}
-            >
-              <Save className="size-4" /> {savingPin ? 'Modification…' : 'Modifier mon PIN'}
-            </Button>
-          </div>
-        </div>
-      </Card>
-
-      <Card className="mt-4">
-        <CardHeader
-          title="Options du magasin"
-          subtitle="Activez seulement ce qui correspond à votre façon de travailler."
-          action={<Settings2 className="size-4 text-slate-300" />}
-        />
-        <div className="space-y-3.5 p-4 pt-3 sm:p-5 sm:pt-3">
-          <Field
-            label="Logo"
-            hint="Apparaît dans la barre latérale, à la connexion et sur les reçus. L’icône d’installation de l’application ne change pas."
-          >
-            <div className="grid grid-cols-3 gap-2.5">
-              {LOGO_STYLES.map((style) => {
-                const active = settings.logoStyle === style;
-                return (
-                  <button
-                    key={style}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      if (!active) void saveOption({ logoStyle: style });
-                    }}
-                    className={cx(
-                      'flex flex-col items-center gap-2 rounded-[4px] border p-2.5 text-center transition',
-                      active
-                        ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600'
-                        : 'border-slate-300 bg-surface hover:border-slate-400',
-                    )}
-                  >
-                    <LogoGlyph style={style} className="size-12" />
-                    <span className="text-[12px] font-medium leading-tight text-slate-700">
-                      {LOGO_STYLE_LABELS[style]}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </Field>
-          {can('catalog.manage') ? (
-            <a href="#/demarrage" className="block text-[12.5px] font-semibold text-brand-800 underline">
-              Préparer mon magasin : marques, prix et stock, question par question
-            </a>
-          ) : null}
-          {(
-            [
-              ['simpleMode', 'Mode simple', 'Accueil à quatre grandes tuiles, mots de tous les jours, billets reçus et monnaie à rendre. Pour tous les comptes sauf le livreur.'],
-              ['voiceEnabled', 'Lire les montants à voix haute', 'Avec la voix française du téléphone. Sans elle, ou hors ligne sur certains appareils, rien n’est lu.'],
-              ['accessoriesEnabled', 'Vendre des accessoires', 'Détendeurs, tuyaux… : articles sans consigne ni vide à rapporter.'],
-              ['officialPriceAlert', 'Alerte prix officiel', 'Avertit au comptoir quand un prix dépasse le prix officiel du produit (la vente reste possible).'],
-              ['dailySummaryEnabled', 'Résumé du jour par WhatsApp', 'Ajoute un bouton sur le tableau de bord, vers le téléphone du magasin.'],
-              ['showLegalIds', 'Afficher le NIF / RCCM sur les reçus', 'Imprimés sur les reçus, factures et relevés.'],
-            ] as const
-          ).map(([key, title, hint]) => (
-            <label key={key} className="flex cursor-pointer items-start gap-2.5">
-              <input
-                type="checkbox"
-                className="mt-0.5"
-                checked={settings[key]}
-                onChange={(event) => saveOption({ [key]: event.target.checked })}
-              />
-              <span>
-                <span className="block text-[12.5px] font-semibold text-slate-800">{title}</span>
-                <span className="block text-[12px] text-slate-500">{hint}</span>
-              </span>
-            </label>
-          ))}
-          {settings.showLegalIds ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="NIF">
-                <input
-                  className={inputCls}
-                  value={nif}
-                  maxLength={40}
-                  onChange={(event) => setNif(event.target.value)}
-                  onBlur={() => saveOption({ nif: nif.trim() })}
-                />
-              </Field>
-              <Field label="RCCM">
-                <input
-                  className={inputCls}
-                  value={rccm}
-                  maxLength={40}
-                  onChange={(event) => setRccm(event.target.value)}
-                  onBlur={() => saveOption({ rccm: rccm.trim() })}
-                />
-              </Field>
-            </div>
-          ) : null}
-          <Field
-            label="Billets et pièces"
-            hint="Séparés par des virgules. Utilisés par le mode simple au comptoir et au comptage de la caisse."
-          >
-            <input
-              className={inputCls}
-              inputMode="numeric"
-              defaultValue={settings.cashDenominations}
-              key={settings.cashDenominations}
-              onBlur={(event) => {
-                const list = parseDenominations(event.target.value);
-                if (list.length > 0) void saveOption({ cashDenominations: list.join(',') });
-              }}
-            />
-          </Field>
-          <Field
-            label={`Plafond des nouveaux ${settings.labels.customers.toLowerCase()} créés par un vendeur (FCFA)`}
-            hint={`0 = pas de ${settings.labels.credit.toLowerCase()} tant qu’un gérant ne l’a pas autorisé.`}
-          >
-            <input
-              type="number"
-              min={0}
-              inputMode="numeric"
-              className={inputCls}
-              defaultValue={settings.newCustomerCreditLimit}
-              key={settings.newCustomerCreditLimit}
-              onBlur={(event) =>
-                void saveOption({ newCustomerCreditLimit: Math.max(0, Number.parseInt(event.target.value, 10) || 0) })
-              }
-            />
-          </Field>
-          <Field
-            label="Rappel de sauvegarde (jours)"
-            hint="Un bandeau apparaît sur le tableau de bord après ce délai sans export. 0 = pas de rappel."
-          >
-            <input
-              type="number"
-              min={0}
-              max={365}
-              inputMode="numeric"
-              className={cx(inputCls, 'max-w-[140px]')}
-              value={backupDays}
-              onChange={(event) => setBackupDays(event.target.value)}
-              onBlur={() =>
-                saveOption({
-                  backupReminderDays: Math.min(365, Math.max(0, Number.parseInt(backupDays, 10) || 0)),
-                })
-              }
-            />
-          </Field>
-          <Field
-            label="Période comptable de caisse"
-            hint="Durée entre deux clôtures de trésorerie : la caisse est comptée, puis versée en banque. Le comptage est reporté sur la période suivante."
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                className={cx(inputCls, 'max-w-[200px]')}
-                value={settings.cashPeriodMode}
-                onChange={(event) =>
-                  saveOption({ cashPeriodMode: event.target.value as StoreSettings['cashPeriodMode'] })
-                }
+              <Field
+                label="Rappel de sauvegarde (jours)"
+                hint="Un bandeau apparaît sur le tableau de bord après ce délai sans export. 0 = pas de rappel."
               >
-                {CASH_PERIOD_MODES.map((mode) => (
-                  <option key={mode.key} value={mode.key}>
-                    {mode.label}
-                  </option>
-                ))}
-              </select>
-              {settings.cashPeriodMode === 'custom' ? (
-                <>
-                  <input
-                    type="number"
-                    min={1}
-                    max={366}
-                    inputMode="numeric"
-                    className={cx(inputCls, 'max-w-[100px]')}
-                    value={periodDays}
-                    onChange={(event) => setPeriodDays(event.target.value)}
-                    onBlur={() =>
-                      saveOption({
-                        cashPeriodDays: Math.min(366, Math.max(1, Number.parseInt(periodDays, 10) || 7)),
-                      })
+                <input
+                  type="number"
+                  min={0}
+                  max={365}
+                  inputMode="numeric"
+                  className={cx(inputCls, 'max-w-[140px]')}
+                  value={backupDays}
+                  onChange={(event) => setBackupDays(event.target.value)}
+                  onBlur={() =>
+                    saveOption({
+                      backupReminderDays: Math.min(365, Math.max(0, Number.parseInt(backupDays, 10) || 0)),
+                    })
+                  }
+                />
+              </Field>
+              <Field
+                label="Période comptable de caisse"
+                hint="Durée entre deux clôtures de trésorerie : la caisse est comptée, puis versée en banque. Le comptage est reporté sur la période suivante."
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    className={cx(inputCls, 'max-w-[200px]')}
+                    value={settings.cashPeriodMode}
+                    onChange={(event) =>
+                      saveOption({ cashPeriodMode: event.target.value as StoreSettings['cashPeriodMode'] })
                     }
-                  />
-                  <span className="text-[12px] text-slate-500">jours</span>
-                </>
-              ) : null}
-            </div>
-          </Field>
-          <Field label="Compte bancaire par défaut" hint="Proposé lors des versements en banque.">
-            <input
-              className={cx(inputCls, 'max-w-[320px]')}
-              value={bankName}
-              onChange={(event) => setBankName(event.target.value)}
-              onBlur={() => saveOption({ bankAccountName: bankName.trim() })}
-              placeholder="Ex. Compte courant Ecobank"
-            />
-          </Field>
-        </div>
-      </Card>
-
-      <Card className="mt-4">
-        <CardHeader
-          title="Modes de paiement"
-          subtitle={`Les ${settings.labels.cash.toLowerCase()} forment la caisse comptée. Chaque autre mode a son propre total, à la clôture et en comptabilité.`}
-          action={<Wallet className="size-4 text-slate-300" />}
-        />
-        <div className="p-4 pt-3 sm:p-5 sm:pt-3">
-          <ul className="divide-y divide-slate-100">
-            {methods.map((method) => {
-              const isCash = method.code === 'cash';
-              return (
-                <li key={method.code} className="flex flex-wrap items-center gap-3 py-2.5">
-                  <label className="flex min-w-0 flex-1 items-center gap-2.5">
-                    <input
-                      type="checkbox"
-                      checked={method.enabled}
-                      disabled={isCash}
-                      onChange={(event) =>
-                        saveMethods(
-                          methods.map((row) =>
-                            row.code === method.code ? { ...row, enabled: event.target.checked } : row,
-                          ),
-                        )
-                      }
-                    />
-                    <input
-                      className={cx(inputCls, 'flex-1')}
-                      value={method.label}
-                      maxLength={30}
-                      onChange={(event) =>
-                        setMethods(
-                          methods.map((row) =>
-                            row.code === method.code ? { ...row, label: event.target.value } : row,
-                          ),
-                        )
-                      }
-                      onBlur={() => {
-                        if (method.label.trim()) saveMethods(methods);
-                      }}
-                    />
-                  </label>
-                  {isCash ? (
-                    <span className="text-[12px] text-slate-400">Toujours actif</span>
-                  ) : (
-                    <label className="flex items-center gap-1.5 text-[12px] text-slate-500">
+                  >
+                    {CASH_PERIOD_MODES.map((mode) => (
+                      <option key={mode.key} value={mode.key}>
+                        {mode.label}
+                      </option>
+                    ))}
+                  </select>
+                  {settings.cashPeriodMode === 'custom' ? (
+                    <>
                       <input
-                        type="checkbox"
-                        checked={Boolean(method.requireRef)}
-                        onChange={(event) =>
-                          saveMethods(
-                            methods.map((row) =>
-                              row.code === method.code ? { ...row, requireRef: event.target.checked } : row,
-                            ),
-                          )
+                        type="number"
+                        min={1}
+                        max={366}
+                        inputMode="numeric"
+                        className={cx(inputCls, 'max-w-[100px]')}
+                        value={periodDays}
+                        onChange={(event) => setPeriodDays(event.target.value)}
+                        onBlur={() =>
+                          saveOption({
+                            cashPeriodDays: Math.min(366, Math.max(1, Number.parseInt(periodDays, 10) || 7)),
+                          })
                         }
                       />
-                      Référence obligatoire
-                    </label>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-            <input
-              className={cx(inputCls, 'flex-1')}
-              placeholder="Autre mode (chèque, virement…)"
-              value={newMethod}
-              maxLength={30}
-              onChange={(event) => setNewMethod(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') addMethod();
-              }}
-            />
-            <Button onClick={addMethod}>
-              <Plus className="size-4" /> Ajouter
-            </Button>
-          </div>
-        </div>
-      </Card>
-
-      <Card className="mt-4">
-        <CardHeader
-          title={settings.labels.brands}
-          subtitle={`Les ${settings.labels.brands.toLowerCase()} de ${settings.labels.bottles.toLowerCase()} que vous vendez. Le ${settings.labels.supplier.toLowerCase()} se choisit à chaque ${settings.labels.purchase.toLowerCase()}.`}
-          action={<Package className="size-4 text-slate-300" />}
-        />
-        <div className="p-4 pt-3 sm:p-5 sm:pt-3">
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <input
-              className={cx(inputCls, 'flex-1')}
-              placeholder={`Nom de la ${settings.labels.brand.toLowerCase()}`}
-              value={newBrandName}
-              onChange={(event) => setNewBrandName(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') addBrand();
-              }}
-            />
-            <Button onClick={addBrand}>
-              <Plus className="size-4" /> Ajouter
-            </Button>
-          </div>
-          <ul className="mt-3 divide-y divide-slate-100">
-            {brands.map((brand) => {
-              const count = products.filter((product) => product.brandId === brand.id).length;
-              return (
-                <li key={brand.id} className="flex items-center gap-3 py-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setLookBrand(brand)}
-                    aria-label={`Couleur ou photo de ${brand.name}`}
-                    title="Couleur ou photo"
-                    className="flex shrink-0 flex-col items-center gap-0.5 text-[12px] font-semibold text-brand-800 underline"
-                  >
-                    <BrandMark color={brand.color} photo={brand.photo} />
-                    Photo
-                  </button>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[12.5px] font-semibold text-slate-800">{brand.name}</p>
-                    <p className="text-[12px] text-slate-400">{count} produit(s)</p>
-                  </div>
-                  <Button variant="ghost" size="sm" onClick={() => renameBrand(brand)} aria-label="Renommer">
-                    <Pencil className="size-3.5" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => removeBrand(brand)}
-                    aria-label="Supprimer"
-                    className="text-slate-400 hover:bg-red-50 hover:text-red-600"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-          {brands.length === 0 ? (
-            <p className="py-4 text-center text-[12px] text-slate-400">
-              Aucune {settings.labels.brand.toLowerCase()} pour le moment.
-            </p>
-          ) : null}
-        </div>
-      </Card>
-
-      <Card className="mt-4">
-        <CardHeader
-          title={settings.labels.suppliers}
-          subtitle={`Vos ${settings.labels.suppliers.toLowerCase()} de ${settings.labels.bottles.toLowerCase()} et de gaz`}
-          action={<Users className="size-4 text-slate-300" />}
-        />
-        <div className="p-4 pt-3 sm:p-5 sm:pt-3">
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <input
-              className={cx(inputCls, 'flex-1')}
-              placeholder={`Nom du ${settings.labels.supplier.toLowerCase()}`}
-              value={newSupplierName}
-              onChange={(event) => setNewSupplierName(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') addSupplier();
-              }}
-            />
-            <input
-              className={cx(inputCls, 'sm:w-44')}
-              placeholder="Téléphone (facultatif)"
-              value={newSupplierPhone}
-              onChange={(event) => setNewSupplierPhone(event.target.value)}
-            />
-            <Button onClick={addSupplier}>
-              <Plus className="size-4" /> Ajouter
-            </Button>
-          </div>
-
-          <ul className="mt-3 divide-y divide-slate-100">
-            {suppliers.map((supplier) => {
-              return (
-                <li key={supplier.id} className="flex items-center gap-3 py-2.5">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-md border border-slate-200 bg-slate-50 text-slate-500">
-                    <Store className="size-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[12.5px] font-semibold text-slate-800">
-                      {supplier.name}
-                    </p>
-                    <p className="text-[12px] text-slate-400">
-                      {supplier.phone || 'Sans téléphone'}
-                    </p>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setSupplierModal(supplier)}
-                    aria-label="Modifier"
-                  >
-                    <Pencil className="size-3.5" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => removeSupplier(supplier)}
-                    aria-label="Supprimer"
-                    className="text-slate-400 hover:bg-red-50 hover:text-red-600"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-          {suppliers.length === 0 ? (
-            <p className="py-4 text-center text-[12px] text-slate-400">
-              Aucun {settings.labels.supplier.toLowerCase()} pour le moment.
-            </p>
-          ) : null}
-        </div>
-      </Card>
-
-      <Card className="mt-4">
-        <CardHeader
-          title={`${settings.labels.products} & prix`}
-          subtitle={`Modèles, ${settings.labels.purchasePrice.toLowerCase()}, prix de ${settings.labels.sale.toLowerCase()} et montants de ${settings.labels.deposit.toLowerCase()}`}
-          action={
-            <Button size="sm" onClick={() => setProductModal(null)} disabled={brands.length === 0}>
-              <Plus className="size-3.5" /> Nouveau {settings.labels.product.toLowerCase()}
-            </Button>
-          }
-        />
-        <div className="space-y-3 p-4 pt-3 sm:p-5 sm:pt-3">
-          {products.length === 0 ? (
-            <EmptyState
-              icon={<Package className="size-5" />}
-              title={`Aucun ${settings.labels.product.toLowerCase()}`}
-              description={`Ajoutez vos modèles de ${settings.labels.bottles.toLowerCase()} (6 kg, 12,5 kg, 25 kg…).`}
-              action={
-                brands.length > 0 ? (
-                  <Button size="sm" onClick={() => setProductModal(null)}>
-                    <Plus className="size-4" /> Ajouter un {settings.labels.product.toLowerCase()}
-                  </Button>
-                ) : undefined
-              }
-            />
-          ) : (
-            groups.map(({ brand, products: groupProducts }) =>
-              groupProducts.length === 0 ? null : (
-                <div key={brand.id ?? brand.name}>
-                  <p className="mb-1.5 text-[12px] font-semibold text-slate-500">
-                    {brand.name}
-                  </p>
-                  <div className="space-y-2">
-                    {groupProducts.map((product) => {
-                      const row = stockById.get(product.id!);
-                      const margin = product.salePrice - product.purchasePrice;
-                      return (
-                        <div
-                          key={product.id}
-                          className={cx(
-                            'rounded-md border p-3 transition',
-                            product.active
-                              ? 'border-slate-200/80'
-                              : 'border-dashed border-slate-200 bg-slate-50/60',
-                          )}
-                        >
-                          <div className="flex items-start gap-3">
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <p className="text-[13px] font-bold text-slate-800">
-                                  {product.name}
-                                </p>
-                                {!product.active ? <Badge tone="slate">Inactif</Badge> : null}
-                                <Badge tone={margin >= 0 ? 'brand' : 'rose'}>
-                                  Marge {formatMoney(margin)}
-                                </Badge>
-                              </div>
-                              <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-slate-500">
-                                <span>{settings.labels.purchase} : {formatMoney(product.purchasePrice)}</span>
-                                <span>{settings.labels.sale} : {formatMoney(product.salePrice)}</span>
-                                {product.wholesalePrice ? (
-                                  <span>
-                                    Gros : {formatMoney(product.wholesalePrice)}
-                                    {product.wholesaleMinQty
-                                      ? ` dès ${product.wholesaleMinQty}`
-                                      : ''}
-                                  </span>
-                                ) : null}
-                                <span>{settings.labels.deposit} : {formatMoney(product.depositPrice)}</span>
-                              </div>
-                              <p className="mt-1 text-[12px] text-slate-400">
-                                Stock : {row?.full ?? 0} {settings.labels.fullBottles.toLowerCase()} · {row?.empty ?? 0} {settings.labels.emptyBottles.toLowerCase()} ·
-                                seuil {product.lowStock}
-                              </p>
-                            </div>
-                            <div className="flex shrink-0 flex-col items-end gap-1">
-                              <div className="flex gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => setProductModal(product)}
-                                  className="grid size-8 place-items-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-                                  aria-label="Modifier"
-                                >
-                                  <Pencil className="size-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => removeProduct(product)}
-                                  className="grid size-8 place-items-center rounded-md text-slate-300 transition hover:bg-red-50 hover:text-red-600"
-                                  aria-label="Supprimer"
-                                >
-                                  <Trash2 className="size-3.5" />
-                                </button>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => toggleProduct(product)}
-                                className={cx(
-                                  'text-[12px] font-semibold underline-offset-2 hover:underline',
-                                  product.active ? 'text-slate-400' : 'text-brand-700',
-                                )}
-                              >
-                                {product.active ? 'Désactiver' : 'Réactiver'}
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                      <span className="text-[12px] text-slate-500">jours</span>
+                    </>
+                  ) : null}
                 </div>
-              ),
-            )
-          )}
-        </div>
-      </Card>
-
-      {settings.voiceEnabled && can('settings.store') ? <VoiceMessagesCard /> : null}
-
-      {can('users.manage') ? (
-        <>
-        <Card className="mt-4">
-          <CardHeader
-            title="Utilisateurs & droits"
-            subtitle="Chaque personne se connecte avec son propre code PIN."
-            action={
-              <Button size="sm" onClick={() => setUserModal(null)}>
-                <UserPlus className="size-3.5" /> Nouvel utilisateur
-              </Button>
-            }
-          />
-          <div className="p-4 pt-3 sm:p-5 sm:pt-3">
-            <div className="mb-3 flex items-start gap-2 rounded-md border-l-2 border-brand-600 bg-brand-50/70 px-3.5 py-2.5 text-[12px] leading-snug text-brand-900">
-              <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brand-700" />
-              <span>
-                Administrateur : accès total. Les droits des autres niveaux se modifient dans « Droits et
-                profils » ci-dessous ; ceux d’une seule personne, sur sa fiche.
-              </span>
+              </Field>
+              <Field label="Compte bancaire par défaut" hint="Proposé lors des versements en banque.">
+                <input
+                  className={cx(inputCls, 'max-w-[320px]')}
+                  value={bankName}
+                  onChange={(event) => setBankName(event.target.value)}
+                  onBlur={() => saveOption({ bankAccountName: bankName.trim() })}
+                  placeholder="Ex. Compte courant Ecobank"
+                />
+              </Field>
             </div>
-
-            <ul className="divide-y divide-slate-100">
-              {users.map((account) => {
-                const lockedAdmin = account.role === 'admin' && !isAdmin;
-                const isSelf = account.id === currentUser?.id;
-                return (
-                  <li key={account.id} className="flex items-start gap-3 py-3">
-                    <span className="grid size-9 shrink-0 place-items-center rounded-full tone-solid bg-brand-800 text-[12px] font-semibold text-white">
-                      {initials(account.name)}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="truncate text-[12.5px] font-semibold text-slate-800">
-                          {account.name}
-                        </p>
-                        {isSelf ? <Badge tone="blue">Vous</Badge> : null}
-                        <RoleBadge role={account.role} label={accessLabel(account, access)} />
-                        {account.grants?.length || account.revokes?.length ? (
-                          <Badge tone="amber">Droits sur mesure</Badge>
-                        ) : null}
-                        {!account.active ? <Badge tone="slate">Désactivé</Badge> : null}
-                      </div>
-                      <p className="mt-0.5 text-[12px] text-slate-400">
-                        {account.lastLoginAt
-                          ? `Dernière ouverture : ${formatDateTime(account.lastLoginAt)}`
-                          : 'Ne s’est pas encore connecté'}
-                      </p>
-                      {account.salesTarget || account.commissionRate ? (
-                        <p className="mt-0.5 flex flex-wrap gap-x-3 text-[12px] text-slate-500">
-                          {account.salesTarget ? (
-                            <span>
-                              {settings.labels.salesTarget} : {formatMoney(account.salesTarget)}
-                            </span>
-                          ) : null}
-                          {account.commissionRate ? (
-                            <span>
-                              {settings.labels.commission} : {account.commissionRate} %
-                            </span>
-                          ) : null}
-                        </p>
-                      ) : null}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
+          ) : null}
+          {current.id === 'paiements' ? (
+            <div>
+              <ul className="divide-y divide-slate-100">
+                {methods.map((method) => {
+                  const isCash = method.code === 'cash';
+                  return (
+                    <li key={method.code} className="flex flex-wrap items-center gap-3 py-2.5">
+                      <label className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={method.enabled}
+                          disabled={isCash}
+                          onChange={(event) =>
+                            saveMethods(
+                              methods.map((row) =>
+                                row.code === method.code ? { ...row, enabled: event.target.checked } : row,
+                              ),
+                            )
+                          }
+                        />
+                        <input
+                          className={cx(inputCls, 'flex-1')}
+                          value={method.label}
+                          maxLength={30}
+                          onChange={(event) =>
+                            setMethods(
+                              methods.map((row) =>
+                                row.code === method.code ? { ...row, label: event.target.value } : row,
+                              ),
+                            )
+                          }
+                          onBlur={() => {
+                            if (method.label.trim()) saveMethods(methods);
+                          }}
+                        />
+                      </label>
+                      {isCash ? (
+                        <span className="text-[12px] text-slate-400">Toujours actif</span>
+                      ) : (
+                        <label className="flex items-center gap-1.5 text-[12px] text-slate-500">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(method.requireRef)}
+                            onChange={(event) =>
+                              saveMethods(
+                                methods.map((row) =>
+                                  row.code === method.code ? { ...row, requireRef: event.target.checked } : row,
+                                ),
+                              )
+                            }
+                          />
+                          Référence obligatoire
+                        </label>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <input
+                  className={cx(inputCls, 'flex-1')}
+                  placeholder="Autre mode (chèque, virement…)"
+                  value={newMethod}
+                  maxLength={30}
+                  onChange={(event) => setNewMethod(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') addMethod();
+                  }}
+                />
+                <Button onClick={addMethod}>
+                  <Plus className="size-4" /> Ajouter
+                </Button>
+              </div>
+            </div>
+          ) : null}
+          {current.id === 'marques' ? (
+            <div>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  className={cx(inputCls, 'flex-1')}
+                  placeholder={`Nom de la ${settings.labels.brand.toLowerCase()}`}
+                  value={newBrandName}
+                  onChange={(event) => setNewBrandName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') addBrand();
+                  }}
+                />
+                <Button onClick={addBrand}>
+                  <Plus className="size-4" /> Ajouter
+                </Button>
+              </div>
+              <ul className="mt-3 divide-y divide-slate-100">
+                {brands.map((brand) => {
+                  const count = products.filter((product) => product.brandId === brand.id).length;
+                  return (
+                    <li key={brand.id} className="flex items-center gap-3 py-2.5">
                       <button
                         type="button"
-                        onClick={() => setUserModal(account)}
-                        disabled={lockedAdmin}
-                        className="grid size-8 place-items-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:pointer-events-none disabled:opacity-30"
+                        onClick={() => setLookBrand(brand)}
+                        aria-label={`Couleur ou photo de ${brand.name}`}
+                        title="Couleur ou photo"
+                        className="flex shrink-0 flex-col items-center gap-0.5 text-[12px] font-semibold text-brand-800 underline"
+                      >
+                        <BrandMark color={brand.color} photo={brand.photo} />
+                        Photo
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[12.5px] font-semibold text-slate-800">{brand.name}</p>
+                        <p className="text-[12px] text-slate-400">{count} produit(s)</p>
+                      </div>
+                      <Button variant="ghost" size="sm" onClick={() => renameBrand(brand)} aria-label="Renommer">
+                        <Pencil className="size-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => removeBrand(brand)}
+                        aria-label="Supprimer"
+                        className="text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+              {brands.length === 0 ? (
+                <p className="py-4 text-center text-[12px] text-slate-400">
+                  Aucune {settings.labels.brand.toLowerCase()} pour le moment.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {current.id === 'fournisseurs' ? (
+            <div>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  className={cx(inputCls, 'flex-1')}
+                  placeholder={`Nom du ${settings.labels.supplier.toLowerCase()}`}
+                  value={newSupplierName}
+                  onChange={(event) => setNewSupplierName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') addSupplier();
+                  }}
+                />
+                <input
+                  className={cx(inputCls, 'sm:w-44')}
+                  placeholder="Téléphone (facultatif)"
+                  value={newSupplierPhone}
+                  onChange={(event) => setNewSupplierPhone(event.target.value)}
+                />
+                <Button onClick={addSupplier}>
+                  <Plus className="size-4" /> Ajouter
+                </Button>
+              </div>
+
+              <ul className="mt-3 divide-y divide-slate-100">
+                {suppliers.map((supplier) => {
+                  return (
+                    <li key={supplier.id} className="flex items-center gap-3 py-2.5">
+                      <span className="grid size-9 shrink-0 place-items-center rounded-md border border-slate-200 bg-slate-50 text-slate-500">
+                        <Store className="size-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[12.5px] font-semibold text-slate-800">
+                          {supplier.name}
+                        </p>
+                        <p className="text-[12px] text-slate-400">
+                          {supplier.phone || 'Sans téléphone'}
+                        </p>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setSupplierModal(supplier)}
                         aria-label="Modifier"
-                        title={lockedAdmin ? 'Réservé à un administrateur' : 'Modifier'}
                       >
                         <Pencil className="size-3.5" />
-                      </button>
-                      {!isSelf && !lockedAdmin ? (
-                        <button
-                          type="button"
-                          onClick={() => removeAccount(account)}
-                          className="grid size-8 place-items-center rounded-md text-slate-300 transition hover:bg-red-50 hover:text-red-600"
-                          aria-label="Supprimer"
-                          title="Supprimer"
-                        >
-                          <Trash2 className="size-3.5" />
-                        </button>
-                      ) : null}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => removeSupplier(supplier)}
+                        aria-label="Supprimer"
+                        className="text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+              {suppliers.length === 0 ? (
+                <p className="py-4 text-center text-[12px] text-slate-400">
+                  Aucun {settings.labels.supplier.toLowerCase()} pour le moment.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {current.id === 'produits' ? (
+            <div className="space-y-3">
+              <div className="flex justify-end">
+                <Button size="sm" onClick={() => setProductModal(null)} disabled={brands.length === 0}>
+                  <Plus className="size-3.5" /> Nouveau {settings.labels.product.toLowerCase()}
+                </Button>
+              </div>
+              {products.length === 0 ? (
+                <EmptyState
+                  icon={<Package className="size-5" />}
+                  title={`Aucun ${settings.labels.product.toLowerCase()}`}
+                  description={`Ajoutez vos modèles de ${settings.labels.bottles.toLowerCase()} (6 kg, 12,5 kg, 25 kg…).`}
+                  action={
+                    brands.length > 0 ? (
+                      <Button size="sm" onClick={() => setProductModal(null)}>
+                        <Plus className="size-4" /> Ajouter un {settings.labels.product.toLowerCase()}
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              ) : (
+                groups.map(({ brand, products: groupProducts }) =>
+                  groupProducts.length === 0 ? null : (
+                    <div key={brand.id ?? brand.name}>
+                      <p className="mb-1.5 text-[12px] font-semibold text-slate-500">
+                        {brand.name}
+                      </p>
+                      <div className="space-y-2">
+                        {groupProducts.map((product) => {
+                          const row = stockById.get(product.id!);
+                          const margin = product.salePrice - product.purchasePrice;
+                          return (
+                            <div
+                              key={product.id}
+                              className={cx(
+                                'rounded-md border p-3 transition',
+                                product.active
+                                  ? 'border-slate-200/80'
+                                  : 'border-dashed border-slate-200 bg-slate-50/60',
+                              )}
+                            >
+                              <div className="flex items-start gap-3">
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <p className="text-[13px] font-bold text-slate-800">
+                                      {product.name}
+                                    </p>
+                                    {!product.active ? <Badge tone="slate">Inactif</Badge> : null}
+                                    <Badge tone={margin >= 0 ? 'brand' : 'rose'}>
+                                      Marge {formatMoney(margin)}
+                                    </Badge>
+                                  </div>
+                                  <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-slate-500">
+                                    <span>{settings.labels.purchase} : {formatMoney(product.purchasePrice)}</span>
+                                    <span>{settings.labels.sale} : {formatMoney(product.salePrice)}</span>
+                                    {product.wholesalePrice ? (
+                                      <span>
+                                        Gros : {formatMoney(product.wholesalePrice)}
+                                        {product.wholesaleMinQty
+                                          ? ` dès ${product.wholesaleMinQty}`
+                                          : ''}
+                                      </span>
+                                    ) : null}
+                                    <span>{settings.labels.deposit} : {formatMoney(product.depositPrice)}</span>
+                                  </div>
+                                  <p className="mt-1 text-[12px] text-slate-400">
+                                    Stock : {row?.full ?? 0} {settings.labels.fullBottles.toLowerCase()} · {row?.empty ?? 0} {settings.labels.emptyBottles.toLowerCase()} ·
+                                    seuil {product.lowStock}
+                                  </p>
+                                </div>
+                                <div className="flex shrink-0 flex-col items-end gap-1">
+                                  <div className="flex gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => setProductModal(product)}
+                                      className="grid size-8 place-items-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                                      aria-label="Modifier"
+                                    >
+                                      <Pencil className="size-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => removeProduct(product)}
+                                      className="grid size-8 place-items-center rounded-md text-slate-300 transition hover:bg-red-50 hover:text-red-600"
+                                      aria-label="Supprimer"
+                                    >
+                                      <Trash2 className="size-3.5" />
+                                    </button>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleProduct(product)}
+                                    className={cx(
+                                      'text-[12px] font-semibold underline-offset-2 hover:underline',
+                                      product.active ? 'text-slate-400' : 'text-brand-700',
+                                    )}
+                                  >
+                                    {product.active ? 'Désactiver' : 'Réactiver'}
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </li>
-                );
-              })}
-            </ul>
-            {users.length === 0 ? (
-              <p className="py-4 text-center text-[12px] text-slate-400">
-                Aucun utilisateur enregistré.
-              </p>
-            ) : null}
-          </div>
-        </Card>
-        <AccessCard />
-        </>
-      ) : null}
-
-      {can('backup.export') || can('backup.import') || can('demo.load') || can('data.reset') ? (
-      <Card className="mt-4">
-        <CardHeader
-          title="Sauvegarde & données"
-          subtitle="Vos données restent sur cet appareil : pensez à exporter."
-          action={<Database className="size-4 text-slate-300" />}
-        />
-        <div className="grid gap-2.5 p-4 pt-3 sm:grid-cols-2 sm:p-5 sm:pt-3">
-          {can('backup.export') ? (
-            <button
-              type="button"
-              onClick={() => void onExport(false)}
-              className="flex items-start gap-3 rounded-md border border-slate-200 p-3.5 text-left transition hover:border-slate-400 hover:bg-slate-50/70"
-            >
-              <span className="grid size-9 shrink-0 place-items-center rounded-md border border-slate-200 bg-slate-50 text-slate-500">
-                <Download className="size-4" />
-              </span>
-              <span>
-                <span className="block text-[12.5px] font-semibold text-slate-800">
-                  Exporter la sauvegarde
-                </span>
-                <span className="mt-0.5 block text-[12px] leading-snug text-slate-400">
-                  Fichier JSON à conserver (clé USB, e-mail…).
-                </span>
-              </span>
-            </button>
+                  ),
+                )
+              )}
+            </div>
           ) : null}
-
-          {can('backup.export') && canShareBackup() ? (
-            <button
-              type="button"
-              onClick={() => void onExport(true)}
-              className="flex items-start gap-3 rounded-md border border-clay-300 bg-clay-50/60 p-3.5 text-left transition hover:border-clay-500"
-            >
-              <span className="grid size-9 shrink-0 place-items-center rounded-md border border-clay-200 bg-surface text-clay-700">
-                <Share2 className="size-4" />
-              </span>
-              <span>
-                <span className="block text-[12.5px] font-semibold text-slate-800">
-                  Envoyer la sauvegarde…
-                </span>
-                <span className="mt-0.5 block text-[12px] leading-snug text-slate-600">
-                  Vers Drive, WhatsApp, e-mail : une copie à garder hors de cet appareil.
-                </span>
-              </span>
-            </button>
+          {current.id === 'voix' ? (
+            <VoiceMessagesCard />
           ) : null}
-
-          {can('backup.import') ? (
+          {current.id === 'equipe' ? (
             <>
-              <button
-                type="button"
-                onClick={() => fileInput.current?.click()}
-                className="flex items-start gap-3 rounded-md border border-slate-200 p-3.5 text-left transition hover:border-slate-400 hover:bg-slate-50/70"
-              >
-                <span className="grid size-9 shrink-0 place-items-center rounded-md border border-slate-200 bg-slate-50 text-slate-500">
-                  <Upload className="size-4" />
-                </span>
-                <span>
-                  <span className="block text-[12.5px] font-semibold text-slate-800">
-                    Importer une sauvegarde
+              <div>
+              <div className="mb-3 flex justify-end">
+                <Button size="sm" onClick={() => setUserModal(null)}>
+                  <UserPlus className="size-3.5" /> Nouvel utilisateur
+                </Button>
+              </div>
+                <div className="mb-3 flex items-start gap-2 rounded-md border-l-2 border-brand-600 bg-brand-50/70 px-3.5 py-2.5 text-[12px] leading-snug text-brand-900">
+                  <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brand-700" />
+                  <span>
+                    Administrateur : accès total. Les droits des autres niveaux se modifient dans « Droits et
+                    profils » ci-dessous ; ceux d’une seule personne, sur sa fiche.
                   </span>
-                  <span className="mt-0.5 block text-[12px] leading-snug text-slate-400">
-                    Remplace toutes les données actuelles.
-                  </span>
-                </span>
-              </button>
-              <input
-                ref={fileInput}
-                type="file"
-                accept="application/json,.json"
-                className="hidden"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) void onImport(() => file.text());
-                  event.target.value = '';
-                }}
-              />
+                </div>
+
+                <ul className="divide-y divide-slate-100">
+                  {users.map((account) => {
+                    const lockedAdmin = account.role === 'admin' && !isAdmin;
+                    const isSelf = account.id === currentUser?.id;
+                    return (
+                      <li key={account.id} className="flex items-start gap-3 py-3">
+                        <span className="grid size-9 shrink-0 place-items-center rounded-full tone-solid bg-brand-800 text-[12px] font-semibold text-white">
+                          {initials(account.name)}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="truncate text-[12.5px] font-semibold text-slate-800">
+                              {account.name}
+                            </p>
+                            {isSelf ? <Badge tone="blue">Vous</Badge> : null}
+                            <RoleBadge role={account.role} label={accessLabel(account, access)} />
+                            {account.grants?.length || account.revokes?.length ? (
+                              <Badge tone="amber">Droits sur mesure</Badge>
+                            ) : null}
+                            {!account.active ? <Badge tone="slate">Désactivé</Badge> : null}
+                          </div>
+                          <p className="mt-0.5 text-[12px] text-slate-400">
+                            {account.lastLoginAt
+                              ? `Dernière ouverture : ${formatDateTime(account.lastLoginAt)}`
+                              : 'Ne s’est pas encore connecté'}
+                          </p>
+                          {account.salesTarget || account.commissionRate ? (
+                            <p className="mt-0.5 flex flex-wrap gap-x-3 text-[12px] text-slate-500">
+                              {account.salesTarget ? (
+                                <span>
+                                  {settings.labels.salesTarget} : {formatMoney(account.salesTarget)}
+                                </span>
+                              ) : null}
+                              {account.commissionRate ? (
+                                <span>
+                                  {settings.labels.commission} : {account.commissionRate} %
+                                </span>
+                              ) : null}
+                            </p>
+                          ) : null}
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setUserModal(account)}
+                            disabled={lockedAdmin}
+                            className="grid size-8 place-items-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:pointer-events-none disabled:opacity-30"
+                            aria-label="Modifier"
+                            title={lockedAdmin ? 'Réservé à un administrateur' : 'Modifier'}
+                          >
+                            <Pencil className="size-3.5" />
+                          </button>
+                          {!isSelf && !lockedAdmin ? (
+                            <button
+                              type="button"
+                              onClick={() => removeAccount(account)}
+                              className="grid size-8 place-items-center rounded-md text-slate-300 transition hover:bg-red-50 hover:text-red-600"
+                              aria-label="Supprimer"
+                              title="Supprimer"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          ) : null}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {users.length === 0 ? (
+                  <p className="py-4 text-center text-[12px] text-slate-400">
+                    Aucun utilisateur enregistré.
+                  </p>
+                ) : null}
+              </div>
+              <AccessCard />
             </>
           ) : null}
+          {current.id === 'sauvegarde' ? (
+            <>
+              {can('backup.export') || can('backup.import') || can('demo.load') || can('data.reset') ? (
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {can('backup.export') ? (
+                    <button
+                      type="button"
+                      onClick={() => void onExport(false)}
+                      className="flex items-start gap-3 rounded-md border border-slate-200 p-3.5 text-left transition hover:border-slate-400 hover:bg-slate-50/70"
+                    >
+                      <span className="grid size-9 shrink-0 place-items-center rounded-md border border-slate-200 bg-slate-50 text-slate-500">
+                        <Download className="size-4" />
+                      </span>
+                      <span>
+                        <span className="block text-[12.5px] font-semibold text-slate-800">
+                          Exporter la sauvegarde
+                        </span>
+                        <span className="mt-0.5 block text-[12px] leading-snug text-slate-400">
+                          Fichier JSON à conserver (clé USB, e-mail…).
+                        </span>
+                      </span>
+                    </button>
+                  ) : null}
 
-          {can('demo.load') ? (
-            <button
-              type="button"
-              onClick={runDemo}
-              disabled={busy}
-              className="flex items-start gap-3 rounded-md border border-slate-200 p-3.5 text-left transition hover:border-clay-400 hover:bg-clay-50/50 disabled:opacity-50"
-            >
-              <span className="grid size-9 shrink-0 place-items-center rounded-md border border-clay-200 bg-clay-50 text-clay-600">
-                <Sparkles className="size-4" />
-              </span>
-              <span>
-                <span className="block text-[12.5px] font-semibold text-slate-800">
-                  Données de démonstration
-                </span>
-                <span className="mt-0.5 block text-[12px] leading-snug text-slate-400">
-                  Ajoute 7 jours de {settings.labels.sales.toLowerCase()} et {settings.labels.expenses.toLowerCase()} fictives.
-                </span>
-              </span>
-            </button>
-          ) : null}
+                  {can('backup.export') && canShareBackup() ? (
+                    <button
+                      type="button"
+                      onClick={() => void onExport(true)}
+                      className="flex items-start gap-3 rounded-md border border-clay-300 bg-clay-50/60 p-3.5 text-left transition hover:border-clay-500"
+                    >
+                      <span className="grid size-9 shrink-0 place-items-center rounded-md border border-clay-200 bg-surface text-clay-700">
+                        <Share2 className="size-4" />
+                      </span>
+                      <span>
+                        <span className="block text-[12.5px] font-semibold text-slate-800">
+                          Envoyer la sauvegarde…
+                        </span>
+                        <span className="mt-0.5 block text-[12px] leading-snug text-slate-600">
+                          Vers Drive, WhatsApp, e-mail : une copie à garder hors de cet appareil.
+                        </span>
+                      </span>
+                    </button>
+                  ) : null}
 
-          {can('data.reset') ? (
-            <button
-              type="button"
-              onClick={resetHistory}
-              disabled={busy}
-              className="flex items-start gap-3 rounded-md border border-red-200 p-3.5 text-left transition hover:border-red-300 hover:bg-red-50 disabled:opacity-50"
-            >
-              <span className="grid size-9 shrink-0 place-items-center rounded-md bg-red-50 text-red-600">
-                <Trash2 className="size-4" />
-              </span>
-              <span>
-                <span className="block text-[12.5px] font-semibold text-red-800">
-                  Effacer l’historique
-                </span>
-                <span className="mt-0.5 block text-[12px] leading-snug text-slate-400">
-                  Vide {settings.labels.sales.toLowerCase()}, stock et caisse. Produits conservés.
-                </span>
-              </span>
-            </button>
+                  {can('backup.import') ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => fileInput.current?.click()}
+                        className="flex items-start gap-3 rounded-md border border-slate-200 p-3.5 text-left transition hover:border-slate-400 hover:bg-slate-50/70"
+                      >
+                        <span className="grid size-9 shrink-0 place-items-center rounded-md border border-slate-200 bg-slate-50 text-slate-500">
+                          <Upload className="size-4" />
+                        </span>
+                        <span>
+                          <span className="block text-[12.5px] font-semibold text-slate-800">
+                            Importer une sauvegarde
+                          </span>
+                          <span className="mt-0.5 block text-[12px] leading-snug text-slate-400">
+                            Remplace toutes les données actuelles.
+                          </span>
+                        </span>
+                      </button>
+                      <input
+                        ref={fileInput}
+                        type="file"
+                        accept="application/json,.json"
+                        className="hidden"
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          if (file) void onImport(() => file.text());
+                          event.target.value = '';
+                        }}
+                      />
+                    </>
+                  ) : null}
+
+                  {can('demo.load') ? (
+                    <button
+                      type="button"
+                      onClick={runDemo}
+                      disabled={busy}
+                      className="flex items-start gap-3 rounded-md border border-slate-200 p-3.5 text-left transition hover:border-clay-400 hover:bg-clay-50/50 disabled:opacity-50"
+                    >
+                      <span className="grid size-9 shrink-0 place-items-center rounded-md border border-clay-200 bg-clay-50 text-clay-600">
+                        <Sparkles className="size-4" />
+                      </span>
+                      <span>
+                        <span className="block text-[12.5px] font-semibold text-slate-800">
+                          Données de démonstration
+                        </span>
+                        <span className="mt-0.5 block text-[12px] leading-snug text-slate-400">
+                          Ajoute 7 jours de {settings.labels.sales.toLowerCase()} et {settings.labels.expenses.toLowerCase()} fictives.
+                        </span>
+                      </span>
+                    </button>
+                  ) : null}
+
+                  {can('data.reset') ? (
+                    <button
+                      type="button"
+                      onClick={resetHistory}
+                      disabled={busy}
+                      className="flex items-start gap-3 rounded-md border border-red-200 p-3.5 text-left transition hover:border-red-300 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      <span className="grid size-9 shrink-0 place-items-center rounded-md bg-red-50 text-red-600">
+                        <Trash2 className="size-4" />
+                      </span>
+                      <span>
+                        <span className="block text-[12.5px] font-semibold text-red-800">
+                          Effacer l’historique
+                        </span>
+                        <span className="mt-0.5 block text-[12px] leading-snug text-slate-400">
+                          Vide {settings.labels.sales.toLowerCase()}, stock et caisse. Produits conservés.
+                        </span>
+                      </span>
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+              <DriveBackupCard onRestore={onImport} />
+            </>
           ) : null}
-        </div>
-      </Card>
+        </Modal>
       ) : null}
-
-      <DriveBackupCard onRestore={onImport} />
 
       {supplierModal !== undefined ? (
         <SupplierModal supplier={supplierModal} onClose={() => setSupplierModal(undefined)} />

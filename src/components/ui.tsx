@@ -271,6 +271,7 @@ export function Modal({
   footer,
   width = 'md',
   guardClose = true,
+  autoFocusField = true,
 }: {
   open: boolean;
   onClose: () => void;
@@ -281,6 +282,8 @@ export function Modal({
   width?: keyof typeof widthClasses;
   /** Demande confirmation avant de fermer (Échap, fond, croix) si un champ a été modifié. */
   guardClose?: boolean;
+  /** Place le curseur dans le premier champ à l’ouverture (sinon sur la fenêtre, sans clavier mobile). */
+  autoFocusField?: boolean;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const dirty = useRef(false);
@@ -325,7 +328,9 @@ export function Modal({
           'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
         ) ?? [],
       );
-    const first = dialog?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea');
+    const first = autoFocusField
+      ? dialog?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea')
+      : null;
     (first ?? dialog)?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
       // Seule la fenêtre la plus haute réagit (une confirmation ouverte par-dessus garde la main).
@@ -384,7 +389,7 @@ export function Modal({
         aria-modal="true"
         aria-label={title}
         className={cx(
-          'relative z-10 flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[6px] border border-slate-200 bg-surface shadow-[0_24px_60px_-20px_rgba(30,37,45,0.4)] animate-slide-up sm:rounded-[6px]',
+          'relative z-10 flex outline-none max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[6px] border border-slate-200 bg-surface shadow-[0_24px_60px_-20px_rgba(30,37,45,0.4)] animate-slide-up sm:rounded-[6px]',
           widthClasses[width],
         )}
       >
