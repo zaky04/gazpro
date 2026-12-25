@@ -1,5 +1,6 @@
 import {
   analyzeProducts,
+  calendarDays,
   coveredDays,
   daysOfCover,
   monthlySeries,
@@ -7,7 +8,7 @@ import {
   type MonthPoint,
   type ProductAnalysis,
 } from '../lib/analytics';
-import { addDays, startOfDay } from '../lib/dates';
+import { addDays, startOfDay, type DateRange } from '../lib/dates';
 import { db, loadStock, resolveActiveWarehouseId } from './db';
 import type { Sale } from './types';
 
@@ -27,8 +28,14 @@ export interface AnalyticsData {
   rows: AnalyticsRow[];
   monthly: MonthPoint[];
   weekday: number[];
-  /** Des ventes existent sur les 12 derniers mois (les graphiques ont quelque chose à montrer) */
+  /** Des ventes existent sur la période ou les 12 derniers mois */
   hasSales: boolean;
+  /** Ventes (documents) de la période choisie */
+  saleCount: number;
+  /** Jours de la période réellement couverts par l'activité */
+  observedDays: number;
+  /** Rythme de la couverture : la période choisie, ou les 30 derniers jours si elle est courte ou passée */
+  coverBasis: 'period' | 'last30';
 }
 
 /** Vente rattachée à un dépôt par ses mouvements de stock ; à défaut, au dépôt principal. */
@@ -71,28 +78,40 @@ async function stockByProduct(warehouseId: number | 'all') {
   return totals;
 }
 
+/** Sous ce nombre de jours, une cadence est trop bruitée pour annoncer une couverture. */
+const MIN_COVER_DAYS = 7;
+
 export async function loadAnalytics(
-  days: number,
+  range: Pick<DateRange, 'start' | 'end'>,
   scope: number | 'all' | undefined,
   now: Date = new Date(),
 ): Promise<AnalyticsData> {
   const warehouseId = scope ?? (await resolveActiveWarehouseId());
   const today = startOfDay(now);
-  const since = addDays(today, -(days - 1));
+  const yearStart = addDays(today, -365);
+  const from = range.start < yearStart ? range.start : yearStart;
 
-  const allYear = (
-    await db.sales.where('date').aboveOrEqual(addDays(today, -365).toISOString()).toArray()
-  ).filter((s) => !s.voidedAt);
-  const yearSales =
-    warehouseId === 'all' ? allYear : await salesOfWarehouse(allYear, warehouseId);
-  const sales = yearSales.filter((s) => s.date >= since.toISOString());
+  const allSales = (await db.sales.where('date').aboveOrEqual(from.toISOString()).toArray()).filter(
+    (s) => !s.voidedAt,
+  );
+  const scoped =
+    warehouseId === 'all' ? allSales : await salesOfWarehouse(allSales, warehouseId);
+  const between = (start: Date, end: Date) =>
+    scoped.filter((s) => s.date >= start.toISOString() && s.date <= end.toISOString());
+  const sales = between(range.start, range.end);
+  const yearSales = scoped.filter((s) => s.date >= yearStart.toISOString());
+  const recentSales = between(addDays(today, -29), now);
+
+  // Une période en cours s'arrête maintenant : les jours à venir ne sont pas des jours sans vente.
+  const end = range.end < now ? range.end : now;
+  const days = Math.max(1, calendarDays(range.start, end));
 
   const [products, brands, items, stock, firstSale] = await Promise.all([
     db.products.toArray(),
     db.brands.toArray(),
     db.saleItems
       .where('saleId')
-      .anyOf(yearSales.map((s) => s.id!))
+      .anyOf(scoped.map((s) => s.id!))
       .toArray(),
     stockByProduct(warehouseId),
     db.sales
@@ -120,9 +139,17 @@ export async function loadAnalytics(
   const brandNames = new Map(brands.map((b) => [b.id!, b.name]));
   const bottleItems = items.filter((i) => productById.get(i.productId)?.kind !== 'accessory');
 
+  const observed = coveredDays(days, [firstSale?.date], end);
+  const coverBasis = observed >= MIN_COVER_DAYS && range.end >= today ? 'period' : 'last30';
+  const recentPace = new Map(
+    analyzeProducts(recentSales, items, 30, {
+      spanOf: (id) => coveredDays(30, [firstSale?.date, firstMove.get(id)], now),
+    }).map((row) => [row.productId, row.perDay]),
+  );
+
   const rows = analyzeProducts(sales, items, days, {
     productIds: products.filter((p) => p.active).map((p) => p.id!),
-    spanOf: (id) => coveredDays(days, [firstSale?.date, firstMove.get(id)], now),
+    spanOf: (id) => coveredDays(days, [firstSale?.date, firstMove.get(id)], end),
   }).map((row): AnalyticsRow => {
     const product = productById.get(row.productId);
     const brand = product?.brandId != null ? brandNames.get(product.brandId) : undefined;
@@ -134,16 +161,21 @@ export async function loadAnalytics(
       accessory: product?.kind === 'accessory',
       full,
       reserved,
-      cover: daysOfCover(full - reserved, row.perDay),
+      cover: daysOfCover(
+        full - reserved,
+        coverBasis === 'period' ? row.perDay : (recentPace.get(row.productId) ?? 0),
+      ),
     };
   });
   rows.sort((a, b) => b.margin - a.margin || a.name.localeCompare(b.name));
 
-  const observed = coveredDays(days, [firstSale?.date], now);
   return {
     rows,
     monthly: monthlySeries(yearSales, bottleItems, 12, now),
-    weekday: weekdayProfile(sales, bottleItems, addDays(today, -(observed - 1)), now),
-    hasSales: yearSales.length > 0,
+    weekday: weekdayProfile(sales, bottleItems, addDays(startOfDay(end), -(observed - 1)), end),
+    hasSales: sales.length > 0 || yearSales.length > 0,
+    saleCount: sales.length,
+    observedDays: observed,
+    coverBasis,
   };
 }

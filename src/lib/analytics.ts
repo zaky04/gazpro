@@ -60,7 +60,7 @@ function midnight(date: Date): Date {
 }
 
 /** Jours calendaires de `from` à `to`, les deux compris (insensible à l'heure). */
-function calendarDays(from: Date, to: Date): number {
+export function calendarDays(from: Date, to: Date): number {
   return Math.round((midnight(to).getTime() - midnight(from).getTime()) / 86_400_000) + 1;
 }
 

@@ -5,15 +5,9 @@ import { loadAnalytics } from '../db/analytics';
 import { useActiveWarehouseId, useSettings, useWarehouses } from '../lib/hooks';
 import { formatMoney, formatNumber } from '../lib/format';
 import { cx } from '../lib/cx';
+import { dayKey, getPeriodRange, type PeriodKey } from '../lib/dates';
+import { PeriodPicker } from '../components/PeriodPicker';
 import { Card, CardHeader, EmptyState, PageHeader, Segmented } from '../components/ui';
-
-type Span = '30' | '90' | '365';
-
-const SPANS: { value: Span; label: string }[] = [
-  { value: '30', label: '30 jours' },
-  { value: '90', label: '90 jours' },
-  { value: '365', label: '12 mois' },
-];
 
 const WEEKDAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 
@@ -63,21 +57,26 @@ function Bars({
 }
 
 export function AnalyticsPage() {
-  const [span, setSpan] = useState<Span>('90');
+  const [period, setPeriod] = useState<PeriodKey>('30d');
   const [chosen, setChosen] = useState<string>();
   const settings = useSettings();
   const warehouses = useWarehouses();
   const activeId = useActiveWarehouseId();
-  const days = Number(span);
   // Par défaut le dépôt actif, comme la page Stock ; les ventes et le stock suivent le même choix.
   const selected = chosen ?? (activeId === undefined ? undefined : String(activeId));
   const scope = selected === undefined ? undefined : selected === 'all' ? 'all' : Number(selected);
 
-  const data = useLiveQuery(() => loadAnalytics(days, scope), [days, scope]);
+  // Le jour fait partie des dépendances : « Aujourd'hui » change de date à minuit.
+  const day = dayKey(new Date());
+  const data = useLiveQuery(
+    () => loadAnalytics(getPeriodRange(period), scope),
+    [period, scope, day],
+  );
 
   if (!data) return null;
 
-  const { rows, monthly, weekday } = data;
+  const { rows, monthly, weekday, saleCount, observedDays, coverBasis } = data;
+  const periodLabel = getPeriodRange(period).label;
   const totalMargin = rows.reduce((s, p) => s + p.margin, 0);
   const totalRevenue = rows.reduce((s, p) => s + p.revenue, 0);
   const accessoryRevenue = rows.reduce((s, p) => s + (p.accessory ? p.revenue : 0), 0);
@@ -88,8 +87,11 @@ export function AnalyticsPage() {
       <PageHeader
         title="Analyses"
         subtitle="Marge par produit, rotation du stock et saisonnalité des ventes."
-        actions={<Segmented value={span} options={SPANS} onChange={setSpan} />}
       />
+
+      <div className="mb-4">
+        <PeriodPicker value={period} onChange={setPeriod} />
+      </div>
 
       {warehouses.length > 1 && selected !== undefined && (
         <Segmented
@@ -113,10 +115,12 @@ export function AnalyticsPage() {
         <div className="space-y-5">
           <Card>
             <CardHeader
-              title="Marge et rotation par produit"
-              subtitle={`Marge totale ${formatMoney(totalMargin)} sur ${formatMoney(totalRevenue)} de ventes${
+              title={`Marge et rotation par produit · ${periodLabel}`}
+              subtitle={`${formatNumber(saleCount)} vente(s). Marge totale ${formatMoney(totalMargin)} sur ${formatMoney(totalRevenue)} de ventes${
                 accessoryRevenue > 0 ? `, dont ${formatMoney(accessoryRevenue)} d’accessoires` : ''
-              }. Couverture : stock plein moins les réservations, au rythme observé depuis le début de l’activité.`}
+              }. Couverture : stock actuel moins les réservations, au rythme ${
+                coverBasis === 'period' ? 'de la période' : 'des 30 derniers jours'
+              }.`}
             />
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
@@ -127,7 +131,7 @@ export function AnalyticsPage() {
                     <th className="px-4 py-2 text-right">Marge</th>
                     <th className="px-4 py-2 text-right">Taux</th>
                     <th className="px-4 py-2 text-right">Par jour</th>
-                    <th className="px-4 py-2 text-right">Stock plein</th>
+                    <th className="px-4 py-2 text-right">Stock actuel</th>
                     <th className="px-4 py-2 text-right">Couverture</th>
                   </tr>
                 </thead>
@@ -182,7 +186,13 @@ export function AnalyticsPage() {
             </Card>
             <Card>
               <CardHeader title="Jours forts" subtitle={`${unit} vendues en moyenne par jour de semaine`} />
-              <Bars values={weekday} labels={WEEKDAYS} format={oneDecimal} />
+              {observedDays >= 7 ? (
+                <Bars values={weekday} labels={WEEKDAYS} format={oneDecimal} />
+              ) : (
+                <p className="px-4 py-6 text-sm text-slate-500">
+                  Choisissez une période d’au moins 7 jours pour comparer les jours de la semaine.
+                </p>
+              )}
             </Card>
           </div>
         </div>
