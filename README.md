@@ -30,6 +30,10 @@ l'appareil.
 
 ## Fonctionnalités
 
+### Recherche générale
+
+**Rechercher** (menu sur PC, loupe en haut sur téléphone, ou Ctrl+K) retrouve les ventes, clients, produits, livraisons, règlements, achats, dépenses, mouvements de caisse, dettes, reprises, transferts et inventaires : par numéro, nom, téléphone, produit, montant ou date (25/12/2026). Chacun ne voit que ce que ses droits autorisent.
+
 ### Stock
 
 - Suivi séparé des **bouteilles pleines** et **vides**, par fournisseur

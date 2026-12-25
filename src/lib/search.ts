@@ -1,5 +1,5 @@
 /** Minuscules sans accents : « Béta » et « beta » doivent se trouver. */
-function fold(text: string): string {
+export function foldText(text: string): string {
   return text
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
@@ -12,9 +12,9 @@ function fold(text: string): string {
  * un numéro de téléphone écrit avec ou sans espaces.
  */
 export function matchesSearch(term: string, ...fields: (string | undefined)[]): boolean {
-  const query = fold(term).trim();
+  const query = foldText(term).trim();
   if (!query) return true;
-  const text = fold(fields.filter(Boolean).join(' '));
+  const text = foldText(fields.filter(Boolean).join(' '));
 
   if (/^[\d\s+().-]+$/.test(query)) {
     const digits = query.replace(/\D/g, '');

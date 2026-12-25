@@ -47,6 +47,7 @@ const TeamPage = lazy(() => import('./pages/Team').then((m) => ({ default: m.Tea
 const SettingsPage = lazy(() =>
   import('./pages/Settings').then((m) => ({ default: m.SettingsPage })),
 );
+const SearchPage = lazy(() => import('./pages/Search').then((m) => ({ default: m.SearchPage })));
 const SetupPage = lazy(() => import('./pages/Setup').then((m) => ({ default: m.SetupPage })));
 const SimpleHomePage = lazy(() =>
   import('./pages/simple/SimpleHome').then((m) => ({ default: m.SimpleHomePage })),
@@ -101,6 +102,8 @@ export function App() {
             <Routes>
               <Route element={<Layout />}>
                 <Route index element={<HomePage />} />
+                {/* Chaque résultat est filtré selon les droits de la session. */}
+                <Route path="recherche" element={<SearchPage />} />
                 <Route
                   path="tableau"
                   element={

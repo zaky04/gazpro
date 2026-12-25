@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertTriangle,
@@ -396,7 +396,8 @@ export function StockPage() {
   const activeWarehouseId = useActiveWarehouseId();
   const activeWarehouse = warehouses.find((warehouse) => warehouse.id === activeWarehouseId);
   const [supplierFilter, setSupplierFilter] = useState<number | 'all'>('all');
-  const [search, setSearch] = useState('');
+  const [searchQuery] = useSearchParams();
+  const [search, setSearch] = useState(() => searchQuery.get('q') ?? '');
   const [onlyAlerts, setOnlyAlerts] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);

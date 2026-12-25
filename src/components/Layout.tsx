@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LockKeyhole, LogOut, Palette, WifiOff, Wifi } from 'lucide-react';
+import { LockKeyhole, LogOut, Palette, Search, WifiOff, Wifi } from 'lucide-react';
 import {
   IconAnalytics,
   IconCount,
@@ -144,6 +144,17 @@ export function Layout() {
   const menuRef = useRef<HTMLDivElement>(null);
   const [fullMenu, setFullMenu] = useState(false);
 
+  // Ctrl + K (Cmd + K) : recherche générale.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return;
+      event.preventDefault();
+      navigate('/recherche');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [navigate]);
+
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
     setMenuOpen(false);
@@ -195,6 +206,12 @@ export function Layout() {
         </div>
 
         <div className="flex-1 overflow-y-auto px-3 py-5 thin-scrollbar">
+          <NavLink
+            to="/recherche"
+            className="mb-4 flex h-9 items-center gap-2.5 rounded-[4px] border border-white/15 px-2.5 text-[13px] font-medium text-white/70 hover:bg-white/[0.06] hover:text-white"
+          >
+            <Search className="size-4" /> Rechercher
+          </NavLink>
           <p className="px-2.5 pb-2 text-[12px] font-semibold uppercase tracking-[0.18em] text-white/55">
             Navigation
           </p>
@@ -324,6 +341,14 @@ export function Layout() {
               {formatLongDate()}
             </p>
           </div>
+          <NavLink
+            to="/recherche"
+            className="grid size-8 place-items-center rounded-[4px] text-slate-600 pointer-coarse:size-11"
+            aria-label="Rechercher"
+            title="Rechercher"
+          >
+            <Search className="size-[18px]" />
+          </NavLink>
           <span
             className={cx('grid size-8 place-items-center', online ? 'text-slate-400' : 'text-clay-600')}
             title={online ? 'En ligne' : 'Hors ligne'}

@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import { confirmDialog } from '../components/Dialog';
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -317,7 +318,8 @@ export function CustomersPage() {
   const { can } = useAuth();
   const settings = useSettings();
   const { show } = useToast();
-  const [search, setSearch] = useState('');
+  const [searchQuery] = useSearchParams();
+  const [search, setSearch] = useState(() => searchQuery.get('q') ?? '');
   const [filter, setFilter] = useState<'all' | 'debtors'>('all');
   const [editing, setEditing] = useState<Customer | null | undefined>(undefined);
   const [pricesFor, setPricesFor] = useState<Customer | null>(null);

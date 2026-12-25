@@ -157,7 +157,7 @@ CLAUDE.md                      ce fichier
 
 `/#/` tableau de bord, `/#/vente`, `/#/livraisons`, `/#/clients`, `/#/stock`,
 `/#/depots`, `/#/inventaire`, `/#/achats`, `/#/analyses`, `/#/resultats`, `/#/comptabilite`, `/#/equipe`,
-`/#/parametres`. Les pages sont chargées en lazy et précachées par le service worker.
+`/#/parametres`, `/#/recherche` (recherche générale, `src/db/search.ts` : tout nouveau document consultable s’y ajoute, filtré par droit ; jamais de coût ni de marge ; Ctrl+K). Les pages sont chargées en lazy et précachées par le service worker.
 
 Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossier
 (comme `/gazpro/`) sans règle de réécriture serveur.

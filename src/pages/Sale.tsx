@@ -48,7 +48,7 @@ import { CashTender, SpeakButton, useSpoken } from '../components/simple';
 import { spokenAmount } from '../lib/speech';
 import { CASH_VALUE, PaymentMethodField, type PaymentMethodValue } from '../components/PaymentMethodField';
 import { useToast } from '../components/Toast';
-import { matchesSearch } from '../lib/search';
+import { foldText, matchesSearch } from '../lib/search';
 
 interface CartLine {
   productId: number;
@@ -619,9 +619,7 @@ function CartContent({
                 setCustomer(value);
                 // Rattache la saisie libre à une fiche existante pour appliquer
                 // ses tarifs et suivre sa consigne.
-                const match = customers.find(
-                  (item) => item.name.trim().toLowerCase() === value.trim().toLowerCase(),
-                );
+                const match = customers.find((item) => foldText(item.name).trim() === foldText(value).trim());
                 setCustomerId(match?.id ?? null);
               }}
               maxLength={60}
@@ -1179,8 +1177,9 @@ export function SalePage() {
             })}
           </div>
 
-          <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center">
-            <div className="relative flex-1">
+          {/* Recherche sur sa propre ligne : à côté des marques, elle devenait illisible. */}
+          <div className="mt-3 flex flex-col gap-2.5">
+            <div className="relative">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
               <input
                 className={cx(inputCls, 'pl-10')}
@@ -1201,7 +1200,7 @@ export function SalePage() {
                   label: supplier.name,
                 })),
               ]}
-              className="max-w-full overflow-x-auto thin-scrollbar sm:w-auto"
+              className="max-w-full overflow-x-auto thin-scrollbar sm:self-start"
             />
           </div>
 
@@ -1209,8 +1208,16 @@ export function SalePage() {
             <Card className="mt-3">
               <EmptyState
                 icon={<ShoppingCart className="size-5" />}
-                title={`Aucune ${settings.labels.bottle.toLowerCase()} disponible`}
-                description={`Ajoutez des ${settings.labels.products.toLowerCase()} dans Paramètres ou approvisionnez votre ${settings.labels.warehouse.toLowerCase()}.`}
+                title={
+                  activeRows.length > 0
+                    ? 'Rien ne correspond'
+                    : `Aucune ${settings.labels.bottle.toLowerCase()} disponible`
+                }
+                description={
+                  activeRows.length > 0
+                    ? 'Effacez la recherche ou choisissez « Tous ».'
+                    : `Ajoutez des ${settings.labels.products.toLowerCase()} dans Paramètres ou approvisionnez votre ${settings.labels.warehouse.toLowerCase()}.`
+                }
               />
             </Card>
           ) : (
