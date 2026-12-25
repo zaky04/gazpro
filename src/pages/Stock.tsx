@@ -36,6 +36,7 @@ import {
 } from '../components/ui';
 import { useToast } from '../components/Toast';
 import { EmptiesReturnSheet } from '../components/EmptiesReturnSheet';
+import { matchesSearch } from '../lib/search';
 
 function EmptyReturnModal({
   rows,
@@ -404,12 +405,10 @@ export function StockPage() {
 
   const activeRows = useMemo(() => stock.filter((row) => row.active), [stock]);
   const filteredRows = useMemo(() => {
-    const term = search.trim().toLowerCase();
     return activeRows.filter((row) => {
       if (supplierFilter !== 'all' && row.brandId !== supplierFilter) return false;
       if (onlyAlerts && row.full > row.lowStock) return false;
-      if (!term) return true;
-      return `${row.brandName} ${row.name}`.toLowerCase().includes(term);
+      return matchesSearch(search, row.brandName, row.name);
     });
   }, [activeRows, supplierFilter, search, onlyAlerts]);
 

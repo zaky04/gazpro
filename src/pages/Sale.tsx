@@ -48,6 +48,7 @@ import { CashTender, SpeakButton, useSpoken } from '../components/simple';
 import { spokenAmount } from '../lib/speech';
 import { CASH_VALUE, PaymentMethodField, type PaymentMethodValue } from '../components/PaymentMethodField';
 import { useToast } from '../components/Toast';
+import { matchesSearch } from '../lib/search';
 
 interface CartLine {
   productId: number;
@@ -792,11 +793,9 @@ export function SalePage() {
   );
   const activeRows = useMemo(() => stock.filter((row) => row.active), [stock]);
   const filteredRows = useMemo(() => {
-    const term = search.trim().toLowerCase();
     return activeRows.filter((row) => {
       if (supplierFilter !== 'all' && row.brandId !== supplierFilter) return false;
-      if (!term) return true;
-      return `${row.brandName} ${row.name}`.toLowerCase().includes(term);
+      return matchesSearch(search, row.brandName, row.name);
     });
   }, [activeRows, supplierFilter, search]);
 

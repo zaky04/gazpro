@@ -6,6 +6,7 @@ import type { Customer } from '../db/types';
 import { useAuth } from '../lib/auth-context';
 import { formatMoney } from '../lib/format';
 import { useSettings } from '../lib/hooks';
+import { matchesSearch } from '../lib/search';
 import { Button, inputCls, Modal } from './ui';
 import { useToast } from './Toast';
 
@@ -62,11 +63,7 @@ export function CustomerPricesModal({
   }, [rows, seeded]);
 
   const filtered = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    if (!term) return rows ?? [];
-    return (rows ?? []).filter((row) =>
-      `${row.brandName} ${row.product.name}`.toLowerCase().includes(term),
-    );
+    return (rows ?? []).filter((row) => matchesSearch(search, row.brandName, row.product.name));
   }, [rows, search]);
 
   const negotiatedCount = Object.values(values).filter((value) => (Number.parseInt(value, 10) || 0) > 0).length;

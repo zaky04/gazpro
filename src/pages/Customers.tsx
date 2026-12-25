@@ -49,6 +49,7 @@ import { useToast } from '../components/Toast';
 import { useVoidDialog } from '../components/VoidModal';
 import { HistoryButton } from '../components/HistoryButton';
 import { voidCreditPayment } from '../db/voids';
+import { matchesSearch } from '../lib/search';
 
 /* -------------------------------------------------------------------------- */
 /*                              Fiche client                                  */
@@ -329,11 +330,9 @@ export function CustomersPage() {
   const myRows = customers.filter((customer) => customer.balance > 0.5);
 
   const filtered = useMemo(() => {
-    const term = search.trim().toLowerCase();
     return customers.filter((customer) => {
       if (filter === 'debtors' && customer.balance <= 0.5) return false;
-      if (!term) return true;
-      return `${customer.name} ${customer.phone ?? ''}`.toLowerCase().includes(term);
+      return matchesSearch(search, customer.name, customer.phone);
     });
   }, [customers, filter, search]);
 

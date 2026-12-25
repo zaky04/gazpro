@@ -79,6 +79,11 @@ import { useInstallPrompt } from '../lib/install';
 import { usePwaUpdate, type UpdateCheckStatus } from '../lib/pwa';
 import { RoleBadge, initials } from '../components/AuthGate';
 
+/** Délais proposés, plus la valeur déjà enregistrée si elle n'y figure pas. */
+function idleLockChoices(current: number): number[] {
+  return [...new Set([0, 1, 2, 5, 10, 15, 30, 60, 120, 240, current])].sort((a, b) => a - b);
+}
+
 function updateMessageFor(status: UpdateCheckStatus, needRefresh: boolean): string {
   if (needRefresh) return 'Une nouvelle version est prête. Rechargez pour l’installer.';
   switch (status) {
@@ -967,7 +972,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
     visible?: boolean;
     badge?: string;
   }[] = [
-    { id: 'magasin', title: `Informations du ${labelsL.warehouse.toLowerCase()}`, hint: 'Nom, téléphone, adresse, affichés sur les reçus', icon: Store },
+    { id: 'magasin', title: `Informations du ${labelsL.warehouse.toLowerCase()}`, hint: 'Nom, téléphone, adresse, verrouillage automatique', icon: Store },
     { id: 'options', title: 'Options du magasin', hint: 'Logo, mode simple, billets, caisse, banque', icon: Settings2 },
     { id: 'paiements', title: 'Modes de paiement', hint: `${labelsL.cash}, mobile money et autres`, icon: Wallet },
     { id: 'marques', title: labelsL.brands, hint: `Vos ${labelsL.brands.toLowerCase()} de ${labelsL.bottles.toLowerCase()}`, icon: Tag },
@@ -1151,16 +1156,20 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                 />
               </Field>
               <Field
-                label="Verrouillage automatique (minutes)"
-                hint="Écran verrouillé après inactivité ; 0 = jamais. Le PIN est redemandé, la saisie en cours est conservée."
+                label="Verrouillage automatique"
+                hint="Délai sans activité, application ouverte ou fermée. Le PIN est alors redemandé, la saisie en cours est conservée."
               >
-                <input
+                <select
                   className={inputCls}
-                  inputMode="numeric"
-                  placeholder="10"
                   value={idleLock}
-                  onChange={(event) => setIdleLock(event.target.value.replace(/\D/g, ''))}
-                />
+                  onChange={(event) => setIdleLock(event.target.value)}
+                >
+                  {idleLockChoices(settings.idleLockMinutes).map((minutes) => (
+                    <option key={minutes} value={String(minutes)}>
+                      {minutes === 0 ? 'Jamais' : `Après ${minutes} min`}
+                    </option>
+                  ))}
+                </select>
               </Field>
               <Field label="Adresse / quartier" className="sm:col-span-2">
                 <input

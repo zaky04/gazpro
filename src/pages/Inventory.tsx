@@ -37,6 +37,7 @@ import {
 } from '../components/ui';
 import { InventorySheetModal } from '../components/InventorySheetModal';
 import { useToast } from '../components/Toast';
+import { matchesSearch } from '../lib/search';
 
 function signedMoney(value: number): string {
   return `${value > 0 ? '+' : ''}${formatMoney(value)}`;
@@ -69,11 +70,7 @@ function CountModal({
   const closed = inventory.status === 'closed';
 
   const filtered = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    if (!term) return inventory.lines;
-    return inventory.lines.filter((line) =>
-      `${line.brandName} ${line.productName}`.toLowerCase().includes(term),
-    );
+    return inventory.lines.filter((line) => matchesSearch(search, line.brandName, line.productName));
   }, [inventory.lines, search]);
 
   // Champ vide = non compté (B25) : jamais assimilé à 0 ni au théorique.

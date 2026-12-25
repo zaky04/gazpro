@@ -9,7 +9,8 @@ import {
   type ReactNode,
 } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../db/db';
+import { db, getSettings } from '../db/db';
+import { idleExpired, recordActivity } from './idle-lock';
 import { loadAccessConfig } from './access';
 import { forgetDriveToken } from './drive';
 import type { User } from '../db/types';
@@ -128,8 +129,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const found = await db.users.get(session.userId);
         if (cancelled) return;
         if (found?.active) {
+          // Le délai court aussi pendant que l'application est fermée. À contrôler avant
+          // `setUser` : la session ouverte note aussitôt une activité.
+          const { idleLockMinutes } = await getSettings();
+          if (cancelled) return;
+          const expired = idleExpired(idleLockMinutes);
+          if (expired) writeLocked(true);
           setUser(found);
-          setLocked(readLocked());
+          setLocked(expired || readLocked());
         } else {
           clearSession();
         }
@@ -155,10 +162,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const idleMinutes = settings.idleLockMinutes;
   useEffect(() => {
     if (!user || locked || idleMinutes <= 0) return;
-    lastActivity.current = Date.now();
     const touch = () => {
       lastActivity.current = Date.now();
+      recordActivity(lastActivity.current);
     };
+    touch();
     const events = ['pointerdown', 'keydown', 'touchstart', 'wheel'] as const;
     for (const name of events) window.addEventListener(name, touch, { passive: true });
     const check = () => {
@@ -176,6 +184,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (userId: number, pin: string) => {
     const authenticated = await authenticate(userId, pin);
     writeSession(authenticated.id!);
+    recordActivity();
     writeLocked(false);
     setLocked(false);
     setUser(authenticated);

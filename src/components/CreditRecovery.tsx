@@ -29,6 +29,7 @@ import {
 } from '../lib/reminders';
 import { useSettings } from '../lib/hooks';
 import { cx } from '../lib/cx';
+import { matchesSearch } from '../lib/search';
 import {
   Badge,
   Button,
@@ -127,12 +128,10 @@ export function CreditRecovery() {
   ).length;
 
   const filtered = useMemo(() => {
-    const term = search.trim().toLowerCase();
     return rows.filter((row) => {
       if (scope === 'priority' && !needsAction(row, today)) return false;
       if (scope === 'promises' && !isPromiseValid(row, today)) return false;
-      if (!term) return true;
-      return `${row.name} ${row.phone ?? ''}`.toLowerCase().includes(term);
+      return matchesSearch(search, row.name, row.phone);
     });
   }, [rows, scope, search, today]);
 
