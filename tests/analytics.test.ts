@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   analyzeProducts,
+  coveredDays,
   daysOfCover,
   monthlySeries,
   weekdayProfile,
@@ -40,10 +41,34 @@ describe('analytics', () => {
     expect(series[0].qty).toBe(0);
   });
 
-  it('profil par jour de semaine (lundi = 0)', () => {
+  it('profil par jour de semaine : moyenne par occurrence (lundi = 0)', () => {
     const monday = new Date(2026, 11, 14, 10).toISOString();
-    const p = weekdayProfile([sale(1, monday, 2000)], [item(1, 1, 3, 2000, 1840)]);
-    expect(p[0]).toBe(3);
-    expect(p.reduce((a, b) => a + b, 0)).toBe(3);
+    // Du lundi 7 au lundi 14 : deux lundis, un seul de chacun des autres jours.
+    const p = weekdayProfile(
+      [sale(1, monday, 2000)],
+      [item(1, 1, 3, 2000, 1840)],
+      new Date(2026, 11, 7),
+      new Date(2026, 11, 14, 18),
+    );
+    expect(p[0]).toBe(1.5);
+    expect(p.reduce((a, b) => a + b, 0)).toBe(1.5);
+  });
+
+  it('cadence sur les seuls jours d’activité, et produits sans vente listés', () => {
+    const now = new Date(2026, 11, 20, 18);
+    const start = new Date(2026, 11, 1, 10).toISOString();
+    expect(coveredDays(90, [start, undefined], now)).toBe(20);
+    expect(coveredDays(90, [start, new Date(2026, 11, 16).toISOString()], now)).toBe(5);
+    expect(coveredDays(7, [start], now)).toBe(7);
+    expect(coveredDays(30, [], now)).toBe(30);
+
+    const rows = analyzeProducts([sale(1, start, 4000)], [item(1, 1, 100, 2000, 1840)], 90, {
+      productIds: [1, 2],
+      spanOf: () => 20,
+    });
+    expect(rows.map((r) => [r.productId, r.qty, r.perDay])).toEqual([
+      [1, 100, 5],
+      [2, 0, 0],
+    ]);
   });
 });

@@ -135,7 +135,7 @@ Reste à faire sur P1 :
 - Synchronisation optionnelle multi-appareils (le local reste la référence).
 - Intégrations mobile money (Orange Money, MTN MoMo, Wave) et rapprochement.
 - Application livreur dédiée (hors ligne, synchronisation différée).
-- ~~Tableaux de bord avancés~~ : **livré** (page Analyses : marge par produit, rotation et jours de couverture, saisonnalité mensuelle, jours forts).
+- ~~Tableaux de bord avancés~~ : **livré** (page Analyses : marge par produit, rotation et jours de couverture, saisonnalité mensuelle, jours forts). Depuis le 25 déc. 2026 : choix du dépôt, marque affichée, cadence calculée depuis le début de l’activité, réservations déduites de la couverture, invendus listés, accessoires hors des graphiques de bouteilles, jours forts en moyenne.
 - ~~Gestion des bouteilles par numéro de série~~ : **abandonné** (les bouteilles du dépôt n'ont pas de numéro de série).
 
 ## Améliorations transverses
