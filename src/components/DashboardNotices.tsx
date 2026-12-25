@@ -62,8 +62,8 @@ export function BackupReminder({ onlyUrgent = false }: { onlyUrgent?: boolean })
       role={urgent ? 'alert' : 'status'}
       className={
         urgent
-          ? 'mb-4 flex flex-wrap items-center gap-3 rounded-md border border-red-200 border-l-[3px] border-l-red-600 bg-red-50 px-3.5 py-3 text-[13px] text-slate-900'
-          : 'mb-4 flex flex-wrap items-center gap-3 rounded-md border-l-2 border-clay-500 bg-clay-50 px-3.5 py-2.5 text-[12.5px] text-clay-900'
+          ? 'mb-3 flex flex-wrap items-center gap-3 rounded-md border border-red-200 border-l-[3px] border-l-red-600 bg-red-50 px-3.5 py-2 sm:mb-4 sm:py-3 text-[13px] text-slate-900'
+          : 'mb-3 flex flex-wrap items-center gap-3 rounded-md border-l-2 border-clay-500 bg-clay-50 px-3.5 py-2 sm:mb-4 sm:py-2.5 text-[12.5px] text-clay-900'
       }
     >
       {urgent ? (
@@ -78,10 +78,14 @@ export function BackupReminder({ onlyUrgent = false }: { onlyUrgent?: boolean })
         </p>
       ) : (
         <p className="min-w-0 flex-1">
-          <strong className="font-semibold">{since}.</strong>{' '}
-          {urgent
-            ? `${changes} opération(s) enregistrée(s) depuis ne sont dans aucune copie : si cet appareil est perdu, volé ou réinitialisé, elles disparaissent. Envoyez le fichier vers Drive, WhatsApp ou une clé USB.`
-            : 'Les données restent sur cet appareil : exportez un fichier de sauvegarde.'}
+          <strong className="font-semibold">{since}.</strong>
+          {/* Sur téléphone, le titre suffit : l'explication repousserait le contenu. */}
+          <span className="hidden sm:inline">
+            {' '}
+            {urgent
+              ? `${changes} opération(s) enregistrée(s) depuis ne sont dans aucune copie : si cet appareil est perdu, volé ou réinitialisé, elles disparaissent. Envoyez le fichier vers Drive, WhatsApp ou une clé USB.`
+              : 'Les données restent sur cet appareil : exportez un fichier de sauvegarde.'}
+          </span>
         </p>
       )}
       {canShareBackup() ? (
@@ -135,6 +139,7 @@ export function SendBackupButton({ large = false }: { large?: boolean }) {
 export function StorageNotice() {
   const { can } = useAuth();
   const health = useStorageHealth();
+  const [expanded, setExpanded] = useState(false);
   if (!health || !can('backup.export')) return null;
   const advice = adviseStorage(health);
   if (advice.level === 'ok') return null;
@@ -149,14 +154,27 @@ export function StorageNotice() {
       }
     >
       <HardDrive className={severe ? 'mt-0.5 size-4 shrink-0 text-red-700' : 'mt-0.5 size-4 shrink-0 text-slate-500'} />
-      <p className="min-w-0 flex-1">
-        {advice.message}
+      <div className="min-w-0 flex-1">
+        {/* Simple information sur téléphone : deux lignes, le reste à la demande. */}
+        <p className={!severe && !expanded ? 'max-sm:line-clamp-2' : undefined}>
+          {advice.message}
         {health.usage !== null && health.quota !== null ? (
           <span className="mt-0.5 block text-[12px] text-slate-600">
             Espace utilisé : {formatBytes(health.usage)} sur {formatBytes(health.quota)}.
           </span>
         ) : null}
-      </p>
+        </p>
+        {!severe ? (
+          <button
+            type="button"
+            onClick={() => setExpanded((open) => !open)}
+            aria-expanded={expanded}
+            className="font-semibold text-brand-800 underline sm:hidden"
+          >
+            {expanded ? 'Réduire' : 'Lire la suite'}
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

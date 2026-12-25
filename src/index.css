@@ -276,3 +276,30 @@
     display: none !important;
   }
 }
+
+@layer base {
+  /* Sans cela, un tableau ou une rangée d'onglets élargit sa colonne, et toute la page avec. */
+  .grid > * {
+    min-width: 0;
+  }
+
+  /* Au doigt, une cible d'au moins 44 px ; à la souris, la densité ne change pas. */
+  @media (pointer: coarse) {
+    button,
+    select,
+    input:not([type='checkbox'], [type='radio'], [type='file'], [type='hidden']),
+    label:has(> input[type='checkbox'], > input[type='radio']) {
+      min-height: 44px;
+    }
+
+    /* Liens « Appeler » et « WhatsApp » en forme de bouton. */
+    a[href^='tel:'],
+    a[href^='https://wa.me'] {
+      min-height: 44px;
+    }
+
+    button[aria-label] {
+      min-width: 44px;
+    }
+  }
+}

@@ -388,7 +388,7 @@ export function SetupPage() {
   return (
     <div className="mx-auto max-w-md space-y-4">
       <div className="flex items-center justify-between">
-        <Link to="/" className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-brand-800">
+        <Link to="/" className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-brand-800 pointer-coarse:min-h-11">
           <ArrowLeft className="size-5" /> Quitter
         </Link>
         <span className="text-[13px] font-semibold text-slate-600">

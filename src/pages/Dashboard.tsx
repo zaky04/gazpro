@@ -292,7 +292,7 @@ export function DashboardPage() {
             action={
               <Link
                 to="/stock"
-                className="shrink-0 whitespace-nowrap text-[12px] font-medium text-brand-700 hover:text-brand-800"
+                className="shrink-0 whitespace-nowrap text-[12px] font-medium text-brand-700 hover:text-brand-800 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
               >
                 Voir le stock
               </Link>
@@ -353,7 +353,7 @@ export function DashboardPage() {
               can('accounting.view') ? (
                 <Link
                   to="/comptabilite?tab=journal&kind=sale"
-                  className="inline-flex items-center gap-1 text-[12px] font-medium text-brand-700 hover:text-brand-800"
+                  className="inline-flex items-center gap-1 text-[12px] font-medium text-brand-700 hover:text-brand-800 pointer-coarse:min-h-11"
                 >
                   Journal <ArrowRight className="size-3.5" />
                 </Link>

@@ -372,6 +372,13 @@ chaleureuse de carnet de comptoir.
 
 ---
 
+### Navigation et tactile (25 déc. 2026)
+
+- **Retour du téléphone** : toute `Modal` se ferme avec « retour » (`src/lib/back-close.ts`, entrée « garde » dans l’historique), avec la confirmation de saisie. Ne pas mettre l’état ouvert d’une fenêtre dans l’adresse ; un lien direct (`?section=`) est lu puis effacé.
+- **Au doigt** (`pointer: coarse`, `index.css`) : boutons, champs et listes font au moins 44 px ; un lien texte à toucher porte `pointer-coarse:min-h-11`.
+- `.grid > *` a `min-width: 0` et `Segmented` passe à la ligne : aucune page ne doit glisser de côté à 360 px.
+
+
 ## 10. Vérifications déjà effectuées
 
 - `npx.cmd tsc --noEmit` : OK.

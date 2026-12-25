@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { LockKeyhole, LogOut, Palette, WifiOff, Wifi } from 'lucide-react';
 import {
   IconAnalytics,
@@ -30,6 +30,8 @@ import { UpdateBanner } from './UpdateBanner';
 import { BackupReminder } from './DashboardNotices';
 import { ErrorBoundary } from './ErrorBoundary';
 import { ThemeModal } from './ThemePicker';
+import { Modal } from './ui';
+import { backClose } from '../lib/back-close';
 
 function buildNav(labels: StoreLabels, simple: boolean): {
   to: string;
@@ -134,6 +136,7 @@ export function Layout() {
   const cash = useCashBalance();
   const online = useOnline();
   const location = useLocation();
+  const navigate = useNavigate();
   const { user, can, logout, lock, roleLabel } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -438,58 +441,50 @@ export function Layout() {
           })}
 
           {showMore ? (
-            <div className="relative flex flex-1">
-              {moreOpen ? (
-                <button
-                  type="button"
-                  className="fixed inset-0 z-40 cursor-default bg-ink/20"
-                  aria-label="Fermer le menu"
-                  onClick={() => setMoreOpen(false)}
-                />
-              ) : null}
-              <button
-                type="button"
-                onClick={() => setMoreOpen((open) => !open)}
-                aria-expanded={moreOpen}
-                className={cx(
-                  'relative z-50 flex w-full flex-col items-center gap-1 pb-2 pt-2.5 text-[12px] font-medium transition-colors',
-                  mobileOverflow.some((item) => item.to === location.pathname)
-                    ? 'text-brand-800'
-                    : 'text-slate-500',
-                )}
-              >
-                <IconMore className="size-[20px]" />
-                {simple ? 'Menu' : 'Plus'}
-              </button>
-              {moreOpen ? (
-                <div className="absolute bottom-full right-0 z-50 mb-2 w-52 rounded-[5px] border border-slate-200 bg-surface p-1.5 shadow-[0_16px_40px_-12px_rgba(30,37,45,0.3)]">
-                  {mobileOverflow.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <NavLink
-                        key={item.to}
-                        to={item.to}
-                        onClick={() => setMoreOpen(false)}
-                        className={({ isActive }) =>
-                          cx(
-                            'flex items-center gap-2.5 rounded-[3px] px-2.5 py-2 text-[12px] font-medium',
-                            isActive
-                              ? 'bg-brand-50 text-brand-800'
-                              : 'text-slate-600 hover:bg-slate-100',
-                          )
-                        }
-                      >
-                        <Icon className="size-4 text-slate-400" />
-                        {item.label}
-                      </NavLink>
-                    );
-                  })}
-                </div>
-              ) : null}
-            </div>
+            <button
+              type="button"
+              onClick={() => setMoreOpen(true)}
+              aria-haspopup="dialog"
+              aria-expanded={moreOpen}
+              className={cx(
+                'relative flex flex-1 flex-col items-center gap-1 pb-2 pt-2.5 text-[12px] font-medium transition-colors',
+                mobileOverflow.some((item) => item.to === location.pathname) ? 'text-brand-800' : 'text-slate-500',
+              )}
+            >
+              <IconMore className="size-[20px]" />
+              {simple ? 'Menu' : 'Plus'}
+            </button>
           ) : null}
         </div>
       </nav>
+      <Modal open={moreOpen} onClose={() => setMoreOpen(false)} title="Menu" autoFocusField={false}>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          {mobileOverflow.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                onClick={(event) => {
+                  // La page choisie prend la place de la fenêtre dans l'historique.
+                  event.preventDefault();
+                  navigate(item.to, { replace: backClose().onGuard() });
+                  setMoreOpen(false);
+                }}
+                className={({ isActive }) =>
+                  cx(
+                    'flex min-h-[76px] flex-col items-center justify-center gap-2 rounded-md border px-1.5 py-3 text-center text-[12.5px] font-medium leading-tight [overflow-wrap:anywhere]',
+                    isActive ? 'border-brand-600 bg-brand-50 text-brand-800' : 'border-slate-200 text-slate-700',
+                  )
+                }
+              >
+                <Icon className="size-6 text-brand-700" />
+                {item.label}
+              </NavLink>
+            );
+          })}
+        </div>
+      </Modal>
       <ThemeModal open={themeOpen} onClose={() => setThemeOpen(false)} />
     </div>
   );

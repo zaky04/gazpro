@@ -2,6 +2,7 @@ import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { useDbOutdated } from '../lib/dbstatus';
 import { usePwaUpdate } from '../lib/pwa';
 import { Button } from './ui';
+import { cx } from '../lib/cx';
 
 /**
  * Bandeau discret quand une nouvelle version a été téléchargée en arrière-plan.
@@ -46,15 +47,15 @@ export function UpdateBanner() {
     <div
       role="status"
       aria-live="polite"
-      className="mb-4 flex flex-col gap-2.5 rounded-[5px] border border-clay-200 border-l-[3px] border-l-clay-500 bg-clay-50/80 px-3.5 py-3 text-slate-800 shadow-[0_1px_0_rgba(30,37,45,0.03)] sm:flex-row sm:items-center sm:justify-between"
+      className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[5px] border border-clay-200 border-l-[3px] border-l-clay-500 bg-clay-50/80 px-3.5 py-2 sm:mb-4 sm:py-3 text-slate-800 shadow-[0_1px_0_rgba(30,37,45,0.03)]"
     >
-      <div className="flex items-start gap-2.5">
+      <div className="flex min-w-[10rem] flex-1 items-start gap-2.5">
         <RefreshCw className="mt-0.5 size-4 shrink-0 text-clay-600" />
         <div>
           <p className="font-serif text-[15px] font-medium leading-tight text-slate-900">
             Nouvelle version prête
           </p>
-          <p className="mt-0.5 text-[12px] leading-snug text-slate-600">
+          <p className={cx('mt-0.5 text-[12px] leading-snug text-slate-600', !applying && 'hidden sm:block')}>
             {applying
               ? 'Copie de sécurité de vos données, puis installation…'
               : 'Une copie de sécurité de vos données sera téléchargée avant l’installation. Gardez ce fichier.'}
@@ -66,7 +67,7 @@ export function UpdateBanner() {
           ) : null}
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-1.5 pl-6 sm:pl-0">
+      <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
         <Button size="sm" variant="ghost" onClick={dismissUpdateBanner} disabled={applying}>
           Plus tard
         </Button>

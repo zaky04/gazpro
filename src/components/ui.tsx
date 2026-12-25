@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } f
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cx } from '../lib/cx';
+import { backClose } from '../lib/back-close';
 
 /* ---------------------------------- Bouton --------------------------------- */
 
@@ -316,6 +317,12 @@ export function Modal({
       });
   };
 
+  // Le bouton « retour » du téléphone ferme la fenêtre, avec la même protection de la saisie.
+  useEffect(() => {
+    if (!open) return;
+    return backClose().register(() => requestClose.current());
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     dirty.current = false;
@@ -435,7 +442,7 @@ export function Segmented<T extends string>({
   className?: string;
 }) {
   return (
-    <div className={cx('inline-flex rounded-[4px] border border-slate-200 bg-slate-100/80 p-0.5', className)}>
+    <div className={cx('inline-flex max-w-full flex-wrap rounded-[4px] border border-slate-200 bg-slate-100/80 p-0.5', className)}>
       {options.map((option) => (
         <button
           key={option.value}

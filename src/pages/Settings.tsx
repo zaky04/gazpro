@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   ChevronRight,
@@ -520,16 +520,15 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
   const update = usePwaUpdate();
   const fileInput = useRef<HTMLInputElement>(null);
   const [searchParams, setSearchParams] = useSearchParams();
-  const location = useLocation();
-  const navigate = useNavigate();
+  const [section, setSection] = useState<string | null>(null);
 
-  // Bouton « retour » du téléphone : la sous-fenêtre disparaît, le champ en cours s’enregistre d’abord.
-  // En phase de capture, pour passer avant que le routeur ne change l’écran.
+  // Lien direct (?section=…) : la rubrique s'ouvre, puis l'adresse redevient simple.
   useEffect(() => {
-    const flush = () => (document.activeElement as HTMLElement | null)?.blur();
-    window.addEventListener('popstate', flush, true);
-    return () => window.removeEventListener('popstate', flush, true);
-  }, []);
+    const wanted = searchParams.get('section');
+    if (!wanted) return;
+    setSection(wanted);
+    setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const [storeName, setStoreName] = useState(settings.storeName);
   const [ownerName, setOwnerName] = useState(settings.ownerName);
@@ -988,7 +987,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
     },
     { id: 'application', title: 'Application', hint: 'Installation et mises à jour', icon: Smartphone, badge: update.needRefresh ? 'Nouvelle version' : undefined },
   ];
-  const current = sections.find((section) => section.id === searchParams.get('section') && section.visible !== false);
+  const current = sections.find((row) => row.id === section && row.visible !== false);
 
   /** Repart des réglages enregistrés : une saisie abandonnée ne doit pas réapparaître. */
   function resetDrafts() {
@@ -1029,7 +1028,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
 
   function openSection(id: SectionId) {
     resetDrafts();
-    setSearchParams({ section: id }, { state: { fromSettings: true } });
+    setSection(id);
   }
 
   async function closeSection(id: SectionId) {
@@ -1043,9 +1042,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
       });
       if (!ok) return;
     }
-    // Ouverte depuis cette page : on revient en arrière, sinon (lien direct) on reste sur Paramètres.
-    if ((location.state as { fromSettings?: boolean } | null)?.fromSettings) navigate(-1);
-    else setSearchParams({}, { replace: true });
+    setSection(null);
   }
 
   const footer =
