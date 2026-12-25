@@ -38,7 +38,7 @@ describe('thèmes', () => {
 
   it.each(THEMES.map((theme) => theme.id))('%s : textes lisibles', (id) => {
     const page = { ...colors(index), ...(id === 'carnet' ? {} : block(`:root[data-theme='${id}']`)) };
-    const solid = { ...page, ...(id === 'nuit' ? block(`:root[data-theme='nuit'] .tone-solid`) : {}) };
+    const solid = { ...page, ...block(`:root[data-theme='${id}'] .tone-solid`) };
     const pairs: [string, string, string][] = [
       ['texte courant', page['slate-900'], page.surface],
       ['texte secondaire', page['slate-500'], page.surface],

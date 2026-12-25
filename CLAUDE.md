@@ -365,7 +365,7 @@ chaleureuse de carnet de comptoir.
 
 ### Thèmes au choix (25 déc. 2026)
 
-- Six thèmes : Carnet (défaut), Nuit, Plein soleil, Lagune, Palmeraie, Latérite. Choix **par compte** (`User.theme`, sans changement de schéma) depuis « Apparence » (menu du compte ou Paramètres) ; l'appareil garde le dernier pour l'écran de connexion (`lib/theme.ts`).
+- Douze thèmes : Carnet (défaut), Nuit, Plein soleil, Lagune, Palmeraie, Latérite, Flamme, Néon, Aurore, Béton, Pagne, Hibiscus (Nuit, Flamme, Néon, Aurore sont sombres). Choix **par compte** (`User.theme`, sans changement de schéma) depuis « Apparence » (menu du compte ou Paramètres) ; l'appareil garde le dernier pour l'écran de connexion (`lib/theme.ts`).
 - Couleurs : Carnet dans `index.css`, les autres dans `themes.css` (surcharge des variables `--color-*` via `data-theme`).
 - **Règles pour tout nouvel écran** : pas de couleur en dur ni `bg-white` (utiliser `bg-surface`) ; un aplat foncé à texte blanc porte `tone-solid` (sinon illisible en Nuit, où les échelles sont inversées) ; un document imprimable porte `paper-doc` (toujours clair).
 - Contrastes vérifiés par `tests/themes.test.ts`.

@@ -11,6 +11,12 @@ export const THEMES = [
   { id: 'lagune', name: 'Lagune', hint: 'Bleu et blanc, net', page: '#eef4f8', surface: '#ffffff', bar: '#08283f', accent: '#0f766e' },
   { id: 'palmeraie', name: 'Palmeraie', hint: 'Vert, calme', page: '#f0f3ea', surface: '#fcfdf8', bar: '#102015', accent: '#a86b12' },
   { id: 'laterite', name: 'Latérite', hint: 'Terre rouge et ocre', page: '#f6ede6', surface: '#fffaf6', bar: '#30130c', accent: '#b8552e' },
+  { id: 'flamme', name: 'Flamme', hint: 'Bleu butane et orange, sombre', page: '#0a0f1f', surface: '#121a30', bar: '#070b18', accent: '#ff9d3c' },
+  { id: 'neon', name: 'Néon', hint: 'Noir, cyan et rose', page: '#08080d', surface: '#12121b', bar: '#040406', accent: '#ff6bc9' },
+  { id: 'aurore', name: 'Aurore', hint: 'Violet et menthe, sombre', page: '#0f0b1d', surface: '#191331', bar: '#0b0816', accent: '#45dcb9' },
+  { id: 'beton', name: 'Béton', hint: 'Gris urbain et citron vert', page: '#e9e9e6', surface: '#fbfbf9', bar: '#0b0d0e', accent: '#a4c81c' },
+  { id: 'pagne', name: 'Pagne', hint: 'Indigo et safran', page: '#f1effa', surface: '#fefdff', bar: '#17133d', accent: '#f5a00c' },
+  { id: 'hibiscus', name: 'Hibiscus', hint: 'Prune vive et menthe', page: '#fbf0f6', surface: '#fffbfd', bar: '#33072a', accent: '#12a67e' },
 ] as const;
 
 export type ThemeId = (typeof THEMES)[number]['id'];

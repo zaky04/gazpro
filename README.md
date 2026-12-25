@@ -250,7 +250,7 @@ nécessaire.
 
 ## Apparence
 
-Chaque compte choisit son thème dans **Apparence** (menu du compte, ou Paramètres) : Carnet (par défaut), Nuit, Plein soleil, Lagune, Palmeraie ou Latérite. Le choix suit la personne à chaque connexion sur l'appareil. Les reçus et les documents imprimés restent clairs.
+Chaque compte choisit son thème dans **Apparence** (menu du compte, ou Paramètres) : Carnet (par défaut), Nuit, Plein soleil, Lagune, Palmeraie, Latérite, Flamme, Néon, Aurore, Béton, Pagne ou Hibiscus. Le choix suit la personne à chaque connexion sur l'appareil. Les reçus et les documents imprimés restent clairs.
 
 ## Données et sauvegarde
 
