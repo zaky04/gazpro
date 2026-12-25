@@ -1162,7 +1162,7 @@ export function SalePage() {
                   <span
                     className={cx(
                       'grid size-8 shrink-0 place-items-center rounded-md',
-                      active ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-500',
+                      active ? 'tone-solid bg-brand-700 text-white' : 'bg-slate-100 text-slate-500',
                     )}
                   >
                     <Icon className="size-4" />
@@ -1283,7 +1283,7 @@ export function SalePage() {
                       {(row.reserved ?? 0) > 0 ? ` · ${row.reserved} en ${settings.labels.delivery.toLowerCase()}` : ''}
                     </p>
                     {inCart > 0 ? (
-                      <span className="absolute -right-1.5 -top-1.5 grid size-6 place-items-center rounded bg-brand-700 text-[12px] font-semibold text-white">
+                      <span className="absolute -right-1.5 -top-1.5 grid size-6 place-items-center rounded tone-solid bg-brand-700 text-[12px] font-semibold text-white">
                         {inCart}
                       </span>
                     ) : null}
@@ -1312,7 +1312,7 @@ export function SalePage() {
           <button
             type="button"
             onClick={() => setCartOpen(true)}
-            className="flex w-full items-center justify-between gap-3 rounded-md border border-brand-950/50 bg-brand-800 px-4 py-3 text-white shadow-lg shadow-brand-950/20 active:bg-brand-900"
+            className="flex w-full items-center justify-between gap-3 rounded-md border border-brand-950/50 tone-solid bg-brand-800 px-4 py-3 text-white shadow-lg shadow-brand-950/20 active:bg-brand-900"
           >
             <span className="flex items-center gap-2 text-[12.5px] font-semibold">
               <span className="relative grid size-8 place-items-center rounded-md bg-white/10">

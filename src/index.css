@@ -54,6 +54,12 @@
   /* Teintes d'état redéfinies : plus aucune couleur Tailwind d'origine
      (vert émeraude, bleu ciel, violet) ne sort de la palette du carnet. */
 
+  /* Rouges assombris pour rester lisibles sur fond clair et teinté. */
+  --color-red-50: #fef2f2;
+  --color-red-600: #c4000a;
+  --color-rose-50: #fff1f2;
+  --color-rose-600: #c4003a;
+
   /* Sauge : positif, livré, encaissé. */
   --color-emerald-50: #f3f6ee;
   --color-emerald-100: #e5ecd9;
@@ -224,7 +230,7 @@
   width: 8px;
 }
 .thin-scrollbar::-webkit-scrollbar-thumb {
-  background: #cbc3b5;
+  background: var(--color-slate-300);
   border-radius: 9999px;
 }
 .thin-scrollbar::-webkit-scrollbar-track {

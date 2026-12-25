@@ -4,14 +4,17 @@ import { App } from './App';
 import { DbErrorScreen } from './components/DbErrorScreen';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
+import './themes.css';
 import { db } from './db/db';
 import { ensureSeeded } from './db/seed';
 import { markDbOutdated } from './lib/dbstatus';
 import { requireActor } from './lib/actor';
 import { setupPwa } from './lib/pwa';
+import { applyTheme, readDeviceTheme } from './lib/theme';
 import { requestPersistence } from './lib/storage';
 
 async function start() {
+  applyTheme(readDeviceTheme());
   const root = createRoot(document.getElementById('root')!);
   try {
     await ensureSeeded();

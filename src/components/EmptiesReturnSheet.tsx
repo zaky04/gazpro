@@ -53,7 +53,7 @@ export function EmptiesReturnSheet({
         aria-label={`${labels.emptyBottles} à rendre`}
         className="a4 relative z-10 w-full sm:max-w-xl"
       >
-        <div className="receipt-card max-h-[92dvh] w-full overflow-y-auto rounded-t-[6px] border border-slate-200 bg-white p-5 sm:rounded-[6px]">
+        <div className="receipt-card paper-doc max-h-[92dvh] w-full overflow-y-auto rounded-t-[6px] border border-slate-200 bg-white p-5 sm:rounded-[6px]">
           <div className="flex items-start justify-between gap-2">
             <div className="leading-tight">
               <p className="text-[19px] font-semibold text-slate-900">{store.storeName}</p>

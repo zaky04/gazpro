@@ -17,10 +17,10 @@ export function SimpleHomePage() {
   const cash = useCashBalance();
 
   const tiles: { to: string; label: string; icon: typeof Truck; color: string; permission: Permission }[] = [
-    { to: '/vente', label: labels.simpleSell, icon: ShoppingCart, color: 'bg-brand-800', permission: 'sale.create' },
-    { to: '/recevoir', label: labels.simpleReceive, icon: Truck, color: 'bg-clay-700', permission: 'purchase.manage' },
-    { to: '/encaisser', label: labels.simpleCollect, icon: HandCoins, color: 'bg-emerald-800', permission: 'credit.use' },
-    { to: '/fermer', label: labels.simpleClose, icon: LockKeyhole, color: 'bg-slate-800', permission: 'cash.manage' },
+    { to: '/vente', label: labels.simpleSell, icon: ShoppingCart, color: 'tone-solid bg-brand-800', permission: 'sale.create' },
+    { to: '/recevoir', label: labels.simpleReceive, icon: Truck, color: 'tone-solid bg-clay-700', permission: 'purchase.manage' },
+    { to: '/encaisser', label: labels.simpleCollect, icon: HandCoins, color: 'tone-solid bg-emerald-800', permission: 'credit.use' },
+    { to: '/fermer', label: labels.simpleClose, icon: LockKeyhole, color: 'tone-solid bg-slate-800', permission: 'cash.manage' },
   ];
 
   return (

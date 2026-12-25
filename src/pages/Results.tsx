@@ -149,9 +149,9 @@ export function ResultsPage() {
         <Segmented value={preset} onChange={(v) => setPreset(v as Preset)} options={PRESETS} />
         {preset === 'custom' ? (
           <div className="flex items-center gap-2 text-[12px] text-slate-500">
-            <input type="date" className="rounded-md border border-slate-300 bg-white px-2 py-1.5" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <input type="date" className="rounded-md border border-slate-300 bg-surface px-2 py-1.5" value={from} onChange={(e) => setFrom(e.target.value)} />
             <span>au</span>
-            <input type="date" className="rounded-md border border-slate-300 bg-white px-2 py-1.5" value={to} onChange={(e) => setTo(e.target.value)} />
+            <input type="date" className="rounded-md border border-slate-300 bg-surface px-2 py-1.5" value={to} onChange={(e) => setTo(e.target.value)} />
           </div>
         ) : null}
       </div>

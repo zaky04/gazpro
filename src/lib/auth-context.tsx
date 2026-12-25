@@ -23,6 +23,7 @@ import {
   writeSession,
 } from './auth';
 import { useSettings } from './hooks';
+import { applyTheme, readDeviceTheme } from './theme';
 import { accessLabel, effectivePermissions, type Permission } from './permissions';
 import { setActorRole, setActorUserId } from './actor';
 
@@ -95,6 +96,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Posé pendant le rendu : les effets des écrans enfants s'exécutent avant ceux de ce composant.
   setActorRole(account?.role, access ? permissions : undefined);
   setActorUserId(user?.id);
+
+  // Chaque compte retrouve son thème ; sans session, on garde le dernier de l'appareil.
+  useEffect(() => {
+    applyTheme(account ? account.theme : readDeviceTheme());
+  }, [account]);
 
   useEffect(() => {
     let cancelled = false;

@@ -22,6 +22,8 @@ export interface User {
   active: boolean;
   createdAt: string;
   lastLoginAt?: string;
+  /** Thème d'affichage choisi (voir `lib/theme.ts`) ; absent = « carnet ». */
+  theme?: string;
   /** Objectif de ventes mensuel (FCFA), 0 ou absent = aucun objectif */
   salesTarget?: number;
   /** Taux de commission sur le chiffre d'affaires (%), 0 ou absent = aucune */

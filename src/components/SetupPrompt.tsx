@@ -12,7 +12,7 @@ export function SetupPrompt() {
   return (
     <Link
       to="/demarrage"
-      className="mb-4 flex min-h-20 items-center gap-4 rounded-lg bg-clay-700 p-4 text-white active:opacity-80"
+      className="mb-4 flex min-h-20 items-center gap-4 rounded-lg tone-solid bg-clay-700 p-4 text-white active:opacity-80"
     >
       <Wand2 className="size-10 shrink-0" />
       <span className="text-[19px] font-bold leading-tight">Préparer mon magasin</span>

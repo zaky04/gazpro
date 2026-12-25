@@ -407,7 +407,7 @@ export function TeamPage() {
                 return (
                   <li key={row.userId} className="py-3.5">
                     <div className="flex items-start gap-3">
-                      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-800 text-[12px] font-semibold text-white">
+                      <span className="grid size-10 shrink-0 place-items-center rounded-full tone-solid bg-brand-800 text-[12px] font-semibold text-white">
                         {initials(row.name)}
                       </span>
                       <div className="min-w-0 flex-1">

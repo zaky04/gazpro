@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { LockKeyhole, LogOut, WifiOff, Wifi } from 'lucide-react';
+import { LockKeyhole, LogOut, Palette, WifiOff, Wifi } from 'lucide-react';
 import {
   IconAnalytics,
   IconCount,
@@ -29,6 +29,7 @@ import { RoleBadge, initials } from './AuthGate';
 import { UpdateBanner } from './UpdateBanner';
 import { BackupReminder } from './DashboardNotices';
 import { ErrorBoundary } from './ErrorBoundary';
+import { ThemeModal } from './ThemePicker';
 
 function buildNav(labels: StoreLabels, simple: boolean): {
   to: string;
@@ -136,6 +137,7 @@ export function Layout() {
   const { user, can, logout, lock, roleLabel } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const [fullMenu, setFullMenu] = useState(false);
 
@@ -180,7 +182,7 @@ export function Layout() {
   return (
     <div className="min-h-dvh bg-paper">
       {/* Barre latérale (PC) */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-brand-950 bg-brand-950 lg:flex">
+      <aside className="tone-solid fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-brand-950 bg-brand-950 lg:flex">
         <div className="flex h-16 shrink-0 items-center border-b border-white/10 px-4">
           <LogoFull
             name={settings.storeName}
@@ -271,6 +273,15 @@ export function Layout() {
               </div>
               <button
                 type="button"
+                onClick={() => setThemeOpen(true)}
+                className="grid size-7 shrink-0 place-items-center rounded-[4px] text-white/40 transition hover:bg-white/10 hover:text-paper"
+                title="Apparence"
+                aria-label="Apparence"
+              >
+                <Palette className="size-3.5" />
+              </button>
+              <button
+                type="button"
                 onClick={lock}
                 className="grid size-7 shrink-0 place-items-center rounded-[4px] text-white/40 transition hover:bg-white/10 hover:text-paper"
                 title="Verrouiller l’écran"
@@ -338,6 +349,16 @@ export function Layout() {
                     <IconSettings className="size-4" /> Paramètres
                   </NavLink>
                 ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setThemeOpen(true);
+                  }}
+                  className="mt-0.5 flex w-full items-center gap-2 rounded-[3px] px-2.5 py-2 text-left text-[12px] font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  <Palette className="size-4" /> Apparence
+                </button>
                 <button
                   type="button"
                   onClick={lock}
@@ -421,7 +442,7 @@ export function Layout() {
               {moreOpen ? (
                 <button
                   type="button"
-                  className="fixed inset-0 z-40 cursor-default bg-slate-950/20"
+                  className="fixed inset-0 z-40 cursor-default bg-ink/20"
                   aria-label="Fermer le menu"
                   onClick={() => setMoreOpen(false)}
                 />
@@ -469,6 +490,7 @@ export function Layout() {
           ) : null}
         </div>
       </nav>
+      <ThemeModal open={themeOpen} onClose={() => setThemeOpen(false)} />
     </div>
   );
 }

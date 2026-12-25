@@ -103,7 +103,7 @@ export function SimpleReceivePage() {
                   className={cx(
                     'min-h-12 rounded-md border-2 px-2 text-[16px] font-bold',
                     supplierId === supplier.id
-                      ? 'border-brand-700 bg-brand-700 text-white'
+                      ? 'border-brand-700 tone-solid bg-brand-700 text-white'
                       : 'border-slate-300 bg-surface text-slate-800',
                   )}
                 >

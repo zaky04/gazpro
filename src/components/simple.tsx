@@ -71,7 +71,7 @@ export function Stepper({
         type="button"
         onClick={() => onChange(clamp(value + 1))}
         disabled={max !== undefined && value >= max}
-        className="grid size-12 place-items-center rounded-md border-2 border-brand-700 bg-brand-700 text-white disabled:opacity-30"
+        className="grid size-12 place-items-center rounded-md border-2 border-brand-700 tone-solid bg-brand-700 text-white disabled:opacity-30"
         aria-label={`Plus : ${label}`}
       >
         <Plus className="size-6" />

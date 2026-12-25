@@ -114,7 +114,7 @@ function kindMeta(
     credit_payment: {
       label: labels.creditPayment,
       icon: Banknote,
-      className: 'text-[#5d4560]',
+      className: 'text-violet-700',
     },
     purchase: { label: labels.purchase, icon: Truck, className: 'text-brand-700' },
     supplier_payment: {
@@ -1493,7 +1493,7 @@ export function AccountingPage() {
                     {
                       label: settings.labels.creditPayment,
                       value: report?.creditPayments ?? 0,
-                      tone: 'text-[#5d4560]',
+                      tone: 'text-violet-700',
                     },
                     { label: settings.labels.purchases, value: -(report?.purchasesCash ?? 0), tone: 'text-slate-700' },
                     {

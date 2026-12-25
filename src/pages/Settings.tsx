@@ -37,6 +37,7 @@ import { LOGO_STYLE_LABELS, LogoGlyph } from '../components/Logo';
 import { useSettings, useStock } from '../lib/hooks';
 import { useAuth } from '../lib/auth-context';
 import { changeOwnPin as updateOwnPin, isTrivialPin, isValidPin, removeUser, TRIVIAL_PIN_MESSAGE } from '../lib/auth';
+import { ThemePicker } from '../components/ThemePicker';
 import { accessLabel, EMPTY_ACCESS, ROLE_LABELS } from '../lib/permissions';
 import { loadAccessConfig } from '../lib/access';
 import { AccessCard } from '../components/AccessCard';
@@ -1106,6 +1107,13 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
       </div>
 
       <Card className="mt-4">
+        <CardHeader title="Apparence" subtitle="Le thème de votre compte" />
+        <div className="p-4">
+          <ThemePicker />
+        </div>
+      </Card>
+
+      <Card className="mt-4">
         <CardHeader
           title="Vocabulaire des opérations"
           subtitle="Adaptez les noms à votre activité : ils remplacent les termes par défaut partout dans l’application."
@@ -1209,7 +1217,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
         />
         <div className="p-4 pt-3 sm:p-5 sm:pt-3">
           <div className="flex items-center gap-3">
-            <span className="grid size-11 shrink-0 place-items-center rounded-full bg-brand-800 text-[12px] font-semibold text-white">
+            <span className="grid size-11 shrink-0 place-items-center rounded-full tone-solid bg-brand-800 text-[12px] font-semibold text-white">
               {currentUser ? initials(currentUser.name) : '—'}
             </span>
             <div className="min-w-0">
@@ -1819,7 +1827,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                 const isSelf = account.id === currentUser?.id;
                 return (
                   <li key={account.id} className="flex items-start gap-3 py-3">
-                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-800 text-[12px] font-semibold text-white">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full tone-solid bg-brand-800 text-[12px] font-semibold text-white">
                       {initials(account.name)}
                     </span>
                     <div className="min-w-0 flex-1">
@@ -2005,7 +2013,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                 <Trash2 className="size-4" />
               </span>
               <span>
-                <span className="block text-[12.5px] font-semibold text-[#853024]">
+                <span className="block text-[12.5px] font-semibold text-red-800">
                   Effacer l’historique
                 </span>
                 <span className="mt-0.5 block text-[12px] leading-snug text-slate-400">

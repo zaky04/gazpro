@@ -24,7 +24,7 @@ export function DbErrorScreen({ error }: { error: unknown }) {
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-[4px] bg-brand-800 px-4 py-2.5 text-[13px] font-semibold text-white hover:bg-brand-900"
+          className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-[4px] tone-solid bg-brand-800 px-4 py-2.5 text-[13px] font-semibold text-white hover:bg-brand-900"
         >
           <RefreshCw className="size-4" /> Réessayer
         </button>

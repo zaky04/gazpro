@@ -10,13 +10,13 @@ type Size = 'sm' | 'md' | 'lg';
 
 const variantClasses: Record<Variant, string> = {
   primary:
-    'bg-brand-800 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] hover:bg-brand-900 active:bg-brand-950',
+    'tone-solid bg-brand-800 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] hover:bg-brand-900 active:bg-brand-950',
   secondary: 'bg-slate-100 text-slate-800 hover:bg-slate-200 active:bg-slate-300',
   outline:
     'border border-slate-300 bg-surface text-slate-700 hover:border-slate-400 hover:bg-slate-50 active:bg-slate-100',
   ghost: 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200',
-  danger: 'bg-red-700 text-white hover:bg-red-800 active:bg-red-900',
-  amber: 'bg-clay-500 text-white hover:bg-clay-600 active:bg-clay-700',
+  danger: 'tone-solid bg-red-700 text-white hover:bg-red-800 active:bg-red-900',
+  amber: 'tone-solid bg-clay-600 text-white hover:bg-clay-700 active:bg-clay-800',
 };
 
 const sizeClasses: Record<Size, string> = {

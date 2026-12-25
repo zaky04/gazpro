@@ -463,7 +463,7 @@ export function CustomersPage() {
               {filtered.map((row) => (
                 <li key={row.id} className="py-3">
                   <div className="flex items-start gap-3">
-                    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-800 text-[12px] font-semibold text-white">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-full tone-solid bg-brand-800 text-[12px] font-semibold text-white">
                       {row.name
                         .trim()
                         .split(/\s+/)

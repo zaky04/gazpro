@@ -88,7 +88,7 @@ export function ReceiptModal({ data, onClose }: { data: ReceiptData | null; onCl
         id="receipt-print"
         className={`relative z-10 w-full overflow-y-auto ${a4 ? 'a4 sm:max-w-3xl' : 'sm:max-w-sm'}`}
       >
-        <div className="receipt-card mx-auto w-full max-h-[92dvh] overflow-y-auto rounded-t-[6px] border border-slate-200 bg-white p-5 shadow-[0_24px_60px_-20px_rgba(30,37,45,0.4)] sm:rounded-[6px]">
+        <div className="receipt-card paper-doc mx-auto w-full max-h-[92dvh] overflow-y-auto rounded-t-[6px] border border-slate-200 bg-white p-5 shadow-[0_24px_60px_-20px_rgba(30,37,45,0.4)] sm:rounded-[6px]">
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-2.5">
               <LogoMark className="size-11" />

@@ -632,7 +632,7 @@ export function StockPage() {
                           <Truck className="size-3" /> {recommend}
                         </Link>
                       ) : (
-                        <span className="text-[12px] text-slate-300">—</span>
+                        <span className="text-[12px] text-slate-500">—</span>
                       )}
                     </td>
                     {can('finance.view') ? (

@@ -35,7 +35,7 @@ export function InventorySheetModal({
     <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center">
       <div className="no-print absolute inset-0 bg-ink/55 backdrop-blur-[2px]" onClick={onClose} />
       <div id="receipt-print" className="a4 relative z-10 w-full overflow-y-auto sm:max-w-3xl">
-        <div className="receipt-card mx-auto w-full max-h-[92dvh] overflow-y-auto rounded-t-[6px] border border-slate-200 bg-white p-5 shadow-[0_24px_60px_-20px_rgba(30,37,45,0.4)] sm:rounded-[6px]">
+        <div className="receipt-card paper-doc mx-auto w-full max-h-[92dvh] overflow-y-auto rounded-t-[6px] border border-slate-200 bg-white p-5 shadow-[0_24px_60px_-20px_rgba(30,37,45,0.4)] sm:rounded-[6px]">
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-2.5">
               <LogoMark className="size-11" />

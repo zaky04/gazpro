@@ -45,7 +45,7 @@ export function PeriodPicker({
             type="button"
             aria-label="Période précédente"
             onClick={() => shift(-1)}
-            className="grid size-8 place-items-center rounded-md border border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
+            className="grid size-8 place-items-center rounded-md border border-slate-300 bg-surface text-slate-600 hover:bg-slate-50"
           >
             <ChevronLeft className="size-4" />
           </button>
@@ -69,7 +69,7 @@ export function PeriodPicker({
             aria-label="Période suivante"
             onClick={() => shift(1)}
             disabled={custom.to >= today}
-            className="grid size-8 place-items-center rounded-md border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+            className="grid size-8 place-items-center rounded-md border border-slate-300 bg-surface text-slate-600 hover:bg-slate-50 disabled:opacity-40"
           >
             <ChevronRight className="size-4" />
           </button>
