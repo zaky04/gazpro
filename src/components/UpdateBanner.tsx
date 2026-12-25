@@ -2,7 +2,6 @@ import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { useDbOutdated } from '../lib/dbstatus';
 import { usePwaUpdate } from '../lib/pwa';
 import { Button } from './ui';
-import { cx } from '../lib/cx';
 
 /**
  * Bandeau discret quand une nouvelle version a été téléchargée en arrière-plan.
@@ -55,10 +54,17 @@ export function UpdateBanner() {
           <p className="font-serif text-[15px] font-medium leading-tight text-slate-900">
             Nouvelle version prête
           </p>
-          <p className={cx('mt-0.5 text-[12px] leading-snug text-slate-600', !applying && 'hidden sm:block')}>
-            {applying
-              ? 'Copie de sécurité de vos données, puis installation…'
-              : 'Une copie de sécurité de vos données sera téléchargée avant l’installation. Gardez ce fichier.'}
+          <p className="mt-0.5 text-[12px] leading-snug text-slate-600">
+            {applying ? (
+              'Copie de sécurité de vos données, puis installation…'
+            ) : (
+              <>
+                <span className="sm:hidden">Une copie sera téléchargée : gardez-la.</span>
+                <span className="hidden sm:inline">
+                  Une copie de sécurité de vos données sera téléchargée avant l’installation. Gardez ce fichier.
+                </span>
+              </>
+            )}
           </p>
           {updateError ? (
             <p role="alert" className="mt-1.5 text-[12px] leading-snug font-medium text-red-700">

@@ -969,7 +969,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
   }[] = [
     { id: 'magasin', title: `Informations du ${labelsL.warehouse.toLowerCase()}`, hint: 'Nom, téléphone, adresse, affichés sur les reçus', icon: Store },
     { id: 'options', title: 'Options du magasin', hint: 'Logo, mode simple, billets, caisse, banque', icon: Settings2 },
-    { id: 'paiements', title: 'Modes de paiement', hint: 'Espèces, mobile money et autres', icon: Wallet },
+    { id: 'paiements', title: 'Modes de paiement', hint: `${labelsL.cash}, mobile money et autres`, icon: Wallet },
     { id: 'marques', title: labelsL.brands, hint: `Vos ${labelsL.brands.toLowerCase()} de ${labelsL.bottles.toLowerCase()}`, icon: Tag },
     { id: 'produits', title: `${labelsL.products} & prix`, hint: `Modèles, prix et ${labelsL.deposit.toLowerCase()}`, icon: Package },
     { id: 'fournisseurs', title: labelsL.suppliers, hint: 'Noms et téléphones', icon: Truck },

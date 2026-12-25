@@ -2,9 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { createBackClose } from '../src/lib/back-close';
 
 /** Historique factice : la traversée est asynchrone, comme dans un navigateur. */
-function setup() {
-  const entries: unknown[] = [null, null];
-  let index = 1;
+function setup(entries: unknown[] = [null, null]) {
+  let index = entries.length - 1;
   let listener: (state: unknown) => void = () => undefined;
   const tasks: (() => void)[] = [];
   const blur = vi.fn();
@@ -95,6 +94,12 @@ describe('retour du téléphone', () => {
     t.run();
     expect(t.position()).toBe(3);
     t.userBack();
+    expect(t.position()).toBe(1);
+  });
+
+  it('retire au démarrage la garde restée après un rechargement', () => {
+    const t = setup([null, null, { gazproGuard: true }]);
+    t.run();
     expect(t.position()).toBe(1);
   });
 });

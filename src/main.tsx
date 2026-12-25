@@ -10,6 +10,7 @@ import { ensureSeeded } from './db/seed';
 import { markDbOutdated } from './lib/dbstatus';
 import { requireActor } from './lib/actor';
 import { setupPwa } from './lib/pwa';
+import { backClose } from './lib/back-close';
 import { applyTheme, readDeviceTheme } from './lib/theme';
 import { requestPersistence } from './lib/storage';
 
@@ -43,6 +44,7 @@ async function start() {
     </StrictMode>,
   );
   setupPwa();
+  backClose();
 }
 
 void start();

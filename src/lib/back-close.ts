@@ -62,6 +62,12 @@ export function createBackClose(env: BackCloseEnv) {
     }
   });
 
+  // Page rechargée avec une fenêtre ouverte : la garde restée dans l'historique est retirée.
+  if (isGuard(env.history.state)) {
+    leaving = true;
+    env.history.back();
+  }
+
   return {
     /** Inscrit une fenêtre ; renvoie la fonction à appeler quand elle disparaît. */
     register(requestClose: () => void): () => void {

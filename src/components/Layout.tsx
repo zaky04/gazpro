@@ -266,7 +266,7 @@ export function Layout() {
           </p>
 
           {user ? (
-            <div className="flex items-center gap-2 border-t border-white/10 pt-3">
+            <div className="flex items-center gap-2 border-t border-white/10 pt-3 pointer-coarse:flex-wrap">
               <span className="grid size-8 shrink-0 place-items-center rounded-[4px] bg-white/10 text-[12px] font-semibold text-white/80">
                 {initials(user.name)}
               </span>
@@ -274,33 +274,35 @@ export function Layout() {
                 <p className="truncate text-[12.5px] font-semibold text-paper/90">{user.name}</p>
                 <p className="truncate text-[12px] text-white/55">{roleLabel}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setThemeOpen(true)}
-                className="grid size-7 shrink-0 place-items-center rounded-[4px] text-white/55 transition hover:bg-white/10 hover:text-paper"
-                title="Apparence"
-                aria-label="Apparence"
-              >
-                <Palette className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={lock}
-                className="grid size-7 shrink-0 place-items-center rounded-[4px] text-white/55 transition hover:bg-white/10 hover:text-paper"
-                title="Verrouiller l’écran"
-                aria-label="Verrouiller l’écran"
-              >
-                <LockKeyhole className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={logout}
-                className="grid size-7 shrink-0 place-items-center rounded-[4px] text-white/55 transition hover:bg-white/10 hover:text-paper"
-                title="Changer d’utilisateur"
-                aria-label="Changer d’utilisateur"
-              >
-                <LogOut className="size-3.5" />
-              </button>
+              <div className="flex shrink-0 items-center gap-2 pointer-coarse:w-full pointer-coarse:justify-end">
+                <button
+                  type="button"
+                  onClick={() => setThemeOpen(true)}
+                  className="grid size-7 shrink-0 place-items-center rounded-[4px] text-white/55 transition hover:bg-white/10 hover:text-paper"
+                  title="Apparence"
+                  aria-label="Apparence"
+                >
+                  <Palette className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={lock}
+                  className="grid size-7 shrink-0 place-items-center rounded-[4px] text-white/55 transition hover:bg-white/10 hover:text-paper"
+                  title="Verrouiller l’écran"
+                  aria-label="Verrouiller l’écran"
+                >
+                  <LockKeyhole className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="grid size-7 shrink-0 place-items-center rounded-[4px] text-white/55 transition hover:bg-white/10 hover:text-paper"
+                  title="Changer d’utilisateur"
+                  aria-label="Changer d’utilisateur"
+                >
+                  <LogOut className="size-3.5" />
+                </button>
+              </div>
             </div>
           ) : null}
 
@@ -466,9 +468,12 @@ export function Layout() {
                 key={item.to}
                 to={item.to}
                 onClick={(event) => {
-                  // La page choisie prend la place de la fenêtre dans l'historique.
+                  // Ctrl, Cmd ou Maj : le navigateur ouvre un autre onglet ou une autre fenêtre.
+                  if (event.ctrlKey || event.metaKey || event.shiftKey) return;
                   event.preventDefault();
-                  navigate(item.to, { replace: backClose().onGuard() });
+                  // La page choisie prend la place de la fenêtre dans l'historique. Déjà affichée :
+                  // on ferme seulement, pour ne pas l'y mettre deux fois.
+                  if (item.to !== location.pathname) navigate(item.to, { replace: backClose().onGuard() });
                   setMoreOpen(false);
                 }}
                 className={({ isActive }) =>

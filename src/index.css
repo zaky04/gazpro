@@ -303,3 +303,12 @@
     }
   }
 }
+
+/* Petit téléphone, deux colonnes : un montant en centaines de millions doit tenir dans sa case.
+   Hors de tout calque pour l'emporter sur la taille posée par la classe utilitaire. */
+@media (max-width: 420px) {
+  .grid-cols-2 .figure {
+    font-size: 20px;
+    overflow-wrap: anywhere;
+  }
+}
