@@ -127,6 +127,7 @@ function splitList(value: string): string[] {
 import { UserModal } from '../components/UserModal';
 import { VoiceMessagesCard } from '../components/VoiceMessagesCard';
 import { DriveBackupCard } from '../components/DriveBackupCard';
+import { promptSetWipePassword, promptWipeAuthorization } from '../components/wipePrompts';
 import { BrandLookModal, BrandMark } from '../components/BrandLook';
 
 /* -------------------------------------------------------------------------- */
@@ -884,6 +885,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
       }
       // Valide le fichier et le mot de passe avant toute copie ou écriture.
       await readBackup(text, passphrase);
+      if (!(await promptWipeAuthorization('import'))) return false;
       if (!(await safetyExport('gazpro-avant-import'))) return false;
       await importBackup(text, passphrase);
       show('Sauvegarde importée.');
@@ -923,6 +925,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
     if (!ok) return;
     setBusy(true);
     try {
+      if (!(await promptWipeAuthorization('reset'))) return;
       if (!(await safetyExport('gazpro-avant-effacement'))) return;
       await clearHistory();
       show('Historique effacé.');
@@ -930,6 +933,14 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
       show(error instanceof Error ? error.message : 'Suppression impossible.', 'error');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function setWipePassword() {
+    try {
+      if (await promptSetWipePassword()) show('Mot de passe de suppression enregistré.');
+    } catch (error) {
+      show(error instanceof Error ? error.message : 'Enregistrement impossible.', 'error');
     }
   }
 
@@ -2125,6 +2136,17 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                       </span>
                     </button>
                   ) : null}
+                </div>
+              ) : null}
+              {can('data.reset') ? (
+                <div className="mt-3 flex flex-wrap items-center gap-3 rounded-md border border-slate-200 p-3.5">
+                  <p className="min-w-0 flex-1 text-[12px] leading-snug text-slate-600">
+                    Effacer l’historique ou importer une sauvegarde exige votre PIN et un mot de passe de
+                    suppression.
+                  </p>
+                  <Button size="sm" variant="outline" onClick={() => void setWipePassword()}>
+                    Mot de passe de suppression
+                  </Button>
                 </div>
               ) : null}
               <DriveBackupCard onRestore={onImport} />

@@ -204,13 +204,13 @@ function writeFailures(state: Record<string, FailureState>): void {
   }
 }
 
-function lockRemaining(userId: number): number {
+export function lockRemaining(userId: number): number {
   const state = readFailures()[String(userId)];
   if (!state?.until) return 0;
   return Math.max(0, state.until - Date.now());
 }
 
-function registerFailure(userId: number): void {
+export function registerFailure(userId: number): void {
   const all = readFailures();
   const key = String(userId);
   const current = all[key] ?? { count: 0 };
@@ -222,7 +222,7 @@ function registerFailure(userId: number): void {
   writeFailures(all);
 }
 
-function clearFailures(userId: number): void {
+export function clearFailures(userId: number): void {
   const all = readFailures();
   if (all[String(userId)]) {
     delete all[String(userId)];

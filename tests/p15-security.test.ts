@@ -4,8 +4,8 @@ import { cashTotal, db, dbm, fundCash, resetDb, seedProduct } from './helpers';
 import { saveProduct, saveSupplier } from '../src/db/catalog';
 import { loadDemoData } from '../src/db/demo';
 import { requireActor, setActorRole, setActorUserId } from '../src/lib/actor';
-import { ACCESS_KEY, saveRolePermissions } from '../src/lib/access';
-import { addUser, authenticate, changeOwnPin, hashPin, randomSalt, removeUser, updateUser } from '../src/lib/auth';
+import { saveRolePermissions } from '../src/lib/access';
+import { addUser, changeOwnPin, removeUser, updateUser } from '../src/lib/auth';
 import { buildBackupBlob, downloadBackup, importBackup } from '../src/lib/backup';
 import { exportStockCsv } from '../src/lib/exports';
 import type { UserRole } from '../src/db/types';
@@ -175,28 +175,13 @@ describe('caisse et doubles envois', () => {
 });
 
 describe('import par un compte non administrateur', () => {
-  it('ne remplace ni les comptes, ni les codes, ni les droits', async () => {
-    const adminId = await addUser({ name: 'Admin', role: 'admin', pin: '5829' });
+  it('est refusé', async () => {
+    await addUser({ name: 'Admin', role: 'admin', pin: '5829' });
     const ownerId = await addUser({ name: 'Proprio', role: 'owner', pin: '7351' });
-    const data = JSON.parse(await (await buildBackupBlob()).text());
-    const salt = randomSalt();
-    Object.assign(data.users[0], { pinSalt: salt, pinHash: await hashPin('2468', salt) });
-    data.users.push(
-      { id: 50, name: 'Intrus', role: 'admin', active: true, pinSalt: salt, pinHash: data.users[0].pinHash },
-      { id: 51, name: 'Ancien vendeur', role: 'seller', active: true, pinHash: '', pinSalt: '', grants: ['users.manage'] },
-    );
-    data.settings.push({ key: ACCESS_KEY, value: JSON.stringify({ roles: { seller: ['users.manage'] }, profiles: [] }) });
-
+    const file = await (await buildBackupBlob()).text();
     as('owner', ownerId);
-    await importBackup(JSON.stringify(data));
+    await expect(importBackup(file)).rejects.toThrow();
     as(undefined);
-
-    await expect(authenticate(adminId, '2468')).rejects.toThrow(/incorrect/);
-    await authenticate(adminId, '5829');
-    expect(await db.users.get(50)).toBeUndefined();
-    expect(await db.users.get(51)).toMatchObject({ active: false, pinHash: '' });
-    expect((await db.users.get(51))?.grants).toBeUndefined();
-    expect(await db.settings.get(ACCESS_KEY)).toBeUndefined();
   });
 });
 

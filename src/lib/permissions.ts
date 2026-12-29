@@ -103,7 +103,7 @@ const ALL: Permission[] = [
 
 export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   admin: ALL,
-  owner: ALL.filter((permission) => !['data.reset', 'demo.load'].includes(permission)),
+  owner: ALL.filter((permission) => !['backup.import', 'data.reset', 'demo.load'].includes(permission)),
   manager: [
     'dashboard.view',
     'finance.view',
@@ -201,7 +201,7 @@ export interface AccessConfig {
 export const EMPTY_ACCESS: AccessConfig = { roles: {}, profiles: [] };
 
 /** Droits réservés à l'administrateur : ils ne se distribuent pas. */
-export const ADMIN_ONLY: Permission[] = ['data.reset', 'demo.load'];
+export const ADMIN_ONLY: Permission[] = ['backup.import', 'data.reset', 'demo.load'];
 
 /** Un droit n'a d'effet que si les droits dont il dépend sont aussi accordés. */
 export const REQUIRES: Partial<Record<Permission, Permission>> = {
@@ -350,7 +350,6 @@ export function permissionGroups(
         { key: 'catalog.manage', label: 'Modifier les produits, prix et fournisseurs', sensitive: true },
         { key: 'users.manage', label: 'Gérer les utilisateurs et leurs droits', sensitive: true },
         { key: 'backup.export', label: 'Exporter une sauvegarde (toutes les données)', sensitive: true },
-        { key: 'backup.import', label: 'Importer une sauvegarde (remplace tout)', sensitive: true },
       ],
     },
   ];

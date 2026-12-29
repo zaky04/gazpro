@@ -299,6 +299,13 @@ Réglage unique dans Google Cloud (projet du client OAuth) : activer **Google Dr
 portée `drive.file` à l’écran de consentement, et déclarer l’adresse du site dans les « origines
 JavaScript autorisées ». Un autre client peut être fourni à la compilation (`VITE_GOOGLE_CLIENT_ID`).
 
+### Protection contre l’effacement
+
+Effacer l’historique et importer (ou restaurer) une sauvegarde sont réservés à l’administrateur, avec son PIN,
+un **mot de passe de suppression** distinct et le mot `EFFACER` ou `REMPLACER`. Définissez ce mot de passe dès la
+mise en service (**Sauvegarde & données**) et notez-le : il ne peut pas être récupéré. Cette protection ne couvre
+pas l’effacement des données du site depuis les réglages du navigateur ou du téléphone.
+
 ## Stack technique
 
 | Outil | Rôle |

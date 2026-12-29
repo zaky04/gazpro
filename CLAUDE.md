@@ -261,6 +261,10 @@ Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossie
 - Un compte désactivé ou supprimé perd sa session ouverte.
 - **Journal d'audit** (`src/db/audit.ts`, `recordAudit`) : prix (produits, prix négociés, tarif client), comptes et droits, codes PIN, sauvegardes et exports CSV. Jamais de code ni de prix d'achat dans le texte. Toute nouvelle écriture de ces données, ou tout nouvel export, s'y ajoute.
 
+### Verrou de suppression (29 déc. 2026)
+
+- `clearHistory` et `importBackup` sont réservés à l’administrateur (`backup.import` rejoint `ADMIN_ONLY`) et exigent `authorizeWipe` (`src/lib/wipe-guard.ts`) : PIN, mot de passe de suppression distinct, mot recopié ; autorisation à usage unique, contrôlée dans la couche données. L’empreinte (`settings.wipeGuard`) n’est jamais exportée et survit à l’import ; aucune récupération prévue. Toute nouvelle opération qui efface en masse appelle `consumeWipeGrant`.
+
 ### Aides à l'usage (22 déc. 2026)
 
 - **Mise en service guidée** (`/demarrage`, `pages/Setup.tsx`, `db/setup.ts`) : relançable, ne double ni ne réécrit produits, stock ni caisse ; aucun nom ni prix proposé d'office.
