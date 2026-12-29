@@ -127,7 +127,7 @@ function splitList(value: string): string[] {
 import { UserModal } from '../components/UserModal';
 import { VoiceMessagesCard } from '../components/VoiceMessagesCard';
 import { DriveBackupCard } from '../components/DriveBackupCard';
-import { promptSetWipePassword, promptWipeAuthorization } from '../components/wipePrompts';
+import { promptWipeAuthorization } from '../components/wipePrompts';
 import { BrandLookModal, BrandMark } from '../components/BrandLook';
 
 /* -------------------------------------------------------------------------- */
@@ -933,14 +933,6 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
       show(error instanceof Error ? error.message : 'Suppression impossible.', 'error');
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function setWipePassword() {
-    try {
-      if (await promptSetWipePassword()) show('Mot de passe de suppression enregistré.');
-    } catch (error) {
-      show(error instanceof Error ? error.message : 'Enregistrement impossible.', 'error');
     }
   }
 
@@ -2136,17 +2128,6 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
                       </span>
                     </button>
                   ) : null}
-                </div>
-              ) : null}
-              {can('data.reset') ? (
-                <div className="mt-3 flex flex-wrap items-center gap-3 rounded-md border border-slate-200 p-3.5">
-                  <p className="min-w-0 flex-1 text-[12px] leading-snug text-slate-600">
-                    Effacer l’historique ou importer une sauvegarde exige votre PIN et un mot de passe de
-                    suppression.
-                  </p>
-                  <Button size="sm" variant="outline" onClick={() => void setWipePassword()}>
-                    Mot de passe de suppression
-                  </Button>
                 </div>
               ) : null}
               <DriveBackupCard onRestore={onImport} />

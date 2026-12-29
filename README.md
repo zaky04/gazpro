@@ -301,10 +301,9 @@ JavaScript autorisées ». Un autre client peut être fourni à la compilation (
 
 ### Protection contre l’effacement
 
-Effacer l’historique et importer (ou restaurer) une sauvegarde sont réservés à l’administrateur, avec son PIN,
-un **mot de passe de suppression** distinct et le mot `EFFACER` ou `REMPLACER`. Définissez ce mot de passe dès la
-mise en service (**Sauvegarde & données**) et notez-le : il ne peut pas être récupéré. Cette protection ne couvre
-pas l’effacement des données du site depuis les réglages du navigateur ou du téléphone.
+Effacer l’historique et importer (ou restaurer) une sauvegarde sont réservés à l’administrateur, qui redonne son
+PIN puis recopie un mot tiré au hasard. Le PIN est le seul secret : choisissez 6 chiffres ou plus et ne le
+partagez pas. Cette protection ne couvre pas l’effacement des données du site depuis le navigateur ou le téléphone.
 
 ## Stack technique
 

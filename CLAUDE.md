@@ -263,7 +263,7 @@ Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossie
 
 ### Verrou de suppression (29 déc. 2026)
 
-- `clearHistory` et `importBackup` sont réservés à l’administrateur (`backup.import` rejoint `ADMIN_ONLY`) et exigent `authorizeWipe` (`src/lib/wipe-guard.ts`) : PIN, mot de passe de suppression distinct, mot recopié ; autorisation à usage unique, contrôlée dans la couche données. L’empreinte (`settings.wipeGuard`) n’est jamais exportée et survit à l’import ; aucune récupération prévue. Toute nouvelle opération qui efface en masse appelle `consumeWipeGrant`.
+- `clearHistory` et `importBackup` sont réservés à l’administrateur (`backup.import` rejoint `ADMIN_ONLY`) et exigent `authorizeWipe` (`src/lib/wipe-guard.ts`) : PIN puis mot aléatoire affiché à recopier ; autorisation à usage unique, contrôlée dans la couche données. Choix de l’utilisateur (29 déc.) : pas de mot de passe séparé ; l’ancien réglage `wipeGuard` n’est ni exporté ni repris. Toute nouvelle opération qui efface en masse appelle `consumeWipeGrant`.
 
 ### Aides à l'usage (22 déc. 2026)
 

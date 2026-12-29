@@ -8,7 +8,7 @@ import {
   isVaultEnvelope,
   WrongPassphraseError,
 } from './vault';
-import { consumeWipeGrant, WIPE_GUARD_KEY } from './wipe-guard';
+import { consumeWipeGrant, LEGACY_WIPE_KEY } from './wipe-guard';
 
 export { WrongPassphraseError };
 
@@ -187,7 +187,7 @@ export async function buildBackup(options: BuildOptions = {}): Promise<BackupFil
     users: options.includeSecrets
       ? users
       : (users as User[]).map((user) => ({ ...user, pinHash: '', pinSalt: '' })),
-    settings: (settings as { key: string }[]).filter((row) => row.key !== WIPE_GUARD_KEY),
+    settings: (settings as { key: string }[]).filter((row) => row.key !== LEGACY_WIPE_KEY),
   };
 }
 
@@ -261,7 +261,7 @@ export async function buildBackupBlob(): Promise<Blob> {
           name === 'users'
             ? rows.map((user) => ({ ...user, pinHash: '', pinSalt: '' }))
             : name === 'settings'
-              ? rows.filter((row) => row.key !== WIPE_GUARD_KEY)
+              ? rows.filter((row) => row.key !== LEGACY_WIPE_KEY)
               : rows;
         if (safe.length > 0) {
           parts.push((first ? '' : ',') + safe.map((row) => JSON.stringify(row)).join(','));
@@ -538,7 +538,6 @@ async function importBackupUnchecked(json: string, passphrase?: string): Promise
       // servent à compléter une sauvegarde exportée sans elles (S2).
       const localAudit = await db.auditLog.toArray();
       const localUsers = await db.users.toArray();
-      const localGuard = await db.settings.get(WIPE_GUARD_KEY);
       await Promise.all([
         db.suppliers.clear(),
         db.brands.clear(),
@@ -661,9 +660,7 @@ async function importBackupUnchecked(json: string, passphrase?: string): Promise
         await db.users.bulkPut(restored as never[]);
       }
       await db.settings.bulkPut(settingsRows as never[]);
-      // Le verrou de suppression est propre à l'appareil : un fichier ne le pose ni ne le retire.
-      if (localGuard) await db.settings.put(localGuard);
-      else await db.settings.delete(WIPE_GUARD_KEY);
+      await db.settings.delete(LEGACY_WIPE_KEY);
       if (!settingsRows.some((s) => s.key === 'seeded')) {
         await db.settings.put({ key: 'seeded', value: '1' });
       }
