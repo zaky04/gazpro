@@ -1,6 +1,7 @@
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { useDbOutdated } from '../lib/dbstatus';
 import { usePwaUpdate } from '../lib/pwa';
+import { canBackup } from '../lib/backup';
 import { Button } from './ui';
 
 /**
@@ -55,7 +56,9 @@ export function UpdateBanner() {
             Nouvelle version prête
           </p>
           <p className="mt-0.5 text-[12px] leading-snug text-slate-600">
-            {applying ? (
+            {!canBackup() ? (
+              applying ? 'Installation…' : 'Vos données restent sur cet appareil.'
+            ) : applying ? (
               'Copie de sécurité de vos données, puis installation…'
             ) : (
               <>

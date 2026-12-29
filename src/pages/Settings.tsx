@@ -74,6 +74,15 @@ import {
 import { MIN_PASSPHRASE_LENGTH } from '../lib/vault';
 import { askDialog, confirmDialog } from '../components/Dialog';
 import { loadDemoData } from '../db/demo';
+import {
+  addBrand as addBrandRow,
+  deleteBrand,
+  deleteProduct,
+  deleteSupplier,
+  saveProduct,
+  saveSupplier,
+  updateBrand,
+} from '../db/catalog';
 import { parseDenominations } from '../lib/cash';
 import { useInstallPrompt } from '../lib/install';
 import { usePwaUpdate, type UpdateCheckStatus } from '../lib/pwa';
@@ -145,14 +154,10 @@ function SupplierModal({
     setSaving(true);
     try {
       if (supplier) {
-        await db.suppliers.update(supplier.id!, { name: name.trim(), phone: phone.trim() });
+        await saveSupplier({ id: supplier.id!, name, phone });
         show(`${settings.labels.supplier} modifié.`);
       } else {
-        await db.suppliers.add({
-          name: name.trim(),
-          phone: phone.trim() || undefined,
-          createdAt: new Date().toISOString(),
-        });
+        await saveSupplier({ name, phone });
         show(`${settings.labels.supplier} ajouté.`);
       }
       onClose();
@@ -285,10 +290,10 @@ function ProductModal({
         active,
       };
       if (product) {
-        await db.products.update(product.id!, values);
+        await saveProduct(values, product.id!);
         show('Produit modifié.');
       } else {
-        await db.products.add({ ...values, createdAt: new Date().toISOString() });
+        await saveProduct(values);
         show('Produit ajouté.');
       }
       onClose();
@@ -668,11 +673,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
       show('Indiquez le nom du fournisseur.', 'error');
       return;
     }
-    await db.suppliers.add({
-      name: newSupplierName.trim(),
-      phone: newSupplierPhone.trim() || undefined,
-      createdAt: new Date().toISOString(),
-    });
+    await saveSupplier({ name: newSupplierName, phone: newSupplierPhone });
     setNewSupplierName('');
     setNewSupplierPhone('');
     show(`${settings.labels.supplier} ajouté.`);
@@ -711,7 +712,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
       show(`Cette ${settings.labels.brand.toLowerCase()} existe déjà.`, 'error');
       return;
     }
-    await db.brands.add({ name, active: true, createdAt: new Date().toISOString() });
+    await addBrandRow(name);
     setNewBrandName('');
     show(`${settings.labels.brand} ajoutée.`);
   }
@@ -729,7 +730,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
       show(`Cette ${settings.labels.brand.toLowerCase()} existe déjà.`, 'error');
       return;
     }
-    await db.brands.update(brand.id!, { name });
+    await updateBrand(brand.id!, { name });
     show(`${settings.labels.brand} renommée.`);
   }
 
@@ -749,7 +750,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
       danger: true,
     });
     if (!ok) return;
-    await db.brands.delete(brand.id!);
+    await deleteBrand(brand.id!);
     show(`${settings.labels.brand} supprimée.`);
   }
 
@@ -769,12 +770,12 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
       danger: true,
     });
     if (!ok) return;
-    await db.suppliers.delete(supplier.id!);
+    await deleteSupplier(supplier.id!);
     show(`${settings.labels.supplier} supprimé.`);
   }
 
   async function toggleProduct(product: Product) {
-    await db.products.update(product.id!, { active: !product.active });
+    await saveProduct({ active: !product.active }, product.id!);
     show(product.active ? `${settings.labels.product} désactivé.` : `${settings.labels.product} réactivé.`);
   }
 
@@ -794,7 +795,7 @@ function SettingsContent({ settings }: { settings: StoreSettings }) {
       danger: true,
     });
     if (!ok) return;
-    await db.products.delete(product.id!);
+    await deleteProduct(product.id!);
     show(`${settings.labels.product} supprimé.`);
   }
 

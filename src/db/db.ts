@@ -7,7 +7,7 @@ import {
   type WalletTotals,
 } from './aggregates';
 import { type Permission, actorCan } from '../lib/permissions';
-import { getActorRole, isActorRequired } from '../lib/actor';
+import { getActorRole, getActorUserId, isActorRequired } from '../lib/actor';
 import type {
   MethodTotal,
   PaymentMethod,
@@ -980,6 +980,8 @@ function readIdleMinutes(value: string | undefined): number {
 
 export async function saveSettings(values: Partial<StoreSettings>): Promise<void> {
   const entries = Object.entries(values).filter(([, v]) => v !== undefined);
+  // La date de dernière sauvegarde est notée pour tout le monde ; le reste est un réglage du magasin.
+  if (entries.some(([key]) => key !== 'lastBackupAt')) assertRoleCan(undefined, 'settings.store');
   await db.settings.bulkPut(
     entries.map(([key, value]) => ({
       key,
@@ -1038,6 +1040,35 @@ export function assertRoleCan(role: UserRole | undefined, permission: Permission
   const effective = role ?? getActorRole();
   if (effective === undefined ? isActorRequired() : !actorCan(effective, permission)) {
     throw new Error('Vous n’avez pas le droit d’effectuer cette opération.');
+  }
+}
+
+/** Au moins un des droits suivants (action ouverte par deux écrans différents). */
+export function canAny(...permissions: Permission[]): boolean {
+  const role = getActorRole();
+  if (role === undefined) return !isActorRequired();
+  return permissions.some((permission) => actorCan(role, permission));
+}
+
+export function assertAnyCan(...permissions: Permission[]): void {
+  if (!canAny(...permissions)) throw new Error('Vous n’avez pas le droit d’effectuer cette opération.');
+}
+
+/**
+ * Sans droit sur le catalogue ni sur les clients, un prix saisi ne peut pas descendre sous le tarif
+ * applicable (détail, gros ou prix négocié du client).
+ */
+function assertPriceAllowed(
+  product: Product,
+  price: number,
+  options: { priceLevel?: 'retail' | 'wholesale'; customPrice?: number; qty: number },
+): void {
+  if (canAny('catalog.manage', 'customer.manage')) return;
+  const floor = Math.min(priceFor(product, options).unitPrice, priceFor(product, { qty: options.qty }).unitPrice);
+  if (price < floor) {
+    throw new Error(
+      `Prix refusé pour ${product.name} : il est inférieur au tarif en vigueur. Retirez l’article puis ajoutez-le de nouveau.`,
+    );
   }
 }
 
@@ -1198,6 +1229,7 @@ export async function recordSupplierPayment(input: {
   date?: string;
   createdBy?: string;
 }): Promise<number> {
+  assertAnyCan('purchase.manage', 'cash.manage');
   if (input.amount <= 0) throw new Error('Indiquez un montant supérieur à zéro.');
   const supplier = await db.suppliers.get(input.supplierId);
   if (!supplier) throw new Error('Choisissez un fournisseur.');
@@ -1286,6 +1318,7 @@ export async function resolveActiveWarehouseId(): Promise<number> {
 }
 
 export async function setActiveWarehouse(id: number): Promise<void> {
+  assertRoleCan(undefined, 'stock.view');
   const warehouse = await db.warehouses.get(id);
   if (!warehouse) throw new Error('Dépôt introuvable.');
   if (!warehouse.active) throw new Error('Ce dépôt est désactivé.');
@@ -1302,6 +1335,7 @@ export interface SaveWarehouseInput {
 }
 
 export async function saveWarehouse(input: SaveWarehouseInput): Promise<number> {
+  assertRoleCan(undefined, 'stock.adjust');
   const name = input.name.trim();
   if (!name) throw new Error('Indiquez le nom du dépôt.');
   const duplicate = (await db.warehouses.toArray()).find(
@@ -1336,6 +1370,7 @@ export async function saveWarehouse(input: SaveWarehouseInput): Promise<number> 
 
 /** Refuse la suppression d'un dépôt qui porte encore du stock ou un historique. */
 export async function deleteWarehouse(id: number): Promise<void> {
+  assertRoleCan(undefined, 'stock.adjust');
   const warehouse = await db.warehouses.get(id);
   if (!warehouse) return;
   if (warehouse.isDefault) throw new Error('Le dépôt principal ne peut pas être supprimé.');
@@ -1790,6 +1825,7 @@ export async function saveCreditReminder(input: {
   note?: string;
   createdBy?: string;
 }): Promise<number> {
+  assertRoleCan(undefined, 'credit.use');
   const customer = await db.customers.get(input.customerId);
   if (!customer) throw new Error('Client introuvable.');
   const date = input.date ?? new Date().toISOString();
@@ -1817,6 +1853,7 @@ export async function loadCreditReminders(customerId?: number): Promise<CreditRe
 }
 
 export async function deleteCreditReminder(id: number): Promise<void> {
+  assertRoleCan(undefined, 'records.delete');
   await db.creditReminders.delete(id);
 }
 
@@ -2119,6 +2156,7 @@ export async function saveCommissionPayment(input: {
   createdBy?: string;
   labels?: StoreLabels;
 }): Promise<number> {
+  assertRoleCan(undefined, 'cash.manage');
   const labels = input.labels ?? DEFAULT_LABELS;
   const user = await db.users.get(input.userId);
   if (!user) throw new Error('Utilisateur introuvable.');
@@ -2138,20 +2176,21 @@ export async function saveCommissionPayment(input: {
     );
   }
   const due = Math.round(((photo?.revenue ?? 0) * rate) / 100);
-  const alreadyPaid = (await db.commissionPayments.where('userId').equals(user.id!).toArray())
-    .filter((payment) => !payment.voidedAt && payment.period === input.period)
-    .reduce((sum, payment) => sum + payment.amount, 0);
-  const remaining = Math.max(0, due - alreadyPaid);
-  if (amount > remaining + 0.5) {
-    throw new Error(
-      `Le montant dépasse la ${labels.commission.toLowerCase()} restant due ` +
-        `(${remaining.toLocaleString('fr-FR')} FCFA).`,
-    );
-  }
   const date = input.date ?? new Date().toISOString();
   await assertDayOpen(date);
   const createdAt = new Date().toISOString();
   return db.transaction('rw', [db.commissionPayments, db.cashMovements, db.settings, db.auditLog], async () => {
+    // Relu dans la transaction : deux envois simultanés ne paient pas deux fois.
+    const alreadyPaid = (await db.commissionPayments.where('userId').equals(user.id!).toArray())
+      .filter((payment) => !payment.voidedAt && payment.period === input.period)
+      .reduce((sum, payment) => sum + payment.amount, 0);
+    const remaining = Math.max(0, due - alreadyPaid);
+    if (amount > remaining + 0.5) {
+      throw new Error(
+        `Le montant dépasse la ${labels.commission.toLowerCase()} restant due ` +
+          `(${remaining.toLocaleString('fr-FR')} FCFA).`,
+      );
+    }
     await assertWalletCovers(undefined, amount, date);
     if (!alreadyFrozen && input.period < monthKeyOf()) {
       await writeFrozenCommissions(input.period, snapshot, input.createdBy);
@@ -2201,6 +2240,7 @@ export async function saveCustomer(input: {
   creditBlocked?: boolean;
   active?: boolean;
 }): Promise<number> {
+  assertRoleCan(undefined, 'customer.create');
   const name = input.name.trim();
   if (!name) throw new Error('Indiquez le nom du client.');
   // S1 : un compte sans `customer.manage` (vendeur) ne choisit ni le plafond, ni le délai, ni le tarif.
@@ -2303,6 +2343,7 @@ export async function deleteCustomer(
   id: number,
   labels: StoreLabels = DEFAULT_LABELS,
 ): Promise<void> {
+  assertRoleCan(undefined, 'customer.manage');
   const [creditCount, saleCount, returnCount, deliveryCount, reminderCount] = await Promise.all([
     db.creditMovements.where('customerId').equals(id).count(),
     db.sales.where('customerId').equals(id).count(),
@@ -2385,6 +2426,7 @@ export interface RecordCreditPaymentInput {
 
 /** Encaissement d'un règlement client : réduit la créance et alimente la caisse. */
 export async function recordCreditPayment(input: RecordCreditPaymentInput): Promise<number> {
+  assertAnyCan('credit.use', 'cash.manage');
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
     throw new Error('Inscrivez un montant supérieur à zéro.');
   }
@@ -2458,6 +2500,8 @@ export async function createUser(input: {
   salesTarget?: number;
   commissionRate?: number;
 }): Promise<number> {
+  // Le tout premier compte se crée sans session ; ensuite, le droit est exigé.
+  if ((await db.users.count()) > 0) assertRoleCan(undefined, 'users.manage');
   const name = input.name.trim();
   if (!name) throw new Error('Indiquez le nom de l’utilisateur.');
   const duplicate = (await db.users.toArray()).find(
@@ -2520,6 +2564,16 @@ export interface SaveSaleInput {
 }
 
 export async function saveSale(input: SaveSaleInput): Promise<number> {
+  assertRoleCan(undefined, 'sale.create');
+  if (input.paymentMode === 'credit') assertRoleCan(undefined, 'credit.use');
+  return writeSale(input, true);
+}
+
+/**
+ * Écrit la vente sans contrôle de droit : réservé à `saveSale` et à la validation d'une livraison,
+ * dont les prix ont été contrôlés à la commande.
+ */
+async function writeSale(input: SaveSaleInput, checkPrices: boolean): Promise<number> {
   const labels = input.labels ?? DEFAULT_LABELS;
   const warehouseId = input.warehouseId ?? (await resolveActiveWarehouseId());
   const consolidated = new Map<number, number>();
@@ -2622,6 +2676,13 @@ export async function saveSale(input: SaveSaleInput): Promise<number> {
           qty,
         });
         const unitPrice = overridePrices.get(productId) ?? resolved.unitPrice;
+        if (checkPrices) {
+          assertPriceAllowed(product, unitPrice, {
+            priceLevel: customer?.priceLevel,
+            customPrice: customPrices.get(productId),
+            qty,
+          });
+        }
         const priceTier: PriceTier = overridePrices.has(productId)
           ? (requestedTiers.get(productId) ?? 'custom')
           : resolved.tier;
@@ -2951,6 +3012,8 @@ export interface SaveDeliveryInput {
  * la vente réelle (stock, caisse ou crédit) sera créée à la validation.
  */
 export async function saveDelivery(input: SaveDeliveryInput): Promise<number> {
+  assertRoleCan(undefined, 'delivery.manage');
+  if (input.paymentMode === 'credit') assertRoleCan(undefined, 'credit.use');
   const labels = input.labels ?? DEFAULT_LABELS;
   const consolidated = new Map<number, number>();
   for (const line of input.items) {
@@ -3022,6 +3085,11 @@ export async function saveDelivery(input: SaveDeliveryInput): Promise<number> {
           qty,
         });
         const unitPrice = overridePrices.get(productId) ?? resolved.unitPrice;
+        assertPriceAllowed(product, unitPrice, {
+          priceLevel: customer?.priceLevel,
+          customPrice: customPrices.get(productId),
+          qty,
+        });
         const priceTier: PriceTier = overridePrices.has(productId)
           ? (requestedTiers.get(productId) ?? 'custom')
           : resolved.tier;
@@ -3097,6 +3165,7 @@ export async function updateDelivery(
   id: number,
   values: { driverId?: number | null; date?: string; slot?: DeliverySlot; note?: string },
 ): Promise<void> {
+  assertRoleCan(undefined, 'delivery.manage');
   const delivery = await db.deliveries.get(id);
   if (!delivery) throw new Error('Livraison introuvable.');
   if (delivery.status !== 'pending') {
@@ -3168,6 +3237,11 @@ export async function validateDelivery(
       if (delivery.status !== 'pending') {
         throw new Error('Cette livraison a été annulée.');
       }
+      // Un livreur ne confirme que les livraisons qui lui sont affectées.
+      const actorId = getActorUserId();
+      if ((options.actorRole ?? getActorRole()) === 'driver' && actorId !== undefined && delivery.driverId !== actorId) {
+        throw new Error('Cette livraison est affectée à un autre livreur.');
+      }
 
       // Idempotence : une vente a peut-être déjà été créée pour cette livraison.
       const existing = await db.sales.where('deliveryId').equals(id).first();
@@ -3176,7 +3250,7 @@ export async function validateDelivery(
         return existing.id!;
       }
 
-      const saleId = await saveSale({
+      const saleId = await writeSale({
         mode: delivery.mode,
         paymentMode: delivery.paymentMode,
         customerId: delivery.customerId,
@@ -3196,7 +3270,7 @@ export async function validateDelivery(
         skipCash: delivery.paymentMode === 'cash',
         excludeDeliveryId: id,
         warehouseId: delivery.warehouseId,
-      });
+      }, false);
 
       const sale = await db.sales.get(saleId);
       const collectedCash =
@@ -3225,17 +3299,19 @@ export async function cancelDelivery(
   id: number,
   options: { reason?: string; status?: Extract<DeliveryStatus, 'failed' | 'cancelled'>; createdBy?: string } = {},
 ): Promise<void> {
-  const delivery = await db.deliveries.get(id);
-  if (!delivery) throw new Error('Livraison introuvable.');
-  if (delivery.status !== 'pending') {
-    throw new Error('Seule une livraison en attente peut être annulée.');
-  }
+  assertRoleCan(undefined, 'delivery.manage');
   const now = new Date().toISOString();
   await assertDayOpen(now);
   const status = options.status ?? 'cancelled';
 
-  await db.transaction('rw', db.deliveries, db.cashMovements, async () => {
+  await db.transaction('rw', db.deliveries, db.cashMovements, db.settings, async () => {
+    const delivery = await db.deliveries.get(id);
+    if (!delivery) throw new Error('Livraison introuvable.');
+    if (delivery.status !== 'pending') {
+      throw new Error('Seule une livraison en attente peut être annulée.');
+    }
     if (delivery.prepaid > 0) {
+      await assertWalletCovers(undefined, delivery.prepaid, now);
       await db.cashMovements.add({
         date: now,
         type: 'delivery_prepayment',
@@ -3559,6 +3635,7 @@ export interface SaveEmptyReturnInput {
 }
 
 export async function saveEmptyReturn(input: SaveEmptyReturnInput): Promise<number> {
+  assertRoleCan(undefined, 'emptyReturn.create');
   const labels = input.labels ?? DEFAULT_LABELS;
   if (!Number.isFinite(input.qty) || input.qty <= 0) {
     throw new Error('Indiquez une quantité supérieure à zéro.');
@@ -3573,7 +3650,9 @@ export async function saveEmptyReturn(input: SaveEmptyReturnInput): Promise<numb
   const warehouseId = await resolveActiveWarehouseId();
 
   // Remboursement de consigne : jamais plus que ce que le client détient réellement (S9, B13).
-  if (depositRefund > 0) {
+  // Appelé dans la transaction : deux envois simultanés ne remboursent pas deux fois.
+  const assertRefundAllowed = async () => {
+    if (depositRefund <= 0) return;
     if (input.customerId) {
       const holdings = await loadCustomerHoldings(input.customerId);
       const held = holdings.rows.find((row) => row.productId === input.productId);
@@ -3597,12 +3676,13 @@ export async function saveEmptyReturn(input: SaveEmptyReturnInput): Promise<numb
           `(${(qty * product.depositPrice).toLocaleString('fr-FR')} FCFA).`,
       );
     }
-  }
+  };
 
   return db.transaction(
     'rw',
-    [db.emptyReturns, db.stockMovements, db.cashMovements, db.creditMovements, db.customers, db.settings, db.auditLog],
+    [db.emptyReturns, db.stockMovements, db.cashMovements, db.creditMovements, db.customers, db.settings, db.auditLog, db.sales, db.saleItems, db.products],
     async () => {
+      await assertRefundAllowed();
       const customer = input.customerId ? await db.customers.get(input.customerId) : undefined;
       const customerName = customer?.name ?? input.customer?.trim() ?? '';
       const id = (await db.emptyReturns.add({
@@ -3711,11 +3791,11 @@ export async function saveAdjustment(input: SaveAdjustmentInput): Promise<number
   await assertDayOpen(date);
   const warehouseId = input.warehouseId ?? (await resolveActiveWarehouseId());
   // B35 : un ajustement ne peut jamais ramener un stock sous zéro.
-  const current = await getProductStock(input.productId, warehouseId);
-  if (current.full + fullDelta < 0 || current.empty + emptyDelta < 0) {
-    throw new Error('Cet ajustement rendrait le stock négatif : vérifiez les quantités comptées.');
-  }
   return db.transaction('rw', db.adjustments, db.stockMovements, async () => {
+    const current = await getProductStock(input.productId, warehouseId);
+    if (current.full + fullDelta < 0 || current.empty + emptyDelta < 0) {
+      throw new Error('Cet ajustement rendrait le stock négatif : vérifiez les quantités comptées.');
+    }
     const id = (await db.adjustments.add({
       date,
       productId: input.productId,
@@ -3781,6 +3861,7 @@ export async function createInventory(input: {
   createdBy?: string;
   warehouseId?: number;
 }): Promise<number> {
+  assertRoleCan(undefined, 'stock.adjust');
   const date = input.date ?? new Date().toISOString();
   await assertDayOpen(date);
   const warehouseId = input.warehouseId ?? (await resolveActiveWarehouseId());
@@ -3831,6 +3912,7 @@ export async function updateInventoryCounts(
   id: number,
   counts: InventoryCountInput[],
 ): Promise<void> {
+  assertRoleCan(undefined, 'stock.adjust');
   const inventory = await db.inventories.get(id);
   if (!inventory) throw new Error('Inventaire introuvable.');
   if (inventory.status === 'closed') {
@@ -3969,6 +4051,7 @@ export async function closeInventory(
 
 /** Supprime un brouillon. Un inventaire clôturé reste dans l'historique. */
 export async function deleteInventory(id: number): Promise<void> {
+  assertRoleCan(undefined, 'stock.adjust');
   const inventory = await db.inventories.get(id);
   if (!inventory) return;
   if (inventory.status === 'closed') {
@@ -4100,16 +4183,72 @@ export async function saveTransfer(input: SaveTransferInput): Promise<number> {
   });
 }
 
-/** Annule un transfert du jour : les mouvements qu'il a créés sont retirés. */
-export async function deleteTransfer(id: number, actorRole?: UserRole): Promise<void> {
+/**
+ * Annule un transfert du jour : mouvements inverses, transfert marqué, journal d'audit. Refusé si le
+ * dépôt d'arrivée n'a plus les bouteilles (vendues, réservées ou reparties).
+ */
+export async function deleteTransfer(id: number, actorRole?: UserRole, by?: string): Promise<void> {
   assertRoleCan(actorRole, 'stock.transfer');
-  const transfer = await db.transfers.get(id);
-  if (!transfer) return;
-  await assertDayOpen(transfer.date);
-  await db.transaction('rw', [db.transfers, db.stockMovements], async () => {
-    await db.stockMovements.where('ref').equals(`transfer:${id}`).delete();
-    await db.transfers.delete(id);
-  });
+  const known = await db.transfers.get(id);
+  if (!known) return;
+  const now = new Date().toISOString();
+  if (dayKey(known.date) !== dayKey(now)) {
+    throw new Error('Seul un transfert du jour peut être annulé : faites un transfert en sens inverse.');
+  }
+  await assertDayOpen(now);
+  await db.transaction(
+    'rw',
+    [db.transfers, db.stockMovements, db.deliveries, db.products, db.auditLog],
+    async () => {
+      const transfer = await db.transfers.get(id);
+      if (!transfer || transfer.voidedAt) throw new Error('Cette opération est déjà annulée.');
+      const stock = await stockTotalsFor(transfer.toWarehouseId);
+      const reserved = await loadReservedStock(undefined, transfer.toWarehouseId);
+      for (const line of transfer.lines) {
+        const available = stock.get(line.productId) ?? { full: 0, empty: 0 };
+        if (line.qty > available.full - (reserved.get(line.productId) ?? 0) || line.emptyQty > available.empty) {
+          throw new Error(
+            `Annulation impossible : le dépôt d’arrivée n’a plus assez de ${line.productName} (vendu, réservé ou déplacé).`,
+          );
+        }
+      }
+      for (const line of transfer.lines) {
+        const inverse = {
+          date: now,
+          productId: line.productId,
+          ref: `void:transfer:${id}`,
+          note: `Annulation — ${transfer.number ?? id}`,
+          createdBy: by,
+          createdAt: now,
+        };
+        await db.stockMovements.add({
+          ...inverse,
+          fullDelta: -line.qty,
+          emptyDelta: -line.emptyQty,
+          type: 'transfer_out',
+          warehouseId: transfer.toWarehouseId,
+        });
+        await db.stockMovements.add({
+          ...inverse,
+          fullDelta: line.qty,
+          emptyDelta: line.emptyQty,
+          type: 'transfer_in',
+          warehouseId: transfer.fromWarehouseId,
+        });
+      }
+      await db.transfers.update(id, { voidedAt: now, voidedBy: by });
+      await db.auditLog.add({
+        at: now,
+        userId: getActorUserId(),
+        userName: by,
+        action: 'void',
+        entity: 'transfer',
+        entityId: id,
+        ref: `transfer:${id}`,
+        summary: `Transfert ${transfer.number ?? `#${id}`} annulé`,
+      });
+    },
+  );
 }
 
 export interface SaveExpenseInput {
@@ -4184,22 +4323,24 @@ export async function saveCashEntry(input: {
   const method = await resolvePaymentMethod(input.method, input.reference);
   const cashAmount = Math.round(input.amount);
   if (cashAmount <= 0) throw new Error('Le montant doit être supérieur à zéro.');
-  if (input.direction === 'out') await assertWalletCovers(method.code, cashAmount, date);
-  const id = (await db.cashMovements.add({
-    date,
-    type,
-    amount: input.direction === 'in' ? cashAmount : -cashAmount,
-    label:
-      input.label.trim() ||
-      (input.direction === 'in' ? labels.cashIn : labels.cashOut),
-    ref: '',
-    method: method.code !== CASH_METHOD ? method.code : undefined,
-    reference: method.reference,
-    createdBy: input.createdBy,
-    createdAt,
-  }))!;
-  await db.cashMovements.update(id, { ref: `cash:${id}` });
-  return id;
+  return db.transaction('rw', db.cashMovements, db.settings, async () => {
+    if (input.direction === 'out') await assertWalletCovers(method.code, cashAmount, date);
+    const id = (await db.cashMovements.add({
+      date,
+      type,
+      amount: input.direction === 'in' ? cashAmount : -cashAmount,
+      label:
+        input.label.trim() ||
+        (input.direction === 'in' ? labels.cashIn : labels.cashOut),
+      ref: '',
+      method: method.code !== CASH_METHOD ? method.code : undefined,
+      reference: method.reference,
+      createdBy: input.createdBy,
+      createdAt,
+    }))!;
+    await db.cashMovements.update(id, { ref: `cash:${id}` });
+    return id;
+  });
 }
 
 export function stockTypeLabel(

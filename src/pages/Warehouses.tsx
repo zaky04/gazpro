@@ -485,7 +485,7 @@ export function WarehousesPage() {
     });
     if (!ok) return;
     try {
-      await deleteTransfer(transfer.id!, user?.role);
+      await deleteTransfer(transfer.id!, user?.role, user?.name);
       show(`${settings.labels.transfer} annulé, stock restauré.`);
     } catch (error) {
       show(error instanceof Error ? error.message : 'Annulation impossible.', 'error');
@@ -716,7 +716,7 @@ export function WarehousesPage() {
                   (sum, line) => sum + line.qty + line.emptyQty,
                   0,
                 );
-                const open = dayKey(transfer.date) === dayKey(new Date());
+                const open = !transfer.voidedAt && dayKey(transfer.date) === dayKey(new Date());
                 return (
                   <li key={transfer.id} className="flex items-start gap-3 px-4 py-3">
                     <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-md bg-sky-50 text-sky-700">
@@ -738,6 +738,7 @@ export function WarehousesPage() {
                         {formatDate(transfer.date)} · {formatDateTime(transfer.createdAt)}
                         {transfer.createdBy ? ` · par ${transfer.createdBy}` : ''}
                         {transfer.note ? ` · ${transfer.note}` : ''}
+                        {transfer.voidedAt ? ' · Annulé' : ''}
                       </p>
                       <p className="mt-0.5 text-[12px] text-slate-500">
                         {transfer.lines

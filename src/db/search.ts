@@ -401,7 +401,7 @@ export async function loadSearchIndex(
           key: `transfer-${transfer.id}`,
           kind: 'transfer',
           title: `${transfer.number ?? `#${transfer.id}`} · ${route}`,
-          subtitle: join(formatDate(transfer.date), content),
+          subtitle: join(formatDate(transfer.date), content, transfer.voidedAt ? 'Annulé' : undefined),
           date: transfer.date,
           details: [
             ['Date', formatDate(transfer.date)],

@@ -1,7 +1,7 @@
 /** Repère visuel d'une marque (photo ou couleur) et fenêtre pour le choisir. */
 import { useState } from 'react';
 import { Camera, Check, Trash2 } from 'lucide-react';
-import { db } from '../db/db';
+import { updateBrand } from '../db/catalog';
 import type { Brand } from '../db/types';
 import { BRAND_COLORS, safeColor, safePhoto, shrinkPhoto } from '../lib/brand';
 import { cx } from '../lib/cx';
@@ -107,7 +107,7 @@ export function BrandLookModal({ brand, onClose }: { brand: Brand; onClose: () =
 
   async function save() {
     try {
-      await db.brands.update(brand.id!, { color, photo });
+      await updateBrand(brand.id!, { color, photo });
       show('Enregistré.');
       onClose();
     } catch (error) {

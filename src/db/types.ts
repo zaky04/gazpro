@@ -517,6 +517,9 @@ export interface Transfer {
   fromWarehouseId: number;
   toWarehouseId: number;
   lines: TransferLine[];
+  /** Annulation tracée : les mouvements inverses sont datés du jour. */
+  voidedAt?: string;
+  voidedBy?: string;
   note?: string;
   createdBy?: string;
   createdAt: string;

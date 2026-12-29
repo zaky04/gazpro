@@ -1,5 +1,6 @@
 import { dayKey } from '../lib/dates';
 import {
+  assertRoleCan,
   closeInventory,
   createInventory,
   db,
@@ -67,6 +68,7 @@ function randomInt(min: number, max: number): number {
  * sur les derniers jours. Utile pour découvrir l'application.
  */
 export async function loadDemoData(createdBy?: string): Promise<void> {
+  assertRoleCan(undefined, 'demo.load');
   const settings = await getSettings();
   const labels = settings.labels;
 

@@ -266,7 +266,11 @@ Chaque compte choisit son thème dans **Apparence** (menu du compte, ou Paramèt
   mouvements de crédit, utilisateurs (noms, rôles et PIN hachés), livraisons,
   tournées, remises de caisse, relances, commissions, prix négociés,
   inventaires, dépôts et transferts. L'import est validé avant écriture et
-  remplace toutes les données existantes.
+  remplace toutes les données existantes. Si la personne qui importe n'est pas
+  administrateur, les comptes, codes PIN et droits de l'appareil sont conservés ;
+  les comptes présents seulement dans le fichier sont ajoutés désactivés.
+- La copie de sécurité faite avant une mise à jour n'est téléchargée que pour un
+  compte autorisé à sauvegarder.
 - Les données sont liées à **l'appareil et au navigateur** : elles ne sont pas
   synchronisées entre le téléphone et le PC.
 - **Limite de sécurité** : la base IndexedDB n'est pas chiffrée au repos. Le PIN

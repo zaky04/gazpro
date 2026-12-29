@@ -164,6 +164,7 @@ function CartContent({
   setDeliveryNote: (value: string) => void;
 }) {
   const settings = useSettings();
+  const { can } = useAuth();
   const totalQty = lines.reduce((sum, line) => sum + line.qty, 0);
   const selected = customers.find((item) => item.id === customerId) ?? null;
   const activeCustomers = customers.filter((item) => item.active);
@@ -232,7 +233,7 @@ function CartContent({
               </span>
             ),
           },
-        ]}
+        ].filter((option) => option.value !== 'delivery' || can('delivery.manage'))}
         className="mt-3 w-full [&>button]:flex-1"
       />
 

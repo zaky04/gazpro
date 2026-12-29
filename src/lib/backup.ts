@@ -1,5 +1,5 @@
 import { dayKey } from './dates';
-import { assertRoleCan, COMMISSION_FROZEN_PREFIX, db, ensureProductBrands, invalidateAggregates, saveSettings } from '../db/db';
+import { assertAnyCan, assertRoleCan, canAny, COMMISSION_FROZEN_PREFIX, db, ensureProductBrands, invalidateAggregates, saveSettings } from '../db/db';
 import type { AuditEntry, User } from '../db/types';
 import {
   decryptText,
@@ -7,6 +7,8 @@ import {
   isVaultEnvelope,
   WrongPassphraseError,
 } from './vault';
+import { ACCESS_KEY } from './access';
+import { getActorRole } from './actor';
 
 export { WrongPassphraseError };
 
@@ -66,7 +68,20 @@ export interface BuildOptions {
   includeSecrets?: boolean;
 }
 
+/**
+ * Qui peut produire un fichier contenant toute la base : le droit d'exporter, ou celui d'une
+ * opération qui exige une copie préalable (import, effacement).
+ */
+export function canBackup(): boolean {
+  return canAny('backup.export', 'backup.import', 'data.reset');
+}
+
+function assertCanBackup(): void {
+  assertAnyCan('backup.export', 'backup.import', 'data.reset');
+}
+
 export async function buildBackup(options: BuildOptions = {}): Promise<BackupFile> {
+  assertCanBackup();
   const [
     suppliers,
     brands,
@@ -223,6 +238,7 @@ const EXPORT_PAGE_SIZE = 2000;
  * sous forme de chaîne. Les empreintes de PIN en sont toujours exclues (S2).
  */
 export async function buildBackupBlob(): Promise<Blob> {
+  assertCanBackup();
   const exportedAt = new Date().toISOString();
   return db.transaction('r', db.tables, async () => {
     const blobs: BlobPart[] = [
@@ -465,6 +481,10 @@ export async function importBackup(json: string, passphrase?: string): Promise<v
 
 async function importBackupUnchecked(json: string, passphrase?: string): Promise<void> {
   assertRoleCan(undefined, 'backup.import');
+  // Seul un administrateur remplace les comptes et les droits : sinon un fichier retouché suffirait à
+  // prendre son code PIN.
+  const actorRole = getActorRole();
+  const keepAccounts = actorRole !== undefined && actorRole !== 'admin';
   const { data, settingsRows, hasCustomers, hasUsers } = await readBackup(json, passphrase);
   await db.transaction(
     'rw',
@@ -507,6 +527,7 @@ async function importBackupUnchecked(json: string, passphrase?: string): Promise
       // servent à compléter une sauvegarde exportée sans elles (S2).
       const localAudit = await db.auditLog.toArray();
       const localUsers = await db.users.toArray();
+      const localAccess = await db.settings.get(ACCESS_KEY);
       await Promise.all([
         db.suppliers.clear(),
         db.brands.clear(),
@@ -540,7 +561,7 @@ async function importBackupUnchecked(json: string, passphrase?: string): Promise
       ]);
       if (hasCustomers) await db.customers.clear();
       await db.customerPrices.clear();
-      if (hasUsers) await db.users.clear();
+      if (hasUsers && !keepAccounts) await db.users.clear();
 
       await db.suppliers.bulkPut(data.suppliers as never[]);
       if (Array.isArray(data.brands)) await db.brands.bulkPut(data.brands as never[]);
@@ -618,7 +639,29 @@ async function importBackupUnchecked(json: string, passphrase?: string): Promise
         entity: 'backup',
         summary: `Sauvegarde du ${String(data.exportedAt ?? '').slice(0, 10) || 'date inconnue'} importée`,
       });
-      if (hasUsers) {
+      if (hasUsers && keepAccounts) {
+        // Les comptes locaux restent tels quels ; ceux qui n'existent que dans le fichier sont ajoutés
+        // désactivés, sans code ni droits particuliers (l'historique leur reste rattaché).
+        const ids = new Set(localUsers.map((user) => user.id));
+        const names = new Set(localUsers.map((user) => user.name.trim().toLowerCase()));
+        const added = (data.users as User[])
+          .filter(
+            (user) =>
+              user.role !== 'admin' &&
+              !ids.has(user.id) &&
+              !names.has(String(user.name ?? '').trim().toLowerCase()),
+          )
+          .map((user) => ({
+            ...user,
+            active: false,
+            pinHash: '',
+            pinSalt: '',
+            profileId: undefined,
+            grants: undefined,
+            revokes: undefined,
+          }));
+        await db.users.bulkPut(added as never[]);
+      } else if (hasUsers) {
         const restored = (data.users as User[]).map((user) => {
           if (user.pinHash) return user;
           const local = localUsers.find((row) => row.id === user.id && row.name === user.name);
@@ -629,6 +672,10 @@ async function importBackupUnchecked(json: string, passphrase?: string): Promise
         await db.users.bulkPut(restored as never[]);
       }
       await db.settings.bulkPut(settingsRows as never[]);
+      if (keepAccounts) {
+        if (localAccess) await db.settings.put(localAccess);
+        else await db.settings.delete(ACCESS_KEY);
+      }
       if (!settingsRows.some((s) => s.key === 'seeded')) {
         await db.settings.put({ key: 'seeded', value: '1' });
       }

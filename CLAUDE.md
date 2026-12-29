@@ -250,6 +250,16 @@ Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossie
 - **Ne jamais tester `role === …` pour un droit** : `useAuth().can`, ou `actorCan` / `assertRoleCan` dans la couche données. Annuler : `records.delete` (jour même), `records.voidAny` (toute date, réouvertures).
 - Garde-fous dans la couche données : pas de modification de ses propres droits, pas de distribution d'un droit non possédé, pas de gestion d'un compte plus puissant, niveau Propriétaire réservé à l'administrateur (`tests/p13-access.test.ts`).
 
+### Gardes de la couche données (29 déc. 2026)
+
+- Toute fonction d'écriture exportée commence par `assertRoleCan` / `assertAnyCan`. Aucun écran n'écrit directement dans la base : catalogue et messages vocaux passent par `src/db/catalog.ts`. Test : `tests/p15-security.test.ts`.
+- `saveSale` est gardée ; `validateDelivery` passe par `writeSale` (interne). Un livreur ne valide que ses livraisons.
+- Sans `catalog.manage` ni `customer.manage`, un prix ne descend pas sous le tarif en vigueur.
+- Un contrôle de solde, de stock ou de reste dû se fait **dans** la transaction qui écrit (doubles envois).
+- Fichier complet de la base : `backup.export`, `backup.import` ou `data.reset` ; la copie avant mise à jour n'est pas faite pour les autres comptes.
+- Import par un non-administrateur : comptes et droits locaux conservés ; les comptes inconnus arrivent désactivés.
+- Un compte désactivé ou supprimé perd sa session ouverte.
+
 ### Aides à l'usage (22 déc. 2026)
 
 - **Mise en service guidée** (`/demarrage`, `pages/Setup.tsx`, `db/setup.ts`) : relançable, ne double ni ne réécrit produits, stock ni caisse ; aucun nom ni prix proposé d'office.
@@ -273,7 +283,8 @@ Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossie
 - Chaque mouvement de stock porte un `warehouseId` ; dépôt actif dans
   `settings.activeWarehouseId`.
 - Transfert = deux mouvements symétriques (`transfer_out` / `transfer_in`) ; total global
-  inchangé. Annulation possible le jour même (suppression des mouvements).
+  inchangé. Annulation le jour même : mouvements inverses, transfert marqué `voidedAt`, journal
+  d'audit ; refusée si le dépôt d'arrivée n'a plus les bouteilles.
 - Dépôt principal indélébile ; dépôt avec historique de stock non supprimable.
 - Inventaire = **photo** : théorique figé à l'ouverture, recalculé à la clôture ;
   clôture = un ajustement motivé + un mouvement `adjustment` par produit en écart ;

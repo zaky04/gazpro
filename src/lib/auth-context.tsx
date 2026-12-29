@@ -84,10 +84,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // La fiche est relue en direct, pour qu'un droit retiré s'applique sans se reconnecter.
   const access = useLiveQuery(() => loadAccessConfig(), []);
   const stored = useLiveQuery(
-    async () => (user?.id === undefined ? undefined : await db.users.get(user.id)),
+    async () => (user?.id === undefined ? undefined : ((await db.users.get(user.id)) ?? null)),
     [user?.id],
   );
-  const account = stored?.id === user?.id && stored ? stored : user;
+  const account = stored && stored.id === user?.id ? stored : user;
   const permissions = useMemo(
     () => (account && access ? effectivePermissions(account, access) : []),
     [account, access],
@@ -224,6 +224,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLocked(false);
     setUser(null);
   }, []);
+
+  // Un compte désactivé ou supprimé perd aussitôt la session déjà ouverte.
+  useEffect(() => {
+    if (!user) return;
+    if (stored === null || (stored && stored.id === user.id && !stored.active)) logout();
+  }, [user, stored, logout]);
 
   const value = useMemo<AuthValue>(
     () => ({

@@ -196,12 +196,13 @@ export async function applyUpdate(options: { skipBackup?: boolean } = {}): Promi
   setState({ applying: true, updateError: null });
   if (!options.skipBackup) {
     try {
-      const [{ getSettings }, { downloadBackup }] = await Promise.all([
+      const [{ getSettings }, { canBackup, downloadBackup }] = await Promise.all([
         import('../db/db'),
         import('./backup'),
       ]);
       const settings = await getSettings();
-      if (!hasRecentBackup(settings.lastBackupAt)) await downloadBackup();
+      // Un compte sans droit sur les sauvegardes ne reçoit pas de fichier : la base reste sur l'appareil.
+      if (canBackup() && !hasRecentBackup(settings.lastBackupAt)) await downloadBackup();
     } catch (error) {
       setState({
         applying: false,

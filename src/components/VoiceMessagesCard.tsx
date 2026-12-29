@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Mic, Play, Square, Trash2 } from 'lucide-react';
 import { assertRoleCan, db } from '../db/db';
+import { deleteVoiceClip, saveVoiceClip } from '../db/catalog';
 import { playClip, VOICE_PHRASES, voiceSettingKey, type PhraseKey } from '../lib/speech';
 import { Button, Card, CardHeader } from './ui';
 import { useToast } from './Toast';
@@ -18,7 +19,7 @@ async function saveClip(phrase: PhraseKey, blob: Blob): Promise<void> {
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
   });
-  await db.settings.put({ key: voiceSettingKey(phrase), value: data });
+  await saveVoiceClip(voiceSettingKey(phrase), data);
 }
 
 export function VoiceMessagesCard() {
@@ -95,7 +96,7 @@ export function VoiceMessagesCard() {
                     <Button
                       variant="ghost"
                       aria-label={`Effacer : ${phrase.text}`}
-                      onClick={() => db.settings.delete(voiceSettingKey(phrase.key))}
+                      onClick={() => void deleteVoiceClip(voiceSettingKey(phrase.key))}
                     >
                       <Trash2 className="size-5" />
                     </Button>
