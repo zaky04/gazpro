@@ -1,3 +1,4 @@
+import { recordAudit } from '../db/audit';
 import { assertRoleCan, db } from '../db/db';
 import type { User, UserRole } from '../db/types';
 import { getActorPermissions, getActorRole, getActorUserId } from './actor';
@@ -13,6 +14,7 @@ import {
   type EditableRole,
   type Permission,
   type ProfileBase,
+  ROLE_LABELS,
 } from './permissions';
 
 /** Profils et droits sur mesure, rangés dans les réglages (donc dans la sauvegarde). */
@@ -22,8 +24,11 @@ export async function loadAccessConfig(): Promise<AccessConfig> {
   return parseAccessConfig((await db.settings.get(ACCESS_KEY))?.value);
 }
 
-async function writeAccessConfig(config: AccessConfig): Promise<void> {
-  await db.settings.put({ key: ACCESS_KEY, value: JSON.stringify(config) });
+async function writeAccessConfig(config: AccessConfig, summary: string): Promise<void> {
+  await db.transaction('rw', [db.settings, db.auditLog], async () => {
+    await db.settings.put({ key: ACCESS_KEY, value: JSON.stringify(config) });
+    await recordAudit({ action: 'access_change', entity: 'access', summary });
+  });
 }
 
 /** Droits de celui qui agit ; `undefined` = aucun contrôle (scripts et tests sans session). */
@@ -103,7 +108,7 @@ export async function saveRolePermissions(
   const roles = { ...config.roles };
   if (next) roles[role] = next;
   else delete roles[role];
-  await writeAccessConfig({ ...config, roles });
+  await writeAccessConfig({ ...config, roles }, `Droits du niveau ${ROLE_LABELS[role]} ${next ? 'modifiés' : 'rétablis'}`);
 }
 
 export async function saveProfile(
@@ -137,7 +142,7 @@ export async function saveProfile(
   const profiles = current
     ? config.profiles.map((p) => (p.id === current.id ? profile : p))
     : [...config.profiles, profile];
-  await writeAccessConfig({ ...config, profiles });
+  await writeAccessConfig({ ...config, profiles }, `Profil « ${name} » ${current ? 'modifié' : 'créé'}`);
   return profile.id;
 }
 
@@ -153,5 +158,6 @@ export async function deleteProfile(id: string, actorRole?: UserRole): Promise<v
     );
   }
   assertHolds(actorRole, profile.permissions);
-  await writeAccessConfig({ ...config, profiles: config.profiles.filter((p) => p.id !== id) });
+  const profiles = config.profiles.filter((p) => p.id !== id);
+  await writeAccessConfig({ ...config, profiles }, `Profil « ${profile.name} » supprimé`);
 }

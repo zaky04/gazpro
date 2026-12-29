@@ -1,3 +1,4 @@
+import { recordAudit } from '../db/audit';
 import {
   db,
   getSettings,
@@ -18,7 +19,7 @@ function csvCell(value: string | number | undefined | null): string {
   return text;
 }
 
-export function downloadCsv(filename: string, rows: (string | number | undefined | null)[][]): void {
+export async function downloadCsv(filename: string, rows: (string | number | undefined | null)[][]): Promise<void> {
   const content = rows.map((row) => row.map(csvCell).join(';')).join('\r\n');
   const blob = new Blob([`\uFEFF${content}`], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
@@ -29,6 +30,7 @@ export function downloadCsv(filename: string, rows: (string | number | undefined
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+  await recordAudit({ action: 'export', entity: 'csv', summary: `Fichier exporté : ${filename}` });
 }
 
 function periodSuffix(period: PeriodKey): string {
@@ -93,7 +95,7 @@ export async function exportSalesCsv(period: PeriodKey): Promise<void> {
       sale.createdBy ?? '',
     ]);
   }
-  downloadCsv(`gazpro-ventes-${periodFile(period)}.csv`, rows);
+  await downloadCsv(`gazpro-ventes-${periodFile(period)}.csv`, rows);
 }
 
 export async function exportStockCsv(): Promise<void> {
@@ -116,7 +118,7 @@ export async function exportStockCsv(): Promise<void> {
       row.full * row.purchasePrice + row.empty * row.depositPrice,
     ]);
   }
-  downloadCsv(`gazpro-stock-${dayKey(new Date())}.csv`, rows);
+  await downloadCsv(`gazpro-stock-${dayKey(new Date())}.csv`, rows);
 }
 
 export async function exportReceivablesCsv(): Promise<void> {
@@ -141,7 +143,7 @@ export async function exportReceivablesCsv(): Promise<void> {
       customer.lastActivity ? formatDate(customer.lastActivity) : '',
     ]);
   }
-  downloadCsv(`gazpro-encours-clients-${dayKey(new Date())}.csv`, rows);
+  await downloadCsv(`gazpro-encours-clients-${dayKey(new Date())}.csv`, rows);
 }
 
 export async function exportExpensesCsv(period: PeriodKey): Promise<void> {
@@ -158,7 +160,7 @@ export async function exportExpensesCsv(period: PeriodKey): Promise<void> {
       expense.createdBy ?? '',
     ]);
   }
-  downloadCsv(`gazpro-depenses-${periodSuffix(period)}-${periodFile(period)}.csv`, rows);
+  await downloadCsv(`gazpro-depenses-${periodSuffix(period)}-${periodFile(period)}.csv`, rows);
 }
 
 export async function exportMarginsCsv(period: PeriodKey): Promise<void> {
@@ -175,5 +177,5 @@ export async function exportMarginsCsv(period: PeriodKey): Promise<void> {
       row.revenue > 0 ? `${((row.margin / row.revenue) * 100).toFixed(1)} %` : '',
     ]),
   ];
-  downloadCsv(`gazpro-marges-${periodSuffix(period)}-${periodFile(period)}.csv`, rows);
+  await downloadCsv(`gazpro-marges-${periodSuffix(period)}-${periodFile(period)}.csv`, rows);
 }

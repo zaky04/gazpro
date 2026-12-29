@@ -26,7 +26,7 @@ import {
 import { useSettings } from './hooks';
 import { applyTheme, readDeviceTheme } from './theme';
 import { accessLabel, effectivePermissions, type Permission } from './permissions';
-import { setActorRole, setActorUserId } from './actor';
+import { setActorRole, setActorUserId, setActorUserName } from './actor';
 
 const LOCK_KEY = 'gazpro-locked-v1';
 /** Fréquence de vérification de l'inactivité. */
@@ -97,6 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Posé pendant le rendu : les effets des écrans enfants s'exécutent avant ceux de ce composant.
   setActorRole(account?.role, access ? permissions : undefined);
   setActorUserId(user?.id);
+  setActorUserName(user?.name);
 
   // Chaque compte retrouve son thème ; sans session, on garde le dernier de l'appareil.
   useEffect(() => {

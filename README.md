@@ -271,6 +271,8 @@ Chaque compte choisit son thème dans **Apparence** (menu du compte, ou Paramèt
   les comptes présents seulement dans le fichier sont ajoutés désactivés.
 - La copie de sécurité faite avant une mise à jour n'est téléchargée que pour un
   compte autorisé à sauvegarder.
+- Le **journal d'audit** (Comptabilité) note aussi les changements de prix, de
+  comptes, de droits et de codes PIN, ainsi que les sauvegardes et exports.
 - Les données sont liées à **l'appareil et au navigateur** : elles ne sont pas
   synchronisées entre le téléphone et le PC.
 - **Limite de sécurité** : la base IndexedDB n'est pas chiffrée au repos. Le PIN

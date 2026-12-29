@@ -259,6 +259,7 @@ Le routeur en `#` et `base: './'` permettent un hébergement dans un sous-dossie
 - Fichier complet de la base : `backup.export`, `backup.import` ou `data.reset` ; la copie avant mise à jour n'est pas faite pour les autres comptes.
 - Import par un non-administrateur : comptes et droits locaux conservés ; les comptes inconnus arrivent désactivés.
 - Un compte désactivé ou supprimé perd sa session ouverte.
+- **Journal d'audit** (`src/db/audit.ts`, `recordAudit`) : prix (produits, prix négociés, tarif client), comptes et droits, codes PIN, sauvegardes et exports CSV. Jamais de code ni de prix d'achat dans le texte. Toute nouvelle écriture de ces données, ou tout nouvel export, s'y ajoute.
 
 ### Aides à l'usage (22 déc. 2026)
 

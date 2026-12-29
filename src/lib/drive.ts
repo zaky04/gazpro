@@ -6,6 +6,7 @@
  * - Le fichier envoyé est toujours la sauvegarde chiffrée (mot de passe choisi par l'utilisateur).
  * - Rien n'est chargé depuis Google tant que la fonction n'est pas activée sur l'appareil.
  */
+import { recordAudit } from '../db/audit';
 import { assertRoleCan, saveSettings } from '../db/db';
 import { backupFileName, exportBackupBlob } from './backup';
 import { MIN_PASSPHRASE_LENGTH } from './vault';
@@ -347,6 +348,7 @@ export async function uploadToDrive(passphrase: string): Promise<void> {
   if (!target) throw new Error('Google Drive n’a pas ouvert l’envoi. Réessayez.');
   const sent = await request(target, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: blob });
   // La copie est arrivée : une réponse illisible ne doit pas faire croire à un échec.
+  await recordAudit({ action: 'export', entity: 'backup', summary: 'Sauvegarde chiffrée envoyée sur Google Drive' });
   const created = await sent
     .json()
     .then((body: { createdTime?: string }) => body.createdTime)

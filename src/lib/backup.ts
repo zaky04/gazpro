@@ -1,3 +1,4 @@
+import { recordAudit } from '../db/audit';
 import { dayKey } from './dates';
 import { assertAnyCan, assertRoleCan, canAny, COMMISSION_FROZEN_PREFIX, db, ensureProductBrands, invalidateAggregates, saveSettings } from '../db/db';
 import type { AuditEntry, User } from '../db/types';
@@ -293,6 +294,8 @@ export function backupFileName(options: { passphrase?: string; prefix?: string }
   return `${prefix}-${stamp}${options.passphrase ? '.chiffree' : ''}.json`;
 }
 
+const traceExport = (summary: string) => recordAudit({ action: 'export', entity: 'backup', summary });
+
 export async function downloadBackup(
   options: { passphrase?: string; prefix?: string } = {},
 ): Promise<void> {
@@ -305,6 +308,11 @@ export async function downloadBackup(
   document.body.appendChild(link);
   link.click();
   link.remove();
+  await traceExport(
+    options.prefix
+      ? 'Copie de sécurité téléchargée'
+      : `Sauvegarde ${options.passphrase ? 'chiffrée ' : ''}téléchargée`,
+  );
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
@@ -345,6 +353,7 @@ export async function shareBackup(options: { passphrase?: string } = {}): Promis
     throw error;
   }
   await saveSettings({ lastBackupAt: new Date().toISOString() });
+  await traceExport(`Sauvegarde ${options.passphrase ? 'chiffrée ' : ''}envoyée par partage`);
   return true;
 }
 

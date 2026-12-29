@@ -8,6 +8,7 @@ import {
 } from './aggregates';
 import { type Permission, actorCan } from '../lib/permissions';
 import { getActorRole, getActorUserId, isActorRequired } from '../lib/actor';
+import { recordAudit } from './audit';
 import type {
   MethodTotal,
   PaymentMethod,
@@ -1491,35 +1492,44 @@ export async function setCustomerPrice(input: {
 }): Promise<void> {
   assertRoleCan(undefined, 'customer.manage');
   const price = Math.max(0, Math.round(input.price));
-  const existing = await db.customerPrices
-    .where('[customerId+productId]')
-    .equals([input.customerId, input.productId])
-    .first();
-  if (price <= 0) {
-    if (existing) await db.customerPrices.delete(existing.id!);
-    return;
-  }
-  const updatedAt = new Date().toISOString();
-  if (existing) {
-    await db.customerPrices.update(existing.id!, {
-      price,
-      updatedBy: input.updatedBy,
-      updatedAt,
-    });
-  } else {
-    await db.customerPrices.add({
-      customerId: input.customerId,
-      productId: input.productId,
-      price,
-      updatedBy: input.updatedBy,
-      updatedAt,
-    });
-  }
+  await db.transaction('rw', [db.customerPrices, db.customers, db.products, db.auditLog], async () => {
+    const existing = await db.customerPrices
+      .where('[customerId+productId]')
+      .equals([input.customerId, input.productId])
+      .first();
+    if ((existing?.price ?? 0) === Math.max(0, price)) return;
+    if (price <= 0) await db.customerPrices.delete(existing!.id!);
+    else {
+      const values = { price, updatedBy: input.updatedBy, updatedAt: new Date().toISOString() };
+      if (existing) await db.customerPrices.update(existing.id!, values);
+      else {
+        await db.customerPrices.add({ customerId: input.customerId, productId: input.productId, ...values });
+      }
+    }
+    await traceCustomerPrice(input.customerId, input.productId, existing?.price, price);
+  });
 }
 
 export async function deleteCustomerPrice(id: number): Promise<void> {
   assertRoleCan(undefined, 'customer.manage');
-  await db.customerPrices.delete(id);
+  await db.transaction('rw', [db.customerPrices, db.customers, db.products, db.auditLog], async () => {
+    const row = await db.customerPrices.get(id);
+    if (!row) return;
+    await db.customerPrices.delete(id);
+    await traceCustomerPrice(row.customerId, row.productId, row.price, 0);
+  });
+}
+
+/** À appeler dans une transaction `customers` + `products` + `auditLog`. */
+async function traceCustomerPrice(customerId: number, productId: number, from?: number, to?: number) {
+  const customer = await db.customers.get(customerId);
+  const product = await db.products.get(productId);
+  await recordAudit({
+    action: 'price_change',
+    entity: 'customer',
+    entityId: customerId,
+    summary: `Prix négocié de ${customer?.name ?? 'client'}, ${product?.name ?? 'produit'} : ${from || 'tarif normal'} → ${to || 'tarif normal'}`,
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -2336,7 +2346,17 @@ export async function updateCustomer(
   }
   if (values.creditBlocked !== undefined) patch.creditBlocked = values.creditBlocked || undefined;
   if (values.active !== undefined) patch.active = values.active;
-  await db.customers.update(id, patch);
+  await db.transaction('rw', [db.customers, db.auditLog], async () => {
+    const before = await db.customers.get(id);
+    await db.customers.update(id, patch);
+    if (!before || !('priceLevel' in patch) || before.priceLevel === patch.priceLevel) return;
+    await recordAudit({
+      action: 'price_change',
+      entity: 'customer',
+      entityId: id,
+      summary: `Tarif de ${before.name} : ${patch.priceLevel === 'wholesale' ? 'détail → gros' : 'gros → détail'}`,
+    });
+  });
 }
 
 export async function deleteCustomer(

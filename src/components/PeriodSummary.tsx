@@ -54,7 +54,7 @@ export function AuditActions({ period }: { period: PeriodKey }) {
     <Card>
       <CardHeader
         title="Actions tracées"
-        subtitle="Annulations, réouvertures, clôtures de période : qui, quand, pourquoi"
+        subtitle="Annulations, clôtures, prix, droits, exports : qui, quand, pourquoi"
         action={<ShieldCheck className="size-4 text-slate-300" />}
       />
       <div className="px-4 pb-3 sm:px-5">

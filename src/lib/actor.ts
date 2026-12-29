@@ -35,6 +35,16 @@ export function setActorUserId(id: number | undefined): void {
   currentUserId = id;
 }
 
+let currentUserName: string | undefined;
+
+export function setActorUserName(name: string | undefined): void {
+  currentUserName = name;
+}
+
+export function getActorUserName(): string | undefined {
+  return currentUserName;
+}
+
 export function getActorUserId(): number | undefined {
   return currentUserId;
 }

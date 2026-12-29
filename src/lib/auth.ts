@@ -1,3 +1,5 @@
+import { ROLE_LABELS } from './permissions';
+import { recordAudit } from '../db/audit';
 import { assertRoleCan, createUser, countAdmins, db } from '../db/db';
 import { assertAccountWithinReach, assertNotOwnAccess, loadAccessConfig } from './access';
 import { getActorUserId } from './actor';
@@ -263,23 +265,33 @@ export async function addUser(input: {
   }
   if (isTrivialPin(input.pin)) throw new Error(TRIVIAL_PIN_MESSAGE);
   const salt = randomSalt();
-  const id = await createUser({
-    name: input.name,
-    role: input.role,
-    pinSalt: salt,
-    pinHash: await hashPin(input.pin, salt),
-    active: input.active,
-    salesTarget: input.salesTarget,
-    commissionRate: input.commissionRate,
-  });
-  if (access.profileId || access.grants || access.revokes) {
-    await db.users.update(id, {
-      profileId: access.profileId,
-      grants: access.grants,
-      revokes: access.revokes,
+  // Le code est calculé avant la transaction : le faire dedans la refermerait.
+  const pinHash = await hashPin(input.pin, salt);
+  return db.transaction('rw', [db.users, db.auditLog], async () => {
+    const id = await createUser({
+      name: input.name,
+      role: input.role,
+      pinSalt: salt,
+      pinHash,
+      active: input.active,
+      salesTarget: input.salesTarget,
+      commissionRate: input.commissionRate,
     });
-  }
-  return id;
+    if (access.profileId || access.grants || access.revokes) {
+      await db.users.update(id, {
+        profileId: access.profileId,
+        grants: access.grants,
+        revokes: access.revokes,
+      });
+    }
+    await recordAudit({
+      action: 'access_change',
+      entity: 'user',
+      entityId: id,
+      summary: `Compte créé : ${input.name.trim()} (${ROLE_LABELS[input.role]})`,
+    });
+    return id;
+  });
 }
 
 /** Vérifie le profil demandé et range les exceptions (listes vides = absentes). */
@@ -391,7 +403,31 @@ export async function updateUser(
     patch.pinHash = await hashPin(values.pin, salt);
   }
 
-  await db.users.update(id, patch);
+  const notes: string[] = [];
+  if (values.role !== undefined && values.role !== user.role) {
+    notes.push(`niveau ${ROLE_LABELS[user.role]} → ${ROLE_LABELS[values.role]}`);
+  } else if (accessChanged) {
+    notes.push('droits modifiés');
+  }
+  if (patch.active !== undefined && patch.active !== user.active) {
+    notes.push(patch.active ? 'compte réactivé' : 'compte désactivé');
+  }
+
+  await db.transaction('rw', [db.users, db.auditLog], async () => {
+    await db.users.update(id, patch);
+    const name = patch.name ?? user.name;
+    if (notes.length > 0) {
+      await recordAudit({
+        action: 'access_change',
+        entity: 'user',
+        entityId: id,
+        summary: `${name} : ${notes.join(', ')}`,
+      });
+    }
+    if (patch.pinHash) {
+      await recordAudit({ action: 'pin_change', entity: 'user', entityId: id, summary: `Code PIN redéfini : ${name}` });
+    }
+  });
 }
 
 export async function removeUser(
@@ -407,7 +443,15 @@ export async function removeUser(
   if (user.role === 'admin' && user.active && (await countAdmins(id)) === 0) {
     throw new Error('Il doit rester au moins un administrateur actif.');
   }
-  await db.users.delete(id);
+  await db.transaction('rw', [db.users, db.auditLog], async () => {
+    await db.users.delete(id);
+    await recordAudit({
+      action: 'access_change',
+      entity: 'user',
+      entityId: id,
+      summary: `Compte supprimé : ${user.name} (${ROLE_LABELS[user.role]})`,
+    });
+  });
   clearFailures(id);
 }
 
@@ -443,7 +487,7 @@ export async function recoverAdminPin(userId: number, pin: string): Promise<User
   if (!isValidPin(pin)) throw new Error('Le code PIN doit contenir de 4 à 8 chiffres.');
   if (isTrivialPin(pin)) throw new Error(TRIVIAL_PIN_MESSAGE);
   const salt = randomSalt();
-  await db.users.update(userId, { pinSalt: salt, pinHash: await hashPin(pin, salt) });
+  await storeOwnPin(userId, salt, await hashPin(pin, salt), 'Code PIN défini après récupération');
   const user = await db.users.get(userId);
   if (!user) throw new Error('Utilisateur introuvable.');
   return user;
@@ -460,7 +504,23 @@ export async function changeOwnPin(userId: number, currentPin: string, newPin: s
   if (!isValidPin(newPin)) throw new Error('Le code PIN doit contenir de 4 à 8 chiffres.');
   if (isTrivialPin(newPin)) throw new Error(TRIVIAL_PIN_MESSAGE);
   const salt = randomSalt();
-  await db.users.update(userId, { pinSalt: salt, pinHash: await hashPin(newPin, salt) });
+  await storeOwnPin(userId, salt, await hashPin(newPin, salt), 'Code PIN changé par son titulaire');
+}
+
+/** Code défini par la personne elle-même : elle est l'auteur, même sans session ouverte. */
+async function storeOwnPin(userId: number, pinSalt: string, pinHash: string, label: string): Promise<void> {
+  await db.transaction('rw', [db.users, db.auditLog], async () => {
+    await db.users.update(userId, { pinSalt, pinHash });
+    const name = (await db.users.get(userId))?.name;
+    await recordAudit({
+      action: 'pin_change',
+      entity: 'user',
+      entityId: userId,
+      userId,
+      userName: name,
+      summary: `${label} : ${name}`,
+    });
+  });
 }
 
 export async function authenticate(userId: number, pin: string): Promise<User> {

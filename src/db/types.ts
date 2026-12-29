@@ -1010,7 +1010,11 @@ export type AuditAction =
   | 'brand_swap_close'
   | 'anonymous_refund'
   | 'commission_freeze'
-  | 'commission_unfreeze';
+  | 'commission_unfreeze'
+  | 'price_change'
+  | 'access_change'
+  | 'pin_change'
+  | 'export';
 
 /** Journal en ajout seul : aucune fonction ne le modifie ni ne le supprime. */
 export interface AuditEntry {

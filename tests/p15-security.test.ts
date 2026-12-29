@@ -1,12 +1,13 @@
 /** Audit du 29 décembre 2026 : droits dans la couche données, transfert, caisse, import, doubles envois. */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cashTotal, db, dbm, fundCash, resetDb, seedProduct } from './helpers';
 import { saveProduct, saveSupplier } from '../src/db/catalog';
 import { loadDemoData } from '../src/db/demo';
 import { requireActor, setActorRole, setActorUserId } from '../src/lib/actor';
-import { ACCESS_KEY } from '../src/lib/access';
-import { addUser, authenticate, hashPin, randomSalt } from '../src/lib/auth';
-import { buildBackupBlob, importBackup } from '../src/lib/backup';
+import { ACCESS_KEY, saveRolePermissions } from '../src/lib/access';
+import { addUser, authenticate, changeOwnPin, hashPin, randomSalt, removeUser, updateUser } from '../src/lib/auth';
+import { buildBackupBlob, downloadBackup, importBackup } from '../src/lib/backup';
+import { exportStockCsv } from '../src/lib/exports';
 import type { UserRole } from '../src/db/types';
 
 function as(role: UserRole | undefined, userId?: number) {
@@ -196,5 +197,54 @@ describe('import par un compte non administrateur', () => {
     expect(await db.users.get(51)).toMatchObject({ active: false, pinHash: '' });
     expect((await db.users.get(51))?.grants).toBeUndefined();
     expect(await db.settings.get(ACCESS_KEY)).toBeUndefined();
+  });
+});
+
+describe('journal d’audit', () => {
+  const entries = async (action: string) =>
+    (await db.auditLog.toArray()).filter((e) => e.action === action).map((e) => e.summary);
+
+  it('trace les changements de prix, sans montant d’achat', async () => {
+    const { productId } = await seedProduct(10);
+    const customerId = await newCustomer();
+    await saveProduct({ salePrice: 2600, purchasePrice: 1234 }, productId);
+    await saveProduct({ salePrice: 2600 }, productId);
+    await dbm.setCustomerPrice({ customerId, productId, price: 1800 });
+    await dbm.setCustomerPrice({ customerId, productId, price: 0 });
+    await dbm.updateCustomer(customerId, { priceLevel: 'wholesale' });
+    const lines = await entries('price_change');
+    expect(lines).toHaveLength(4);
+    expect(lines[0]).toMatch(/→ 2600/);
+    expect(lines.join()).not.toContain('1234');
+  });
+
+  it('trace les comptes, les droits et les codes sans jamais écrire un code', async () => {
+    const id = await addUser({ name: 'V', role: 'seller', pin: '5829' });
+    await updateUser(id, { role: 'manager', pin: '7351' });
+    await updateUser(id, { salesTarget: 10 });
+    await changeOwnPin(id, '7351', '8264');
+    await updateUser(id, { active: false });
+    await saveRolePermissions('seller', ['sale.create']);
+    await removeUser(id);
+    expect(await entries('access_change')).toHaveLength(5);
+    expect(await entries('pin_change')).toHaveLength(2);
+    expect(JSON.stringify(await db.auditLog.toArray())).not.toMatch(/5829|7351|8264|pbkdf2/i);
+  });
+});
+
+describe('journal d’audit : exports', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('trace la sauvegarde et les fichiers CSV', async () => {
+    await seedProduct(1);
+    const link = { click: () => {}, remove: () => {} };
+    vi.stubGlobal('document', { createElement: () => ({ ...link }), body: { appendChild: () => {} } });
+    vi.stubGlobal('window', { setTimeout: () => 0 });
+    await downloadBackup();
+    await exportStockCsv();
+    const lines = (await db.auditLog.toArray()).filter((e) => e.action === 'export').map((e) => e.summary);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toBe('Sauvegarde téléchargée');
+    expect(lines[1]).toMatch(/gazpro-stock-/);
   });
 });

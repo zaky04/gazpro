@@ -19,6 +19,10 @@ const ACTION_LABELS: Record<AuditEntry['action'], string> = {
   anonymous_refund: 'Consigne remboursée sans client',
   commission_freeze: 'Commissions du mois figées',
   commission_unfreeze: 'Commissions du mois débloquées',
+  price_change: 'Prix',
+  access_change: 'Comptes et droits',
+  pin_change: 'Code PIN',
+  export: 'Export',
 };
 
 /** Lecture seule du journal d'audit : qui a annulé quoi, quand et pourquoi. */
@@ -39,7 +43,7 @@ export function AuditLogModal({ onClose, initialPeriod = 'all' }: { onClose: () 
       open
       onClose={onClose}
       title="Journal d’audit"
-      subtitle="Annulations, réouvertures de journée, imports et remises à zéro. Ce journal ne peut pas être modifié."
+      subtitle="Annulations, réouvertures, prix, droits, codes PIN, imports et exports. Ce journal ne peut pas être modifié."
       width="lg"
     >
       <div className="mb-3">
