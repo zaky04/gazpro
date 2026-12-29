@@ -16,7 +16,6 @@ function as(role: 'admin' | 'owner' | undefined, id?: number) {
 }
 
 beforeEach(async () => {
-  localStorage?.clear?.();
   await resetDb();
   await seedProduct(5);
   adminId = await addUser({ name: 'Admin', role: 'admin', pin: PIN });
